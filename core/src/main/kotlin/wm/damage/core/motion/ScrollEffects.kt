@@ -992,28 +992,32 @@ object ScrollEffects {
     fun docGlyphsPerStep(tr: TextRows, doc: DocShape, step: Int): Int =
         tr.rowGlyphs.sortedDescending().take(doc.visible + kotlin.math.abs(step)).sum()
 
-    /** A document pan's period and steps — [rowsTiming]'s rule on the body's area and [glyphs] a step; one step for None. */
+    /** A document pan's period and steps — [rowsTiming]'s rule on the body's area and [glyphs] a step, with Trails in
+     *  force ([Plays.trails]) the decay's term on the body's area, each pixel once (its one track); one step for None. */
     fun docTiming(p: Plays, l: Layout, doc: DocShape, motion: ListStaging.ScrollMotion, glyphs: Int): Pair<Int, Int> {
         val b = doc.body(l)
         val none = p.effect == ScrollEffect.NONE
-        val pt = ListStaging.timingOf(ListStaging.fastStepMs(b.w * b.h, 0, glyphs = glyphs), if (none) motion.copy(frames = 0) else motion)
+        val pt = ListStaging.timingOf(ListStaging.fastStepMs(b.w * b.h, 0, glyphs = glyphs, decayPx = if (p.trails) b.w * b.h else 0),
+            if (none) motion.copy(frames = 0) else motion)
         return if (none) pt.first to 1 else pt
     }
 
     /**
      * A document's pan (`FIRMWARE.md` §7.11 "A document"): one track over the body ([DocShape.body], at the list's plane on
-     * each lens) over a level-0 backdrop — one ROWS segment of the row table, visible + |step| lines from the upper of the
+     * each lens) over a level-0 backdrop, the decay [TRAILS] with Trails in force (§14.9; ROWS draws no source 0, §8.5: no
+     * opt) — one ROWS segment of the row table, visible + |step| lines from the upper of the
      * two top lines (P0, [docRules]), moving −step line heights over T on the ease-out (None: one step, linear). At step T
      * the lines from the new top line stand where `ContentKit.paintDoc` paints them: END is the window's own paint.
      */
-    internal fun docPan(e: ScrollEffect, s: Staged, tr: TextRows, step: Int, t: Int, at4: Int, fx: Motion.Effects): MotionProgram {
+    internal fun docPan(e: ScrollEffect, s: Staged, tr: TextRows, step: Int, t: Int, at4: Int, fx: Motion.Effects,
+                        /** Trails in force ([Plays.trails]). */ trails: Boolean = false): MotionProgram {
         if (e !in DOC_EFFECTS) throw LintError("${e.word} does not play on a document's lines (${DOC_EFFECTS.joinToString { it.word }} only)")
         val d = s.doc ?: throw LintError("a document's pan with no lines' shape")
         val b = d.body(s.layout)
         val dL = s.listD
         val none = e == ScrollEffect.NONE
         return Motion.program2(at4, fx, records = s.records) {
-            track(Rect(b.x - dL, b.y, b.w, b.h), Rect(b.x + dL, b.y, b.w, b.h), Motion.Backdrop.Level(0)) {
+            track(Rect(b.x - dL, b.y, b.w, b.h), Rect(b.x + dL, b.y, b.w, b.h), Ground(trails).backdrop) {
                 rows(tr.rows, d.visible + kotlin.math.abs(step), n = if (none) 1 else t, ease = if (none) Motion.Ease.linear else Motion.Ease.easeOut,
                     x = b.x - dL, xR = b.x + dL, y = b.y + minOf(0, step) * d.lineH, dy = -step * d.lineH, prefs = listOf(Motion.Pref(0, Motion.Field.AUX0)))
             }

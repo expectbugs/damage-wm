@@ -127,8 +127,9 @@ data class ShellSettings(
      *  as the two above. */
     val scrollEffect: String = "depth",
     /** `Trails` (`FIRMWARE.md` §14.9, his "Phosphor trails"; `MOTION.md` §7) — the Scroll tier's afterglow: on a build
-     *  that reports DamageCaps bit 20, every version-2 pan's level-0 tracks take the decay backdrop. Off by default (his
-     *  call once he has seen a sequence, D28). Additive, as `scrollLength`. */
+     *  that reports DamageCaps bit 20, every version-2 pan's level-0 tracks take the decay backdrop, a document's one
+     *  track too; a level-0 track inside another (Matrix's rows and band inside its whole-list track) takes none. Off by
+     *  default (his call once he has seen a sequence, D28). Additive, as `scrollLength`. */
     val scrollTrails: Boolean = false,
     /** The Popups tier (`MOTION.md` §7): the notice box's arrival — its length (ms) and steps (0 =
      *  Auto: as many as the glasses draw in that length), and the styles a notice picks among at random (none = the box

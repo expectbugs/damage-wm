@@ -15,6 +15,7 @@ import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.composeContent
 import wm.damage.core.text.TextRasterizer
 import wm.damage.core.transport.Arm
 import wm.damage.core.transport.Transport
@@ -203,6 +204,44 @@ class ResidentListsShellTest {
                 assertEquals(goes, (before - now.toSet()).toSet(), "$id opened with $before: ${r.notes("liststage").filter { it.startsWith("left") }.takeLast(2)}")
                 lists.notch(r, CfwModes.EV_UPROLL, "on $id")
             }
+        } finally { r.close() }
+    }
+
+    /** Pin (§8.9 "Resident lists"): a second document of a window and level opened while the area is full — the first,
+     *  parked and never in front again (every way in makes a fresh model), leaves before the second is placed, so its
+     *  room takes the second and no live list is evicted for it. The area is filled with small lists until one evicts
+     *  another, then the first document is opened (the most recently used: the place keeps it wherever another choice
+     *  exists). */
+    @Test
+    fun aDeadDocumentLeavesBeforeTheNextIsPlacedAndNoLiveListIsEvicted_TRD(): Unit = virtualTest {
+        val small = List(20) { TextWin("t$it", 12) }
+        val doc = DocumentRowsShellTest.DocWin(200)
+        val r = bare(small + doc, plain = true).also { r ->
+            for ((k, w) in small.withIndex()) w.rows = WindowRowsTest.Rows(w.n, r.ct, w.thin, WindowRowsTest.WORDS[k % WindowRowsTest.WORDS.size] + "$k")
+            doc.tx = r.ct
+        }
+        try {
+            r.up()
+            var opened = 0
+            while (r.onLoop { r.shell.residentCountsForTest() }.second == 0) {
+                assertTrue(opened < small.size, "the area holds all ${small.size} small lists: ${residents(r)}")
+                openBound(r, small[opened++].id)
+            }
+            r.open("doc")
+            r.windowBound("the first document")
+            val ms0 = staging(r)
+            val live = residents(r) - "doc"
+            val ev0 = r.onLoop { r.shell.residentCountsForTest() }.second
+            val notes0 = r.notes("liststage").size
+            r.onLoop { doc.model = wm.damage.core.shell.DocModel(); r.shell.composeContent() }
+            r.until("the second document staged") { r.onLoop { r.shell.windowListBinding.staging }.let { it != null && it !== ms0 } }
+            r.windowBound("the second document")
+            val left = r.notes("liststage").drop(notes0).filter { it.startsWith("left the cache") }
+            println("TRD $opened small lists opened before the first document; ${staging(r).bytes} B a document; left the cache for the second: $left")
+            assertTrue(r.onLoop { ms0 !in r.shell.windowList.stagings() }, "the first document's staging left: $left")
+            assertEquals(ev0, r.onLoop { r.shell.residentCountsForTest() }.second, "no list evicted for the second document: $left")
+            assertEquals(live.toSet(), (residents(r) - "doc").toSet(), "the live lists stay resident: $left")
+            lists.notch(r, CfwModes.EV_UPROLL, "the second document's first notch")
         } finally { r.close() }
     }
 
