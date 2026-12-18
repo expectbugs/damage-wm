@@ -102,14 +102,14 @@ class TmuxHistoryRowsShellTest {
     }
 
     /** The stage-[stage] rig with Tmux in it, drawing through the rig's cached text, its background work on [held]. */
-    private class TmuxRig(stage: Int) {
+    private class TmuxRig(stage: Int, features: Int = 0x1dff) {
         val vt = RigTime.current()
         private val base = vt.newScope()
         val held = Held(base.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
         val tmux = HistTmux()
         private val text = LateText(CodeFace())
         val win: TmuxGlasses = TmuxWindow(text, tmux, CoroutineScope(base.coroutineContext + held), clock = vt::millis, recordExecutor = vt.recordExecutor)
-        val r = WindowListShellTest.Rig(stage = stage, features = 0x1dff, text = CodeFace(), extra = listOf(win), vt = vt).also { text.t = it.ct }
+        val r = WindowListShellTest.Rig(stage = stage, features = features, text = CodeFace(), extra = listOf(win), vt = vt).also { text.t = it.ct }
         fun close() { held.release(); base.cancel(); r.close() }
 
         /** [session]'s pane: its newest line [last], 22 rows under 100 lines of context, as the PC captures it; the PC's
@@ -170,6 +170,41 @@ class TmuxHistoryRowsShellTest {
     }
 
     private fun staging(r: WindowListShellTest.Rig): ListStaging = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+
+    /** END at every cursor of [ms]'s staged window, both ways, against Tmux's own composed paint at the moved top line, on
+     *  each lens: the cursors checked, where END differs, and the largest C of the pans. */
+    private fun endAtEveryCursor(r: WindowListShellTest.Rig, ms: ListStaging, doc: WindowView.DocView): Triple<Int, List<String>, Long> {
+        val w = assertNotNull(ms.window)
+        val d = ms.listD
+        var worst = 0L
+        val (checked, bad) = r.onLoop {
+            val was = doc.model.topLine
+            val out = ArrayList<String>()
+            var k = 0
+            for (c in 0 until ms.count) for (step in listOf(5, -5)) {
+                val cp = c + step
+                if (cp !in 0 until ms.count) continue
+                val pan = ms.pan(ListStaging.WHOLE, step)
+                val p = assertNotNull(ms.params(pan, cp))
+                doc.model.topLine = w.rowAt(cp)
+                r.shell.composeContent()
+                val screen = r.shell.comp.composed
+                worst = maxOf(worst, pan.program.cost(p))
+                for (left in listOf(true, false)) {
+                    val dx = if (left) -d else d
+                    val truth = Gray8(screen.w, screen.h).also { o -> for (y in 0 until o.h) for (x in 0 until o.w) if (x - dx in 0 until o.w) o[x, y] = screen[x - dx, y] }
+                    val end = truth.copy().also { ms.paintEnd(pan, p, left, it) }
+                    val px = pan.areas(left).sumOf { a -> (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> end[x, y] != truth[x, y] } } }
+                    if (px != 0) out += "$c→$cp ${if (left) "LEFT" else "RIGHT"}: $px px"
+                }
+                k++
+            }
+            doc.model.topLine = was
+            r.shell.composeContent()
+            k to out
+        }
+        return Triple(checked, bad, worst)
+    }
 
     private companion object {
         /** A message's kind where it is one of a bound list's (a SETTLE naming no list aside), else null. */
@@ -233,35 +268,7 @@ class TmuxHistoryRowsShellTest {
             lists.notch(r, CfwModes.EV_UPROLL, "and back")
             assertEquals("claude · history −10", r.onLoop { t.win.title() }, "a newer frame: his place")
 
-            // END at every cursor of the staged window, both ways, on Tmux's own composed paint at the moved top line
-            val d = ms.listD
-            var worst = 0L
-            val (checked, bad) = r.onLoop {
-                val was = doc.model.topLine
-                val out = ArrayList<String>()
-                var k = 0
-                for (c in 0 until ms.count) for (step in listOf(5, -5)) {
-                    val cp = c + step
-                    if (cp !in 0 until ms.count) continue
-                    val pan = ms.pan(ListStaging.WHOLE, step)
-                    val p = assertNotNull(ms.params(pan, cp))
-                    doc.model.topLine = w.rowAt(cp)
-                    r.shell.composeContent()
-                    val screen = r.shell.comp.composed
-                    worst = maxOf(worst, pan.program.cost(p))
-                    for (left in listOf(true, false)) {
-                        val dx = if (left) -d else d
-                        val truth = Gray8(screen.w, screen.h).also { o -> for (y in 0 until o.h) for (x in 0 until o.w) if (x - dx in 0 until o.w) o[x, y] = screen[x - dx, y] }
-                        val end = truth.copy().also { ms.paintEnd(pan, p, left, it) }
-                        val px = pan.areas(left).sumOf { a -> (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> end[x, y] != truth[x, y] } } }
-                        if (px != 0) out += "$c→$cp ${if (left) "LEFT" else "RIGHT"}: $px px"
-                    }
-                    k++
-                }
-                doc.model.topLine = was
-                r.shell.composeContent()
-                k to out
-            }
+            val (checked, bad, worst) = endAtEveryCursor(r, ms, doc)
             assertEquals(emptyList(), bad, "px where END is not Tmux's own paint")
             assertEquals(2 * (ms.count - 5), checked, "every cursor, both ways")
             println("S4a history staged (simulator, TmuxHistoryRowsShellTest): $note; ${n} lines, visible ${shape.visible}, line ${shape.lineH} px, " +
@@ -413,8 +420,44 @@ class TmuxHistoryRowsShellTest {
         } finally { t.close() }
     }
 
+    /** With `Trails` turned on while a history is bound (a build reporting bit 20): its pans are re-made inside the same
+     *  staging, fitted on the document's timing with the decay on their one track, its count still the hooked one (its
+     *  lines less the last); the next notch is the glasses', and END is Tmux's own paint at every cursor both ways. */
+    @Test
+    fun withTrailsABoundHistorysNotchIsTheGlassesAndItsEndIsTmuxsPaint(): Unit = virtualTest {
+        val t = TmuxRig(6, features = wm.damage.core.shell.MainLocalCheck.FEATURES_C5D)
+        val r = t.r
+        try {
+            t.session("claude", 300)
+            t.up()
+            t.live("claude")
+            t.intoHistory("into the history")
+            r.windowBound("the history")
+            val ms = staging(r)
+            val doc = t.doc()
+            val d = assertNotNull(ms.docShape)
+            val switched0 = r.notes("liststage").count { it.startsWith("pans switched") }
+            r.shell.updateSettings { it.copy(scrollTrails = true) }
+            r.until("the pans switched") { r.notes("liststage").count { it.startsWith("pans switched") } > switched0 }
+            r.done("Trails on")
+            assertTrue(staging(r) === ms, "the same staging")
+            assertEquals(r.onLoop { doc.lineCount() } - 1, ms.total, "the hooked count kept: its lines less the last")
+            assertTrue(r.onLoop { ms.motion?.trails == true && ms.plays.trails }, "the motion and the pans have Trails")
+            for (step in listOf(d.step, -d.step))
+                assertTrue(r.onLoop { ms.pan(ListStaging.WHOLE, step).program.tracks.single().backdrop } is wm.damage.core.motion.Motion.Backdrop.Decay, "step $step: the track decays")
+            val fit = r.onLoop { wm.damage.core.motion.ScrollEffects.docTiming(ms.plays, ms.layout, d, ms.motion!!,
+                wm.damage.core.motion.ScrollEffects.docGlyphsPerStep(ms.textRows!!, d, d.step)) }
+            assertEquals(fit, r.onLoop { ms.period to ms.t }, "the re-made pans on the document's fit with the decay")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "a notch up with Trails")
+            lists.notch(r, CfwModes.EV_UPROLL, "and down")
+            val (checked, bad, _) = endAtEveryCursor(r, ms, doc)
+            assertEquals(emptyList(), bad, "px where END is not Tmux's own paint, with Trails")
+            assertEquals(2 * (ms.count - 5), checked, "every cursor, both ways")
+        } finally { t.close() }
+    }
+
     /** Another session's history after a first, of the same line count: a new staging (a model of its own), the first's
-     *  leaving the map; a notch in it is the glasses', its END the second session's paint. */
+     *  leaving the map once, as the second is placed (`deadDocumentsLeave`); a notch in it is the glasses'. */
     @Test
     fun aSecondHistoryIsANewStagingAndTheFirstLeaves(): Unit = virtualTest {
         val t = TmuxRig(6)
@@ -436,8 +479,8 @@ class TmuxHistoryRowsShellTest {
             val second = staging(r)
             assertTrue(second !== first, "another history is a new staging")
             assertEquals(first.total, second.total, "of the same line count")
-            assertTrue(r.notes("liststage").any { it.startsWith("left the cache") && "another document of its window and level" in it },
-                "the first leaves: ${r.notes("liststage").takeLast(6)}")
+            assertEquals(1, r.notes("liststage").count { it.startsWith("left the cache") && "another document of its window and level" in it },
+                "the first leaves, once: ${r.notes("liststage").takeLast(6)}")
             lists.notch(r, CfwModes.EV_DOWNROLL, "a notch up in build's history")
             lists.notch(r, CfwModes.EV_UPROLL, "and down")
         } finally { t.close() }
