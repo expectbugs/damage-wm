@@ -359,7 +359,7 @@ class QuietHoldTest {
                     at = night + 600_000, repeatNo = 1))
                 waitUntil(10_000, 5, { "posted (${d.glasses})" }) { d.glasses.isNotEmpty() }
                 assertEquals(listOf("urgent · Fresh tank nearly full · 91 · 23:00"), d.glasses.map { it.body })
-                assertEquals(emptySet(), rb.held(), "said: the hold is dropped")
+                waitUntil(10_000, 5, { "said: the hold dropped (${rb.held()})" }) { rb.held().isEmpty() }   // published after the post
                 d.zone = ZoneOffset.ofHours(10)                              // 09:00 there: the window has ended
                 ticks(rb, 6)
                 assertEquals(1, d.glasses.size, "nothing released at the end")
