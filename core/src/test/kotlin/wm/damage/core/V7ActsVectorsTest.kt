@@ -20,8 +20,8 @@ import wm.damage.core.motion.TransitionRehearsal
 import wm.damage.core.motion.Transitions
 
 /**
- * The `v7-acts` inputs (`FIRMWARE.md` §12.13): the §12 transitions — Melt, Wobble, Fire, Squeeze-pop — each act both
- * halves at 352 and at 480, as [TransitionRehearsal] plays them on the model: the leaving picture's keyframe, the emblem
+ * The `v7-acts` inputs (`FIRMWARE.md` §12.13): the §12 transitions in [EFFECTS] — Melt, Wobble, Fire, Squeeze-pop
+ * (Shatter's inputs, which list 0x13fdff alone, join with the fork's fill of bit 17) — each act both halves at 352 and at 480, as [TransitionRehearsal] plays them on the model: the leaving picture's keyframe, the emblem
  * block (Squeeze-pop's burst), the records, the out PLAY in slot 2, the arriving frame in three mode-3 batches, the
  * PLAY-AFTER of the in half riding the last of them (on time) or sent alone two periods after the out half's step T
  * (late, the out half done), every wake to the in half's LAND. The programs are `Transitions.build`'s, the messages the
@@ -34,7 +34,7 @@ class V7ActsVectorsTest {
     @Test
     fun theV7ActsInputsAreTheRehearsalsActs_AK1b2b() {
         val vecs = V7Acts.vectors()
-        assertEquals(EFFECTS.size * 2 * 2, vecs.size, "four effects, 352 and 480, on time and late")
+        assertEquals(EFFECTS.size * 2 * 2, vecs.size, "each effect at 352 and 480, on time and late")
         for (v in vecs) {
             val name = v["name"]!!.jsonPrimitive.content
             val msgs = v["steps"]!!.jsonArray.flatMap { s -> s.jsonObject["ops"]!!.jsonArray.mapNotNull { it.jsonObject["msg"]?.jsonPrimitive?.content } }
@@ -76,9 +76,11 @@ class V7ActsVectorsTest {
 
 /** The writer of the `v7-acts` inputs ([V7ActsVectorsTest]). */
 object V7Acts {
-    /** The sets a v7 input is answered at (`ConformanceVectorTest`'s `V7_INPUT_SETS`); Fire's BURN those with bit 16. */
+    /** The sets a v7 input is answered at (`ConformanceVectorTest`'s `V7_INPUT_SETS`); Fire's BURN those with bit 16;
+     *  Shatter's model 3 the build with the fall alone (`V7_FALL_SETS`, §12.10), the word its rehearsal plays at. */
     private val INPUT_SETS = listOf(0xFDFF, 0x1FDFF, 0x11FDFF, 0x3FDFF)
     private val BURN_SETS = listOf(0x1FDFF, 0x11FDFF, 0x3FDFF)
+    private val FALL_SETS = listOf(TransitionRehearsal.C5F_FEATURES)
     /** The late form: the PLAY-AFTER two periods after the out half's step T, as `TransitionsTest`'s rehearsal of the four. */
     private const val LATE_BY = 2
 
@@ -93,7 +95,9 @@ object V7Acts {
         steps += mutableListOf(op("tick", 1000), op("lease", "acquire"), op("cachesize", TransitionRehearsal.CACHE_KIB),
             op("flags", TransitionRehearsal.FLAGS), op("page", true))
         var first = true
-        val r = TransitionRehearsal.play(TransitionRehearsal.Plan(e, false, h, timing, batches = 3, lateBy = late), oldScreen(), newScreen()) { now, m ->
+        val fall = e.needs and wm.damage.core.wire.DamageMsg.FEATURE_FALL != 0
+        val plan = TransitionRehearsal.Plan(e, false, h, timing, batches = 3, lateBy = late).let { if (fall) it.copy(features = TransitionRehearsal.C5F_FEATURES) else it }
+        val r = TransitionRehearsal.play(plan, oldScreen(), newScreen()) { now, m ->
             val o = if (m == null) op("wake", true) else op("msg", m.joinToString("") { "%02x".format(it) })
             if (first) { steps[0] += o; first = false } else steps += mutableListOf(op("tick", now), o)
         }
@@ -112,7 +116,7 @@ object V7Acts {
             "name" to JsonPrimitive(name),
             "steps" to JsonArray(steps.map { JsonObject(mapOf("ops" to JsonArray(it))) }),
             "contract" to JsonPrimitive(2), "start" to JsonPrimitive("zero"), "panel" to JsonPrimitive(true),
-            "features" to JsonArray((if (e.needs and wm.damage.core.wire.DamageMsg.FEATURE_BURN != 0) BURN_SETS else INPUT_SETS).map { JsonPrimitive(it) }),
+            "features" to JsonArray((if (fall) FALL_SETS else if (e.needs and wm.damage.core.wire.DamageMsg.FEATURE_BURN != 0) BURN_SETS else INPUT_SETS).map { JsonPrimitive(it) }),
             // the on-time and late acts are two wake schedules of one act: they end alike (§7.13)
             "pair" to JsonPrimitive("v7-acts-${e.id}-$h"),
             "intent" to JsonArray(intent)))

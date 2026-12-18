@@ -6217,7 +6217,8 @@ def vectors_v7(kf, v5):
     # stagger 0: no stagger, §7.4) whose steps a parameter sets, each against its table of 4: P0 = 4 taken, 0 and 256 (its
     # low byte 0) and 3 refused 5; and §5.6 one cache write closing two drawing instances, entry by entry (within an
     # entry the slots ascending): its first entry meets slot 3's program and its second slot 1's, then the entries the
-    # other way round, then one entry meeting both — RIGHT's two notify bodies come in that order.
+    # other way round, then one entry meeting both — RIGHT's two notify bodies numbered in the entries' order and sent
+    # lowest slot first (§5.6, §5.8).
     c = Cache2(); ok = okp(c); sd = seedp(c)
     rag, t4 = c.add(profile([0, 16, 5, 12, 2, 9])), c.add(easing([600, 1800, 3000, 4096]))
     by_p = dict(ease=TABLE, table=t4, pref0=pref(0, F_STEPS))

@@ -581,22 +581,31 @@ class TransitionShellTest {
      * §12.11's offer gate at the act: on C3's features (0xdff) a checked Melt leaves the pick with its reason and the
      * tier's default plays, the stored check kept; on the candidate image's (0x11fdff) Melt, Wobble and Fire each play,
      * nothing refused or left out. Squeeze-pop names its two bits (14 and 15); its play on 0x11fdff, once the emblem
-     * block is counted, is `EmblemBlockTest`'s.
+     * block is counted, is `EmblemBlockTest`'s. Shatter names bits 14 and 17: left out on 0xdff and on 0x11fdff (the
+     * image without the fall), played on 0x13fdff.
      */
     @Test
     fun theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2(): Unit = virtualTest {
         Rig(stage = 5).let { r -> try {
-            r.up(only("melt", "fire", "squeezepop"))
+            r.up(only("melt", "fire", "squeezepop", "shatter"))
             selectAndSettle(r)
             val n = r.notes("transition")
             assertTrue(n.any { it.startsWith("left out of this act's pick: ") && "Melt (not offered: it needs DamageCaps bit 14, this session reports 0xdff)" in it &&
                 "Fire (not offered: it needs DamageCaps bits 14 and 16, this session reports 0xdff)" in it &&
-                "Squeeze-pop (not offered: it needs DamageCaps bits 14 and 15, this session reports 0xdff)" in it }, "$n")
+                "Squeeze-pop (not offered: it needs DamageCaps bits 14 and 15, this session reports 0xdff)" in it &&
+                "Shatter (not offered: it needs DamageCaps bits 14 and 17, this session reports 0xdff)" in it }, "$n")
             assertTrue(n.any { it.startsWith("owed: Select Depth") }, "the default plays: $n")
-            assertEquals(listOf("melt", "fire", "squeezepop"), r.onLoop { r.shell.settings.effectsOf(Tier.SELECT) }, "the stored checks are kept")
+            assertEquals(listOf("melt", "fire", "squeezepop", "shatter"), r.onLoop { r.shell.settings.effectsOf(Tier.SELECT) }, "the stored checks are kept")
             assertNull(r.onLoop { r.shell.emblemRecordForTest() }, "no emblem block written for a Squeeze-pop these bits do not offer")
         } finally { r.close() } }
-        for (e in listOf("Melt", "Wobble", "Fire")) Rig(features = 0x11fdff, stage = 5).let { r -> try {
+        Rig(features = 0x11fdff, stage = 5).let { r -> try {
+            r.up(only("shatter"))
+            selectAndSettle(r)
+            val n = r.notes("transition")
+            assertTrue(n.any { it.startsWith("left out of this act's pick: Shatter (not offered: it needs DamageCaps bits 14 and 17, this session reports 0x11fdff)") }, "$n")
+            assertTrue(n.any { it.startsWith("owed: Select Depth") }, "the default plays: $n")
+        } finally { r.close() } }
+        for ((e, features) in listOf("Melt" to 0x11fdff, "Wobble" to 0x11fdff, "Fire" to 0x11fdff, "Shatter" to 0x13fdff)) Rig(features = features, stage = 5).let { r -> try {
             r.up(only(e.lowercase()))
             selectAndSettle(r)
             val n = r.notes("transition")

@@ -46,12 +46,14 @@ object Transitions {
          *  dimmed screen and shrinking away from the new one, and the old screen squashed to a line and a dot and the new
          *  one powered on from them. */
         BATMAN("batman", "The Batman"), CRT("crt", "CRT"),
-        /** `FIRMWARE.md` §12.12's, on the bit-14, 15 and 16 engines: the picture sags and runs off in drips; the screen
+        /** `FIRMWARE.md` §12.12's, on the bit-14 to 17 engines: the picture sags and runs off in drips; the screen
          *  drops and the new one lands on it like jelly; the screen burns away from the bottom up; a dark pusher squeezes
-         *  the screen to a strip that pops off the left edge with a small burst. */
+         *  the screen to a strip that pops off the left edge with a small burst; the screen cracks band by band from the
+         *  bottom up and its shards fall away. */
         MELT("melt", "Melt", DamageMsg.FEATURE_FLOW), WOBBLE("wobble", "Wobble", DamageMsg.FEATURE_FLOW),
         FIRE("fire", "Fire", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_BURN),
-        SQUEEZEPOP("squeezepop", "Squeeze-pop", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_SQUEEZE);
+        SQUEEZEPOP("squeezepop", "Squeeze-pop", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_SQUEEZE),
+        SHATTER("shatter", "Shatter", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_FALL);
         val glyphs: Boolean get() = this == ENCODE || this == MATRIX
         /** Draws from the resident emblem block ([CfwModes.EMBLEM_BLOCK]: the Batman its emblem, Squeeze-pop its
          *  pop-burst) — the shell leaves it out of an act's pick until the block's write is counted. */
@@ -66,9 +68,9 @@ object Transitions {
      *  except the §12 effects, which play forward ([Effect.forwardOnly])). */
     fun effectsOf(tier: Tier): List<Effect> = when (tier) {
         Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE,
-            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP)
+            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP, Effect.SHATTER)
         Tier.LOCK -> listOf(Effect.FADE, Effect.BUILD, Effect.MATRIX, Effect.ENCODE, Effect.GLITCH, Effect.EXPLODE, Effect.BATMAN, Effect.CRT,
-            Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP)
+            Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP, Effect.SHATTER)
     }
 
     /** §12.11's offer gate: [effect] is offered on a session whose DamageCaps [features] hold every bit it needs. */
@@ -165,8 +167,8 @@ object Transitions {
 
     /**
      * A §12 effect's timing (§12.11 "the fit"): its step from §12.4–§12.6's figures on the phone's fit form (I,
-     * `ANIM-B1-spec.md` §2.1, §2.3, §2.4: Melt and Wobble 8.8 / 11.7 ms, Fire 11.3 / 14.3 ms, Squeeze-pop's profiled
-     * column map 17.8 / 24.0 ms at 640 × 352 / 480, carried to
+     * `ANIM-B1-spec.md` §2.1, §2.3–§2.5: Melt and Wobble 8.8 / 11.7 ms, Fire 11.3 / 14.3 ms, Squeeze-pop's profiled
+     * column map 17.8 / 24.0 ms, Shatter's model 3 9.8 / 12.9 ms at 640 × 352 / 480, carried to
      * the area linearly through both), the period ⌈⌈ms·1.024⌉·1.10⌉ ticks in 16..128 as every fit's. The frames, both
      * halves together: under `Auto` as many as the length holds at that period, not rounded to even (19 at 300 ms and 28
      * at 450 ms at 352 — his bar is 19 frames); an explicit `Frames` value is honoured, giving only where the period would
@@ -176,9 +178,7 @@ object Transitions {
      */
     private fun halves(e: Effect, lengthMs: Int, frames: Int, area: Rect): Timing {
         val ticks = lengthMs * 1.024
-        val px = area.w.toDouble() * area.h
-        val (at352, at480) = when (e) { Effect.FIRE -> FIRE_STEP_MS; Effect.SQUEEZEPOP -> SQUEEZE_STEP_MS; else -> FLOW_STEP_MS }
-        val ms = at352 + (at480 - at352) * (px - PX_352) / (PX_480 - PX_352)
+        val ms = stepMs(e, area)
         val fit = maxOf(CfwModes.MOTION_PERIODS.first, Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt()).coerceAtMost(CfwModes.MOTION_PERIODS.last)
         val held = Math.floor(ticks / fit).toInt()
         val fewest = Math.ceil(ticks / CfwModes.MOTION_PERIODS.last).toInt()
@@ -187,9 +187,16 @@ object Transitions {
         return Timing(maxOf(LEAST_STEPS, f - out), maxOf(fit, Math.floor(ticks / f).toInt()).coerceAtMost(CfwModes.MOTION_PERIODS.last), outSteps = out)
     }
 
+    /** A §12 effect's step (ms) over [area] on the phone's fit form, modeled: its figures at 640 × 352 and 640 × 480,
+     *  carried to the area linearly through both. */
+    fun stepMs(e: Effect, area: Rect): Double {
+        val (at352, at480) = when (e) { Effect.FIRE -> FIRE_STEP_MS; Effect.SQUEEZEPOP -> SQUEEZE_STEP_MS; Effect.SHATTER -> SHATTER_STEP_MS; else -> FLOW_STEP_MS }
+        return at352 + (at480 - at352) * (area.w.toDouble() * area.h - PX_352) / (PX_480 - PX_352)
+    }
+
     /** §12.12's out half's share of the frames at 450 ms and 352 (Melt 7 of 28, Wobble 6 of 28, Fire 7 of 28,
-     *  Squeeze-pop 8 of 28). */
-    fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28; else -> 7.0 / 28 }
+     *  Squeeze-pop 8 of 28, Shatter 6 of 28). */
+    fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28; else -> 7.0 / 28 }
     /** The fewest steps a §12 half plays (modeled: under `Auto` it never binds; at `Frames` 4 it gives 2 + 2). */
     const val LEAST_STEPS = 2
     /** The step (ms) at 640 × 352 and 640 × 480 on the phone's fit form, modeled (`ANIM-B1-spec.md` §2.1, §2.4). */
@@ -197,6 +204,9 @@ object Transitions {
     private val FIRE_STEP_MS = 11.3 to 14.3
     /** Squeeze-pop's step (ms) at 640 × 352 and 640 × 480 on its profiled column map's fit form, modeled (`ANIM-B1-spec.md` §2.3). */
     private val SQUEEZE_STEP_MS = 17.8 to 24.0
+    /** Shatter's step (ms) at 640 × 352 and 640 × 480: PIECES model 3 with its edges on the fit form, modeled
+     *  (`FIRMWARE.md` §12.7 (`ANIM-B1-spec.md` §2.5)). */
+    private val SHATTER_STEP_MS = 9.8 to 12.9
     private const val PX_352 = 640.0 * 352
     private const val PX_480 = 640.0 * 480
 
@@ -259,7 +269,7 @@ object Transitions {
             // its out half Explode's; its in half the pieces arriving one after another
             Effect.BUILD -> Path(spread = SPREAD, level = 0, ease = EaseKind.OUT) to Path(spread = SPREAD, level = 0, stagger = true)
             Effect.ENCODE, Effect.MATRIX -> throw LintError("${e.label} is not a path (C3 DM-T: [build] draws it from the atlas)")
-            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP -> throw LintError("${e.label} is not a path ([build] has a builder of its own for it)")
+            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP, Effect.SHATTER -> throw LintError("${e.label} is not a path ([build] has a builder of its own for it)")
         }
     }
 
@@ -314,6 +324,7 @@ object Transitions {
         if (effect == Effect.FIRE) return fire(effects, area, timing, at4, room, seed)
         if (effect == Effect.SQUEEZEPOP) return squeezepop(effects, area, timing, at4, room,
             emblem ?: throw LintError("Squeeze-pop: the emblem block's pop-burst is not on the glasses"))
+        if (effect == Effect.SHATTER) return shatter(effects, area, timing, at4, room, seed)
         if (effect == Effect.MATRIX) return matrix(effects, reversed, area, timing, at4, room, seed, glyphs, plane, start)
         if (effect == Effect.ENCODE) return encode(effects, reversed, area, timing, at4, room, seed,
             glyphs ?: throw LintError("Encode: no cells were recorded for it"))
@@ -788,6 +799,47 @@ object Transitions {
         return Built(Effect.SQUEEZEPOP, false, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
     }
 
+    /**
+     * Shatter (§12.12, §12.7; `MOTION.md` §7: "cracks flash, then slanted, brick-offset pieces fall away band by band from
+     * the bottom, without tumbling"). One PIECES model 3 track over [area] a half, layer old, the grid [SHATTER_GW] ×
+     * [SHATTER_GH], the slant bound [SHATTER_SLANT], the cut offset bound [SHATTER_OFFSET], edges at [SHATTER_CRACK] then
+     * [SHATTER_EDGE], and one seed for both halves (h0, opt bit 7 never set: the same cuts). Out half (OWN): f0 = f1 = 0
+     * (nothing moves, nothing is vacated), linear, the bands staggered by [shatterStagger] of its steps, the crack level
+     * held ([SHATTER_OUT_CRACK] steps) — the cracks light band by band from the bottom up and hold. In half (OWN + LAND):
+     * f 0 → 4096 on a gravity table over n′ = steps − stagger, the band falls the area's height and its pieces drift from
+     * the area's centre by [SHATTER_DRIFT], the vacated part the new screen at rest coming up from black over [RAMP_STEPS]
+     * steps (0x10). On layer old a band's edges are drawn while t_j ≥ 1, at the crack level while t_j < m (§12.7), so m =
+     * [SHATTER_IN_CRACK] = 2 is one step at the crack level, the band's first moving step, then the edge level: band by
+     * band from the bottom the shards break off — the cracks already at the crack level from the out half, each band's
+     * edges at it on its first moving step and at the edge level from the next (modeled) — drift apart and fall away.
+     * Back and leaving the clock play this form.
+     */
+    private fun shatter(effects: Motion.Effects, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int): Built {
+        val n0 = timing.outSteps; val n1 = timing.steps
+        val s0 = shatterStagger(n0, SHATTER_OUT_STAGGER); val s1 = shatterStagger(n1, SHATTER_IN_STAGGER)
+        val h0 = seed and 0xFFFF
+        var off = at4
+        val inE = tableFor(EaseKind.IN, n1 - s1, off)!!.also { off += words(it.record.size) }
+        fun Motion.TrackBuilder.shard(n: Int, ease: Motion.Ease, stagger: Int, f1: Int, crack: Int, vacate: Int, ramp: Int) =
+            pieces(Motion.LAYER_OLD, n, ease, gw = SHATTER_GW, gh = SHATTER_GH, model = Motion.FALL, stagger = stagger,
+                x = area.x + area.w / 2, y = SHATTER_OFFSET, dx = SHATTER_DRIFT, dy = area.h, seed = h0, f0 = 0, f1 = f1,
+                vacate = vacate, ramp = ramp, slant = SHATTER_SLANT, crackLevel = SHATTER_CRACK, edgeLevel = SHATTER_EDGE,
+                edges = true, crackSteps = crack)
+        val out = half("out") { Motion.program2(off, effects, own = true) {
+            track(area, Motion.Backdrop.None) { shard(n0, Motion.Ease.Linear, s0, 0, SHATTER_OUT_CRACK, 0, 0) }
+        } }
+        off += words(out.bytes.size)
+        val inn = half("in") { Motion.program2(off, effects, own = true, land = true) {
+            track(area, Motion.Backdrop.None) { shard(n1, inE, s1, 4096, SHATTER_IN_CRACK, Motion.VACATE_NEW, minOf(RAMP_STEPS, n1)) }
+        } }
+        off += words(inn.bytes.size)
+        return Built(Effect.SHATTER, false, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
+    }
+
+    /** Shatter's band stagger over a half of [n] steps: §12.12's [share] of them (4 of 6 out, 10 of 22 in), the same
+     *  fraction at other counts (modeled), leaving n′ = n − stagger ≥ 1 (§12.7). */
+    fun shatterStagger(n: Int, share: Double): Int = Math.round(n * share).toInt().coerceIn(0, n - 1)
+
     /** Squeeze-pop's in half of [n] steps: the slowing squeeze, the hold, the launch and the burst — §12.12's 9, 2, 3 and
      *  6 of 20, the same fractions at other counts (modeled): the burst 0.3 of the steps (at least 1), the launch 3/14
      *  of the move (none under 3), the hold 2 from a move of 8, 1 from 4, else none, the slowing squeeze the rest. */
@@ -891,6 +943,22 @@ object Transitions {
     const val SQUEEZE_BOX = 64
     const val SQUEEZE_BURST_FROM = 16
     const val SQUEEZE_BURST_TO = 56
+
+    /** Shatter (§12.12): the grid 8 × 6; A 96 (≤ ± 0.37 px a row); B 24 px; the crack and edge levels; the in half's
+     *  drift gain (the edge pieces drift out by about 70 px); the bands' stagger, 4 of 6 out and 10 of 22 in; m, the crack
+     *  steps: the out half's whole (31), and 2 in the in half — on layer old the crack level holds while 1 ≤ t_j < m
+     *  (§12.7), so m = 2 is one step at the crack level, each band's first moving step, then the edge level. */
+    const val SHATTER_GW = 8
+    const val SHATTER_GH = 6
+    const val SHATTER_SLANT = 96
+    const val SHATTER_OFFSET = 24
+    const val SHATTER_CRACK = 15
+    const val SHATTER_EDGE = 5
+    const val SHATTER_DRIFT = 1024
+    const val SHATTER_OUT_STAGGER = 4.0 / 6
+    const val SHATTER_IN_STAGGER = 10.0 / 22
+    const val SHATTER_OUT_CRACK = 31
+    const val SHATTER_IN_CRACK = 2
 
     /** CRT's in-half phases for [n] steps a half: k1 ≈ 0.3n (the line shrinks to a dot), k2 ≈ 0.2n (the dot widens to a
      *  line), the rest the power-on; (0, 0) below 3 steps (no dot phase). */

@@ -51,9 +51,11 @@ object TransitionRehearsal {
                      *  14–16 (the shell offers one only where they are reported, §12.11). */
                     val features: Int = if (effect.needs == 0) C3_FEATURES else C5D_FEATURES)
 
-    /** C3's DamageCaps features (bit 11, EFFECTS), and a build's with bits 14–16 and 20 (`FIRMWARE.md` §12.10). */
+    /** C3's DamageCaps features (bit 11, EFFECTS), a build's with bits 14–16 and 20, and one with the fall (bit 17)
+     *  beside them — the word a Shatter rehearsal names (`FIRMWARE.md` §12.10). */
     const val C3_FEATURES = 0xdff
     const val C5D_FEATURES = 0x11fdff
+    const val C5F_FEATURES = 0x13fdff
 
     const val OUT_SLOT = 2
     const val IN_SLOT = 3
