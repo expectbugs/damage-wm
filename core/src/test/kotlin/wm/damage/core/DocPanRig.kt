@@ -24,7 +24,8 @@ import wm.damage.core.wire.CfwModes
  * own glasses on his own firmware fork; nothing here contacts a device.
  */
 internal class DocPanRig(private val text: TextRasterizer, val height: Int, val lineH: Int, val step: Int, val lines: Int = 120,
-                         private val face: FontSpec = FontSpec(Face.SYSTEM, 18)) {
+                         /** The lines' face: its ascent and descent inside the line (a glyph the line cuts goes as pixels). */
+                         private val face: FontSpec = FontSpec(Face.SYSTEM, lineH * 3 / 5)) {
     private val model = DocModel()
     val rig = WindowListCheck.WindowRig(text, height, WindowListCheck.Sample.GLOBAL, cached = true, own = { tx ->
         WindowView.ListView(model.lines, { lines }, { g, i, r, _ -> paint(tx, g, i, r) }, { _, _, _ -> }, { }) })

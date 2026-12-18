@@ -569,8 +569,8 @@ class DocumentRowsShellTest {
     /** Pin (`FIRMWARE.md` §7.11 "A document"): a document's pans re-made in their staging — `Scroll length` changed with
      *  the document in front at stage 6, under Auto — are fitted by `docTiming` on the body (its area and the glyphs of
      *  its visible + step lines), as at its staging, not by the lists' fit on Main's list area; the next notch is the
-     *  glasses'. Printed: both fits' period and steps at the new length, and the pan's largest C against §7.12's 80 %
-     *  (modeled, the fit's rates and the DSL's calculator). */
+     *  glasses'. (The lists' fit reads a band's glyphs, which a document has none of.) Printed: the fit's period and steps
+     *  at the new length, and the pan's largest C against §7.12's cap (modeled, the fit's rates and the DSL's calculator). */
     @Test
     fun aDocumentsReMadePansAreFittedOnItsBody_TRD(): Unit = virtualTest {
         val win = DocWin(200)
@@ -590,10 +590,9 @@ class DocumentRowsShellTest {
             val want = assertNotNull(r.onLoop { ms.motion })
             assertEquals(450, want.lengthMs)
             val doc = ScrollEffects.docTiming(ms.plays, ms.layout, d, want, ScrollEffects.docGlyphsPerStep(tr, d, d.step))
-            val listFit = ScrollEffects.rowsTiming(ms.plays, ms.layout, ms.listD, ms.bandD, want, ScrollEffects.rowsGlyphsPerStep(ms.plays, tr, ms.layout.rowsAbove, ms.layout.rowsBelow, true, ms.listD, ms.bandD))
             val worst = listOf(d.step, -d.step).maxOf { s -> ms.pan(ListStaging.WHOLE, s).let { pan -> (0 until ms.count).maxOf { c -> ms.params(pan, c)?.let { pan.program.cost(it) } ?: 0L } } }
-            val words = "re-made ${ms.t} steps × P ${ms.period}; docTiming's ${doc.second} × P ${doc.first} (${doc.second * doc.first * 1000 / 1024} ms), " +
-                "the lists' fit ${listFit.second} × P ${listFit.first} (${listFit.second * listFit.first * 1000 / 1024} ms); C at most ${"%,d".format(worst)} u " +
+            val words = "re-made ${ms.t} steps × P ${ms.period}; docTiming's ${doc.second} × P ${doc.first} (${doc.second * doc.first * 1000 / 1024} ms); " +
+                "C at most ${"%,d".format(worst)} u " +
                 "(${"%.1f".format(worst * 100.0 / wm.damage.core.motion.Motion.BUDGET_CAP)} % of the cap)"
             println("TRD a document's re-make at 450 ms Auto (modeled): $words")
             assertEquals(doc, ms.period to ms.t, "the re-made pans on the document's fit: $words")
