@@ -2792,6 +2792,8 @@ class Shell(
          *  "After a session's start": a staging behind Main evicts nothing — a place that would is [ListStays]. */
         private var placed: ResidentRows.Place? = null
         override fun placing(region: IntRange): ((Int) -> Int)? = if (!windowRowsInForce() || region.isEmpty()) null else { need ->
+            // a dead document's room is free for this one's place: it leaves first, so no live list is evicted in its stead
+            if (docNow() != null) frontNow()?.id?.let { deadDocumentsLeave(it) }
             placed = residents.place(need, region)
             val waits = placed == null && residents.waits(need, region)
             if (behind != null && (waits || placed?.evicted?.isNotEmpty() == true)) { placed = null; throw ListStays() }
@@ -2833,12 +2835,15 @@ class Shell(
             placed = null
             // §8.9 "Placing and eviction": staged again behind Main it keeps its own last use
             residents.hold(r, ms.start until ms.end, behind?.let { b -> lostViews.firstOrNull { it.second == b.id }?.first }) { why -> parkedDrop(r, why) }
-            // §8.9 "Resident lists": every way into a document makes a fresh model, so a document parked beside another of
-            // its window and level is never in front again — its staging leaves (a parked list's drop: a write into its
-            // bytes still waits while a motion may draw from them, `stageHeld`); one that comes back under its own key
-            // (a window that returns, Reader's one model) is never parked beside its own key's staging
-            val id = stagedFor?.second ?: return
-            if (ms.docShape != null) parked.filter { p -> p.bind.staging?.docShape != null && p.view().let { it != null && it != id && it.window == id.window && it.level == id.level } }
+        }
+
+        /** §8.9 "Resident lists": every way into a document makes a fresh model, so a document parked beside another of
+         *  its window and level is never in front again — its staging leaves before [id]'s is placed ([placing]: its room
+         *  is then free, and no live list is evicted in its stead), as a parked list's drop: a write into its bytes still
+         *  waits while a motion may draw from them (`stageHeld`). One that comes back under its own key (a window that
+         *  returns, Reader's one model) is never parked beside its own key's staging. */
+        private fun deadDocumentsLeave(id: WindowListView) {
+            parked.filter { p -> p.bind.staging?.docShape != null && p.view().let { it != null && it != id && it.window == id.window && it.level == id.level } }
                 .forEach { parkedDrop(it, "another document of its window and level is staged (${id.words()}): it is never in front again") }
         }
 
