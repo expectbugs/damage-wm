@@ -527,7 +527,8 @@ class MusicGlasses(
         val f = top
         return when (f.kind) {
             Kind.INFO -> WindowView.DocView(f.doc, { infoLines(f).size }, lineH(fBody), { g, i, r -> infoLines(f).getOrNull(i)?.let { paintDocLine(g, it, r) } },
-                { openTrackMenu(cat.track(f.key.toIntOrNull() ?: -1)?.ref() ?: TrackRef(f.key.toIntOrNull() ?: 0, f.key)) }, stepLines = { 5 })
+                { openTrackMenu(cat.track(f.key.toIntOrNull() ?: -1)?.ref() ?: TrackRef(f.key.toIntOrNull() ?: 0, f.key)) }, stepLines = { 5 },
+                local = true)       // its notches the glasses' at ladder stage 6 (`FIRMWARE.md` §7.11 "A document")
             Kind.LYRICS -> { demandLyrics(); WindowView.CanvasView(::paintLyrics, onScroll = ::nudgeLyrics, onTap = ::openLyricsMenu) }
             Kind.VOLUME -> WindowView.CanvasView(::paintVolume, onScroll = { d -> player.setVolume(st.volume + d * 5, "ring"); render() }, onTap = { back(); render() })
             // the ROOT: everything worth glancing at, and the

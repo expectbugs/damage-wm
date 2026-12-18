@@ -320,7 +320,9 @@ class ReaderGlasses(
                 // relayout (width, scale, line box) or another book is a new object. None while a
                 // figure in the staged reach has only its frame
                 contentKey = { if (figuresThere(b)) b else null },
-                picture = { i -> b.lines[i].img.let { it >= 0 && b.figs[it].px != null } })     // a frame is no picture
+                picture = { i -> b.lines[i].img.let { it >= 0 && b.figs[it].px != null } },     // a frame is no picture
+                // at stage 6 the glasses draw its notches; a figure's lines (framed or drawn) end the staged lines
+                local = true, textLine = { i -> b.lines[i].img < 0 })
         }
         Level_.ACTIONS -> WindowView.ListView(actModel, { actions().size },
             ::paintActRow, ::paintActLens, ::commitAction)

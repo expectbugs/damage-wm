@@ -1161,6 +1161,9 @@ at every fire (§6.2 step 10), so a local draw depends only on the cursor and th
   wraps, stage 5 binds a ring list and the wrap notch fires on the glasses (§7.8, §7.11). Past each end Main's strip carries what Main paints there — the other
   end's rows where Main has more rows than it shows (heights 288 and 352 with its 8 rows), blanks where it has not
   (416, 480) — so a program's END is Main's own paint at every cursor (V-src `ListStaging.kt`, `ContentKit.wrapIndex`).
+  **A document's end is this edge too** (§7.11 "A document"): a notch of s lines from a top line fewer than s lines
+  from the last one LIST counts lands outside the count — nothing is drawn, the cursor stays, and the phone draws that
+  notch as today, its own step moving only the lines that are left (decisions D114 A; V-src `ShellInput.scrollFocused`).
 - **The tap press.** A tap entry has step 0, so **the cursor never moves.** Its program draws a press over the row at
   the lens's cursor (kind 2 = cursor × pitch, the row's place in the staged strip; kind 1 its item), two or three steps,
   then HOLD until the phone's answer or a SETTLE ends it. **It depicts "pressed" only — never the act's result** (no
@@ -2558,6 +2561,25 @@ one-period wait; with this it is drawn a few ms late.
   its planes makes a new staging with a new mark. A staging of Main's that reaches into its space drops it (Main
   wins); one already staged where the wheel's block is laid out yields: its entries are CLEARed in a flush before any
   write of the block's, and it is staged again below the block.
+- **A document** (decisions D111–D114; the sizing read's form): a window's scrolled body (`DocView`) is a list whose rows
+  are its lines and whose cursor is its top line. It is bound only on text rows (§8.9 "A document on text rows"), as
+  glasses list 1 in slot 0 like a window's list: entries 3 and 4 its scroll entries, step +s and −s with s the window's
+  lines a notch, entry 5 its tap, report-only (the tap opens the window's actions on the phone). LIST's count is the
+  staged lines − the visible lines + 1, so every cursor shows staged lines only. A pan is one track over the body (the
+  content less its pad and the rail, the visible lines tall, at the window's plane) over a level-0 backdrop: one ROWS
+  segment of the row table, visible + s rows from the upper of the two top lines (P0 kind 3, arg min(0, step)), moving
+  −step line heights over T; P1..P3 kind 0. END is the window's own paint at the moved top line. It plays None (one
+  step) and Slide (the ease-out); asked for any other effect it plays Slide, said (the body's own effect is his to
+  rule). A notch past a staged end is the staged edge (§6.4). With the window's scroll acceleration on (Reader's
+  `Accel`) the document is not bound — a SET's step is one number — and the phone draws every notch, said. So too where
+  the window gives a reason (`unbound`): Files' image and PDF page (its lines are strips of a picture) and Torrents'
+  details (a moving transfer's numbers change at each snapshot, faster than its lines are staged again); the reason is
+  said once while it stands, naming the window by its id. Reader, Files' text (its text and its PDF text), Games'
+  character, bankroll and hand history, Music's track info and Torrents' tracker page may be bound (where their lines
+  run past the visible ones and a notch). A site opens a fresh `DocModel` for each document it shows (another file,
+  character, hand, release or track): the staging is keyed on the model, so another document with the same line count
+  is a new staging, never the last one's rows offered again. Reader keeps one model for every book: another book is a
+  relayout, which changes the line count or the line height, so the poll drops the staging.
 - **A window's list under a transition** (decisions DA (c) 1, DK 1, GC 1–3, 5): from the act to the run's end a
   window's list that has no counted staging is painted a row per idle turn (the atlas takes the characters its rows
   draw under the Pacing rule above); under a run whose effect does not hold the cache it is then laid out and its
@@ -3342,6 +3364,29 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   the room its own size asks and the room the longest record of its form in the list asks, and never less than 160 B past
   its own size: one such character with its picture. A line whose glyph boxes the form's edge cuts is a PIECE (§8.4: the
   ink stays in the band), another one at every change: its record has that picture's bytes once more.
+- **A document on text rows** (§7.11 "A document"; decisions D114 A): staged as a window's list is — in one piece in
+  the resident lists' area, a holder of the map as any list — with these differences. *No band:* the row table alone
+  (pitch the line height, never RING), the face block, one record per staged line, two pan slots; no band table, no
+  band forms, no press. *Its face block* is a window's list's, its line face the one that draws the most characters of
+  its lines; any other character is a PIECE in its record's own room, the room a window's list's records have.
+  *Its lines are always a window* (*A long list*, below): at most 64 consecutive lines (48, then 32, where the space is
+  short), never counted round the end, and never a line the view draws as a picture (a figure): the window lies inside
+  the run of text lines round the top line, cut at a figure and at the document's ends, and a run of fewer than the
+  visible lines + its lines a notch is not bound (the glasses could draw no notch inside it). The window keeps the size it was asked at: in each run it holds that many lines or
+  the whole run, so after a short run between two figures the next run's window is of 64 lines again. *The rebase* is
+  the long list's, its window clamped to the run, and a document's margin is at least its lines a notch (a notch inside
+  the bound lines never meets the staged edge before the window moves). A top line with no window round it (its visible
+  lines hold a figure, or its run is too short) is no list in front — nothing waits for it, the wheel's block and its
+  writes included — and leaves the staging as it stands and unbound, its notches the phone's, as today, until the top
+  line is back inside the window or in a run the window moves to; a run that holds another size is a new staging.
+  *Its key* is its window, level and `DocModel` (§7.11): another document is another model, so a new staging (Reader
+  keeps one model for every book: another book is a relayout, which changes the line count or the line height, and the
+  poll drops the staging); a document whose line count changes is not offered from that turn on, and is a new staging
+  of its new length.
+  Below ladder stage 6 a document is never a list in front.
+  *The 80 % check* (§7.12) runs on each pan at every cursor of the window, at the staging and at each rebase; a window
+  over it is not staged, said. Page staging (contract 2) goes on beside it, for the notches the phone draws (the
+  staged edge, a rebase's withdrawal, a figure in view).
 - **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, one row
   per 5 s in all, with no entry live; a data window's rows in another order are a new list. After the staging a band
   form is painted again only for a row whose row form changed or for the row under the cursor. A record past its room stages
@@ -3393,7 +3438,9 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   again in idle and one that changed while it was away is written in place (below). A list is found by its window, level
   and model, and several lists can share one (Settings' categories, Files' folders of one depth): the resident keeps the
   title its window had while it was in front, and at a return under another title it is offered only after a compose
-  has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew.
+  has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew. A
+  document leaves the map once another document of its window and level is staged: every way into a document makes a
+  fresh model, so the first is never in front again.
   *Placing and eviction:* a list goes into the highest gap that holds it; where none does, the fewest lists whose removal
   makes one leave the map. The list used last is kept wherever any other choice exists; among choices of equal number
   that one goes whose most recently used list is the oldest. Never in a choice: a list whose motion may draw; where only
@@ -3405,7 +3452,9 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   write of the stage lane that meets those bytes, a record's first piece or a later one, stays with the phone until
   then; nothing on the phone's clock releases it. A session start and a sleep also end it; a lapse, an atlas reset and
   Cached text turned off do not: there the next fire of the slot or a later ack does. A list's own rows are written with
-  no entry live besides (P9).
+  no entry live besides (P9). **A retired record** — one no table names any more (the rows a rebase loses) — waits as a
+  named one does: it lies inside the motion's one read interval, and a write into any byte of it ends that motion half
+  way on the glasses (decisions D114 A1), so the phone writes over it only once that motion may no longer draw.
 - **After a session's start or any release point** the cache is empty and the map with it. The list in front is staged
   first. The window lists that were resident are staged again only while Main is in front with nothing over it, after
   Main's staging and the wheel's block, the most recently used first, each from its window's view as it then is, and a
@@ -4797,9 +4846,10 @@ form, P 16 just; P 18–20 at 416–480). Where the fit is short, frames give (t
   past it, where the planes differ, a decay track of their own drawing the band). A picture strip drawn over a decay backdrop sets DRAW's opt bit 4 so its ground
   leaves the trail (at step T it lands over the level-0 fill, so END is unchanged). Every Scroll effect takes it,
   including Arc's bolt (§13.12) and the four below, where its pan is a version-2 program: every window's list at stage
-  5, Crush, Flip's width turn, Matrix and Scramble on Main at stage 5, and every text-row pan at stage 6. Main's
+  5, Crush, Flip's width turn, Matrix and Scramble on Main at stage 5, and every list's text-row pan at stage 6. Main's
   version-1 picture pans at stage 5 (None, Depth, Slide, Fall, Flip's height turn) play as they are, and the press and
-  the wheel's drum take none. As built: the row in the Scroll tier's sub menu and on the PC's page (`scrollTrails`,
+  the wheel's drum take none; nor does a document's pan on text rows (§7.11 "A document"): its track is drawn over
+  level 0 (`ScrollEffects.docPan`) and its fit holds no decay term. As built: the row in the Scroll tier's sub menu and on the PC's page (`scrollTrails`,
   off), (10, 1) (`ScrollEffects.TRAILS`).
 - **Split-flap, Shimmer, the Dust scroll and Drum** are `ScrollEffect` entries (Global and each app's row, one effect an
   app, never random), offered on text rows only — their bit reported, stage 6 or above, Global `Cached text` on (§8.9).

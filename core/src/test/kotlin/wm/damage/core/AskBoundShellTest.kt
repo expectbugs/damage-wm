@@ -19,6 +19,8 @@ import wm.damage.core.wire.CfwModes
  * The judge is glass = truth on both lenses (`assertOracle`) and the bytes each lens was sent.
  */
 class AskBoundShellTest {
+    private val lists = WindowListShellTest()
+
     private fun rig(height: Int = 352) =
         WindowListShellTest.Rig(stage = 6, features = 0x1dff, tweak = { s: ShellSettings -> s.copy(heightMode = height) })
 
@@ -250,6 +252,41 @@ class AskBoundShellTest {
             r.settle("the keyboard's notch")
             assertEquals(3, cursor(r), "the ask's row stays under the keyboard")
             r.assertOracle("under the keyboard")
+        } finally { r.close() }
+    }
+
+    /** An ask over a document bound on text rows (`FIRMWARE.md` §8.9 "An ask's rows", "A document on text rows"): the box
+     *  covers the document from its arrival (its list CLEARed), its focus binds the ask's rows and the ask's notch is the
+     *  glasses' with nothing of the phone's in its rows; at the close the document is bound again — SET from its resident
+     *  staging, or staged anew where the ask's block took its place — and its next notch is the glasses' again, nothing
+     *  drawn by the phone over it. Glass = truth on both lenses at each step. */
+    @Test
+    fun anAskOverABoundDocumentGivesTheGlassesItsNotchesBackAtTheClose_S2b(): Unit = virtualTest {
+        val win = DocumentRowsShellTest.DocWin(200)
+        val r = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = CodeFace(), extra = listOf(win)).also { win.tx = it.ct }
+        try {
+            r.up()
+            r.open("doc")
+            r.windowBound("the document")
+            val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            assertNotNull(ms.docShape, "the document staged as a document")
+            lists.notch(r, CfwModes.EV_UPROLL, "the document's notch before the ask")
+            assertEquals(5, r.onLoop { win.model.topLine })
+            r.shell.postNotice(ask())
+            r.until("the document's list CLEARed in the ask's grace", 1_500) { r.entriesOn(Arm.RIGHT, 1).isEmpty() }
+            askBound(r, "the ask over the document")
+            r.assertOracle("the ask over the document")
+            glassesNotch(r, CfwModes.EV_UPROLL, cursor(r) + 1, "the ask's notch over the document")
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)          // closed
+            r.windowBound("back to the document")
+            assertEquals(emptyList(), r.entriesOn(Arm.RIGHT, 3), "nothing of the ask stays bound")
+            val back = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            assertNotNull(back.docShape, "the document's staging in force after the close")
+            r.assertOracle("back to the document")
+            lists.notch(r, CfwModes.EV_UPROLL, "the document's notch after the close")
+            assertEquals(10, r.onLoop { win.model.topLine }, "the notch after the close moved the top line 5")
+            println("S2b an ask over a bound document (simulator, AskBoundShellTest): at the close " +
+                (if (back === ms) "its staging was resident and SET again" else "it was staged anew") + "; the next notch the glasses'")
         } finally { r.close() }
     }
 }

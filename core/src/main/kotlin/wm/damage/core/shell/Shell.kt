@@ -2506,7 +2506,11 @@ class Shell(
 
     /** A window's list in front: [w]'s `ListView` [v] (one per call) of two rows or more — a list of one row is not bound,
      *  its notch does nothing (the spec §1) — and what it is ([id]). */
-    internal class WindowFront(val w: DamageWindow, val v: WindowView.ListView, val id: WindowListView)
+    internal class WindowFront(val w: DamageWindow, val v: WindowView.ListView, val id: WindowListView,
+                               /** A document in front ([docFront]): [v] is then its lines as a list. */ val doc: DocFront? = null)
+
+    /** A document as the list in front (`FIRMWARE.md` §7.11 "A document"): its view and its lines' shape. */
+    internal class DocFront(val v: WindowView.DocView, val shape: wm.damage.core.motion.DocShape)
 
     /** The window's list in front, or null (Main, the clock, an exclusive screen, any view that is not a list of 2+ rows) —
      *  inside a pump the turn's ([frontOfTurn]), elsewhere (a handler, a test's read) as it is now. */
@@ -2527,9 +2531,34 @@ class Shell(
 
     /** [w]'s list as it would stand in front, whatever is in front now. */
     private fun frontOf(w: DamageWindow): WindowFront? {
-        val v = w.view() as? WindowView.ListView ?: return null
+        val view = w.view()
+        if (view is WindowView.DocView) return docFront(w, view)
+        val v = view as? WindowView.ListView ?: return null
         if (v.rowCount() < 2) return null
         return WindowFront(w, v, WindowListView(w.id, if (w === settingsWindow) settingsWindow.listLevel() else w.levelDepth(), v.model).also { it.title = w.title() })
+    }
+
+    /** The last reason a document the glasses may draw stays unbound, said once per change (`liststage`). */
+    private var docUnboundSaid: String? = null
+
+    /** `FIRMWARE.md` §7.11 "A document": [v] as the list in front — its lines as rows, its top line the cursor (the
+     *  `DocModel`'s own `ListModel`, so the key holds while the model does) — where text rows are in force (ladder stage
+     *  6: below it a document is never a list in front), it lets the glasses draw its notches with no reason against it
+     *  ([WindowView.DocView.unbound], said), its scroll acceleration is off (a SET's step is one number: with it on the
+     *  phone draws every notch, said), and a window of its lines stands round the top line (none with a figure in view or
+     *  in a run of text too short for a notch: its notches are then the phone's, and nothing waits for it — §8.9 "A
+     *  document on text rows"). Its tap is report-only: the stock tap reaches [WindowView.DocView.onTap] as today. */
+    private fun docFront(w: DamageWindow, v: WindowView.DocView): WindowFront? {
+        if (!windowRowsInForce() || v.onPastEnd != null) return null
+        val visible = kit.visibleLines(layoutOf(w), v)
+        val why = if (v.local && v.accel()) "${w.id}'s document is not bound — its scroll acceleration is on, and an entry's step is one number: the phone draws every notch"
+            else v.unbound()?.let { "${w.id}'s document is not bound — $it: the phone draws every notch" }
+        if (why != docUnboundSaid) { docUnboundSaid = why; if (why != null) journal.note("liststage", why) }
+        if (!v.local || why != null || visible < 1) return null
+        val shape = wm.damage.core.motion.DocShape(v.lineHeight, visible, v.stepLines().coerceAtLeast(1))
+        RowWindow.docAt(v.lineCount(), visible, v.model.topLine, RowWindow.SIZE, shape.step, v.textLine) ?: return null
+        val rows = WindowView.ListView(v.model.lines, v.lineCount, { g, i, r, _ -> v.paintLine(g, i, r) }, { _, _, _ -> }, { _ -> v.onTap() })
+        return WindowFront(w, rows, WindowListView(w.id, w.levelDepth(), v.model.lines).also { it.title = w.title() }, DocFront(v, shape))
     }
 
     /** A window's planes as `updatePlanes` gives them while it is in front with nothing over it: its content at the app's
@@ -2543,7 +2572,7 @@ class Shell(
         val ms = windowList.listBind.staging ?: return false
         val f = windowList.stagedFront() ?: return false
         if (windowList.cur.other) return false                                                 // back under another title, not yet compared
-        return f.v.rowCount() == ms.total && layout == ms.layout && windowPlanes(f.w) == (ms.listD to ms.bandD) &&
+        return f.v.rowCount() == ms.total && layout == ms.layout && windowPlanes(f.w) == (ms.listD to ms.bandD) && f.doc?.shape == ms.docShape &&
             ms.window.let { w -> w == null || w.cursorOf(f.v.model.cursor) != null }       // the cursor among the bound rows
     }
 
@@ -2598,7 +2627,7 @@ class Shell(
             if (rb != null && rb.to.cursorOf(v.model.cursor) == null) { rb = null; cur.rebase = null }       // the cursor went past it: another
             if (rb == null) {
                 if (!out && (!quiet || b.withdrawnFor != null || b.patches.isNotEmpty() || b.reprogram != null)) return null
-                val to = w.due(v.model.cursor) ?: if (out) RowWindow(w.total, w.base, w.first, w.lo, w.hi, w.size) else return null
+                val to = w.due(v.model.cursor) ?: if (out) w.at(w.first) else return null
                 rb = rebaseOf(w, to, v, ct, 0)
             }
             if (!rb.paint.done) {
@@ -2639,7 +2668,7 @@ class Shell(
                 b.rebased(r, rec, time.millis())
                 mine.rebase = null
                 stageRecount()
-                note("window moved — ${rb.slots.size} row(s) written, ${r.bytes} B with the two tables: rows ${w.rowOf(w.slotAt(0))}.. of ${w.total}, the cursor's in the middle; " +
+                note("window moved — ${rb.slots.size} row(s) written, ${r.bytes} B with ${if (ms.docShape != null) "the row table" else "the two tables"}: rows ${w.rowOf(w.slotAt(0))}.. of ${w.total}, the cursor's in the middle; " +
                     "offered under a new mark once counted; ${b.rebases} move(s); made in ${"%.0f".format((time.nanos() - t0) / 1e6)} ms to the booking")
                 post(Msg.Pump)
             }
@@ -2648,7 +2677,8 @@ class Shell(
 
         private fun rebaseOf(w: RowWindow, to: RowWindow, v: WindowView.ListView, ct: wm.damage.core.comp.CachedText, paints: Int): Rebase {
             val slots = w.gained(to)
-            return Rebase(to, slots, ListStaging.Paint(layout, to.view(v, slots), kit, bands = true, runs = ct, rowsPaint = true), ct.wantVersion to ct.seenVersion, paints).also { cur.rebase = it }
+            val doc = listBind.staging?.docShape
+            return Rebase(to, slots, ListStaging.Paint(layout, to.view(v, slots), kit, bands = doc == null, runs = ct, rowsPaint = true, doc = doc), ct.wantVersion to ct.seenVersion, paints).also { cur.rebase = it }
         }
         /** The list this holder speaks for — its binding is [listBind] — and the others staged beside it (none below stage 6). */
         var cur = Resident()
@@ -2779,7 +2809,11 @@ class Shell(
         override val stageTag = "liststage"
         override val who = "the window list"
         override val listName = "the window list"
-        override val form = wm.damage.core.motion.ListForm.STRIP_WINDOWS
+        /** A window's list's form, or a document's where the view the staging is (to be) made of is one. */
+        override val form: wm.damage.core.motion.ListForm get() = viewNow()?.let { if (it.doc != null) wm.damage.core.motion.ListForm.DOCUMENT else null }
+            ?: listBind.staging?.form?.takeIf { it == wm.damage.core.motion.ListForm.DOCUMENT } ?: wm.damage.core.motion.ListForm.STRIP_WINDOWS
+        /** The document in front or being staged, or null. */
+        fun docNow(): DocFront? = viewNow()?.doc
         val stagedFor: Pair<ListStaging, WindowListView>? get() = cur.stagedFor
 
         override fun stagingOf(): Any? = frontNow()?.id
@@ -2797,6 +2831,13 @@ class Shell(
             placed = null
             // §8.9 "Placing and eviction": staged again behind Main it keeps its own last use
             residents.hold(r, ms.start until ms.end, behind?.let { b -> lostViews.firstOrNull { it.second == b.id }?.first }) { why -> parkedDrop(r, why) }
+            // §8.9 "Resident lists": every way into a document makes a fresh model, so a document parked beside another of
+            // its window and level is never in front again — its staging leaves (a parked list's drop: a write into its
+            // bytes still waits while a motion may draw from them, `stageHeld`); one that comes back under its own key
+            // (a window that returns, Reader's one model) is never parked beside its own key's staging
+            val id = stagedFor?.second ?: return
+            if (ms.docShape != null) parked.filter { p -> p.bind.staging?.docShape != null && p.view().let { it != null && it != id && it.window == id.window && it.level == id.level } }
+                .forEach { parkedDrop(it, "another document of its window and level is staged (${id.words()}): it is never in front again") }
         }
 
         /** §8.9 "A window's changed row": the view staged whole for a record past its room — once while it stays in
@@ -2861,7 +2902,17 @@ class Shell(
             var compared = 0
             var differ = 0
             val win = ms?.window                         // a long list's rows by their slots
-            kit.visibleRows(l, f.v.rowCount(), c) { listRow, r ->
+            val doc = f.doc
+            // a document's visible lines, each against its staged record (§8.9 "A document on text rows"); it has no band
+            if (doc != null && ms != null) {
+                val b = doc.shape.body(l)
+                for (i in 0 until doc.shape.visible) {
+                    val s = win?.slotOf(c + i) ?: continue
+                    val same = ms.stagedRowIs(s, g, b.x, b.y + i * doc.shape.lineH) ?: continue
+                    compared++
+                    if (!same) { differ++; listBind.differs(s) }
+                }
+            } else if (doc == null) kit.visibleRows(l, f.v.rowCount(), c) { listRow, r ->
                 val row = if (win == null) listRow else win.slotOf(listRow) ?: return@visibleRows
                 if (ms != null) {
                     val same = ms.stagedRowIs(row, g, r.x, r.y) ?: return@visibleRows
@@ -2888,6 +2939,7 @@ class Shell(
                 }
                 post(Msg.Pump)
             }
+            if (doc != null) { bandSeen = null; return }
             if (cs == null) return
             if (bandIs != null) { if (!bandIs) listBind.differs(cs); bandSeen = null; return }
             val band = rectHash(g, l.lens.x, l.lens.y, l.lens.w - Layout.RAIL_W, l.lens.h)
@@ -2955,7 +3007,23 @@ class Shell(
             elsewhere(st, ms)?.let { return it }
             if (allChanged === ms) return "$allChangedWhat on screen draws otherwise than its staged copy — another list under the same key: a new staging"
             windowFront()?.let { f -> if (stagedFor?.second != f.id) return "another list is in front (${f.id.words()}): its staging replaces this one" }
+            docMoved(ms)?.let { return it }
             return null
+        }
+
+        /** §8.9 "A document on text rows": why a document's staging gives way to a new one round its top line — its
+         *  lines' shape changed, or the top line stands in a run of text lines whose window is of another size than the
+         *  staged one (a window of the same size is the rebase's, a figure in view keeps the staging unbound); or null. */
+        private fun docMoved(ms: ListStaging): String? {
+            val d = ms.docShape ?: return null
+            val f = stagedFront() ?: return null
+            val fd = f.doc ?: return null
+            if (fd.shape != d) return "the document's lines changed shape (${d.lineH}/${d.visible}/${d.step} to ${fd.shape.lineH}/${fd.shape.visible}/${fd.shape.step}: line height, visible lines, lines a notch): a new staging"
+            val w = ms.window ?: return null
+            val top = f.v.model.cursor
+            if (w.cursorOf(top) != null) return null
+            val at = RowWindow.docAt(w.total, d.visible, top, w.cap, d.step, fd.v.textLine) ?: return null
+            return if (at.size != w.size) "the top line $top stands in a run of ${at.size} text lines, the staged window holds ${w.size}: a new staging round it" else null
         }
 
         /** Why the bytes of [ms] are no longer its own — the session's cache, Main's region, Main's staging — or null. */
@@ -3382,11 +3450,16 @@ class Shell(
         // where 64 did not fit ([longSize])
         val longOf = "$lay $total ${region.first}..${region.last} ${stagingOf()}"
         val size = if (longFor == longOf) longSize else RowWindow.SIZE
-        val win = if (rowsTok == null || form != wm.damage.core.motion.ListForm.STRIP_WINDOWS || total <= size) null
+        // a document's lines are always a window, inside the run of text lines round its top line and of at most the size
+        // asked here (§8.9 "A document on text rows"); a document is in front only where that window stands ([docFront])
+        val docW = if (this === windowList) windowList.docNow() else null
+        val win = if (docW != null) listBindPaint?.takeIf { it.window?.total == total && it.window?.cap == size && it.layout == lay && it.doc == docW.shape }?.window
+                ?: RowWindow.docAt(total, docW.shape.visible, docW.v.model.topLine, size, docW.shape.step, docW.v.textLine) ?: return false
+            else if (rowsTok == null || form != wm.damage.core.motion.ListForm.STRIP_WINDOWS || total <= size) null
             else listBindPaint?.takeIf { it.window?.total == total && it.window?.size == size && it.layout == lay }?.window ?: RowWindow.of(total, lay, surface.view()?.model?.cursor ?: return false, size)
         val n = win?.size ?: total
         val what = "$lay $listD/$bandD $total/$n ${region.first}..${region.last} ${st.cacheSize} ${motionInForce()} stage5=$stage5 ${List(n) { rowKey(it) }.hashCode()}${stagingOf()?.let { " $it" } ?: ""}" +
-            (if (rowsWhy == null) " rows" else "")
+            (if (rowsWhy == null) " rows" else "") + (docW?.let { " doc ${it.shape}" } ?: "")
         if (listBindRefusedFor == what) return false
         if (this === mainList && wheelBind.offered != null && mainWaitsForWheel == what) return false     // the wheel's wait, below
         // a row count the window form can never take is refused before any row
@@ -3402,7 +3475,8 @@ class Shell(
         // is painted for this same key — a change of layout, planes, rows or their content starts the paint again
         val pt = listBindPaint?.takeIf { listBindPaintFor == what && it.n == n } ?: run {
             listBindPaintFor = what; listBindPaintVersions = ct?.wantVersion to ct?.seenVersion
-            ListStaging.Paint(lay, surface.view()?.let { v -> win?.view(v) ?: v } ?: return false, kit, window = win, bands = form == wm.damage.core.motion.ListForm.MAIN_BANDS || rowsTok != null,
+            ListStaging.Paint(lay, surface.view()?.let { v -> win?.view(v) ?: v } ?: return false, kit, window = win, doc = docW?.shape,
+                bands = (form == wm.damage.core.motion.ListForm.MAIN_BANDS || rowsTok != null) && docW == null,
                 // Scramble's cells are made from the rows' text runs, recorded as they are painted for the staging
                 runs = ct?.takeIf { rowsTok != null || form == wm.damage.core.motion.ListForm.MAIN_BANDS && motionInForce().effect == wm.damage.core.motion.ScrollEffect.SCRAMBLE },
                 // and on text rows each row's paint as well, which its records are made from (`ListStaging.textRowsOf`)
@@ -3448,7 +3522,7 @@ class Shell(
         val ms = try {
             // a window's list in the window form, laid out down from the region's end (the wheel's block's base)
             // and refused below its start (Main's end) — its strip and two pan slots, the spare given up first
-            if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS) ListStaging.assembleWindow(pt, listD, bandD, st.cacheSize, motionInForce(), fx,
+            if (form != wm.damage.core.motion.ListForm.MAIN_BANDS) ListStaging.assembleWindow(pt, listD, bandD, st.cacheSize, motionInForce(), fx,
                 floor = region.first, top = region.last + 1, room = room, rows = rowsTok, rowsOff = rowsOff, text = chromeText, place = placing(region)) else
             // the bound list's pans only; one strip at every cache size (a row form's
             // change withdraws the list, at 256 KiB as at 160)
@@ -3464,7 +3538,7 @@ class Shell(
             return true
         } catch (e: wm.damage.core.geom.LintError) {
             // §8.9 "A long list": the space alone asks for a window of fewer rows, of a list of 33 to 64 rows too; any other refusal ends it
-            val fewer = if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS && e is ListStaging.DoesNotFit) RowWindow.smaller(n) else null
+            val fewer = if (form != wm.damage.core.motion.ListForm.MAIN_BANDS && e is ListStaging.DoesNotFit) RowWindow.smaller(n) else null
             if (fewer != null) {
                 note((if (win == null) "its $total rows do not fit" else "a window of $n of its $total rows does not fit") + ": ${e.message} — a window of $fewer is tried")
                 longFor = longOf; longSize = fewer
@@ -3508,7 +3582,7 @@ class Shell(
         stepWindow.clear(); periodSamplesSinceChange = 0          // decisions BF: a staging starts from the fit
         listBindRefusalSaid = null
         stageRecount()
-        note((if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS) windowStagedWords(ms, st, region, pt) else "staged — ${ms.bytes} B in ${ms.blobs.size} record(s) at ${ms.start}..${ms.end} of the ${st.cacheSize / 1024} KiB cache " +
+        note((if (form != wm.damage.core.motion.ListForm.MAIN_BANDS) windowStagedWords(ms, st, region, pt) else "staged — ${ms.bytes} B in ${ms.blobs.size} record(s) at ${ms.start}..${ms.end} of the ${st.cacheSize / 1024} KiB cache " +
             "(${if (shared) "the shared reserve" else "Main's own region"}): " +
             // the text-row part, first in the region; and the programs behind it, all there is (§8.9)
             (ms.textRows?.let { tr -> "text rows ${tr.bytes.size} B first at ${tr.at}..${tr.end} (two tables, the face block, ${2 * ms.rows} records, ${tr.cutLines} cut line(s)): " +
@@ -3545,7 +3619,9 @@ class Shell(
         val top = region.last + 1
         return "staged — ${ms.bytes} B in ${ms.blobs.size} record(s) at ${ms.start}..${ms.end} of the ${st.cacheSize / 1024} KiB cache: " +
             "${windowList.stagedWords(ms)} — ${ms.rows} ${ms.window?.let { w -> "of ${w.total} rows (from row ${w.rowOf(w.slotAt(0))}, ${w.count} bound) " } ?: "rows "}" + (ms.textRows?.let { tr ->
-                "on text rows (§8.9): ${tr.bytes.size} B (two tables, its own face block ${tr.faces?.bytes?.size} B, ${2 * ms.rows} records, ${tr.cutLines} cut line(s))" +
+                "on text rows (§8.9): ${tr.bytes.size} B (${if (ms.docShape != null) "the row table" else "two tables"}, its own face block ${tr.faces?.bytes?.size} B, " +
+                    "${tr.recs.size} records, ${tr.cutLines} cut line(s))" +
+                    (ms.docShape?.let { d -> ", a document: ${d.visible} lines shown, ${d.step} a notch, ${d.lineH} px a line" } ?: "") +
                     (if (tr.asPixels.isEmpty()) "" else "; ${tr.asPixels.size} of them as pixels (one PIECE of the picture each): ${tr.asPixels.joinToString("; ")}") + ", "
             } ?: "in the window form, the strip ${ms.blobs[0].bytes.size} B in its slot of ${ms.strip.slot} B, ") +
             "${ms.progSlots?.size ?: 1} pan slot(s) of ${ms.progSlot} B${if (ms.progSlots == null) " (no spare: an effect change is a full staging)" else ""}; " +

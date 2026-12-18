@@ -120,9 +120,12 @@ class GamesGlasses(
     private val gamesModel = ListModel()
     private val tablesModel = ListModel()
     private val standModel = ListModel()
-    private val charDoc = DocModel()
-    private val bankDoc = DocModel()
-    private val histDoc = DocModel()
+    // a fresh model at each open: the shell keys a document's staging on its model, so another document (another
+    // character, a later hand, the bankroll after a table) is never offered with the rows staged for the last one
+    // (`FIRMWARE.md` §7.11 "A document")
+    private var charDoc = DocModel()
+    private var bankDoc = DocModel()
+    private var histDoc = DocModel()
 
     private var services: ShellServices? = null
     private var active = false
@@ -495,11 +498,13 @@ class GamesGlasses(
         Level_.STANDINGS -> WindowView.ListView(standModel, { standRows().size },
             ::paintStandRow, ::paintStandLens, ::commitStanding)
         Level_.CHARACTER -> WindowView.DocView(charDoc, { charLines().size }, docLineH(fDoc, fHead),
-            { g, i, r -> paintDocLine(g, charLines(), i, r) }, {}, stepLines = { 4 })
+            { g, i, r -> paintDocLine(g, charLines(), i, r) }, {}, stepLines = { 4 }, local = true)
         Level_.BANKROLL -> WindowView.DocView(bankDoc, { bankLines().size }, docLineH(fDoc, fHead, fSmall),
-            { g, i, r -> paintDocLine(g, bankLines(), i, r) }, ::openBankrollMenu, stepLines = { 4 })
+            { g, i, r -> paintDocLine(g, bankLines(), i, r) }, ::openBankrollMenu, stepLines = { 4 }, local = true)
         Level_.HISTORY -> WindowView.DocView(histDoc, { histLines().size }, docLineH(fSmall, fHead),
-            { g, i, r -> paintDocLine(g, histLines(), i, r) }, {}, stepLines = { 6 })
+            // the documents' notches are the glasses' at ladder stage 6 (`FIRMWARE.md` §7.11 "A document"): the hand
+            // history's lines do not change while it is in front (the pacer runs at the table only)
+            { g, i, r -> paintDocLine(g, histLines(), i, r) }, {}, stepLines = { 6 }, local = true)
     }
 
     override fun title(): String {
@@ -643,7 +648,7 @@ class GamesGlasses(
                 else { level = Level_.TABLES; tablesModel.cursor = 0 }
             }
             GRow.Standings -> { standFrom = Level_.GAMES; level = Level_.STANDINGS; standModel.cursor = 0 }
-            GRow.BankrollRow -> { level = Level_.BANKROLL; bankDoc.topLine = 0; bankCache = null }
+            GRow.BankrollRow -> { level = Level_.BANKROLL; bankDoc = DocModel(); bankCache = null }
             // the row promises the GAMES category, so it deep-links to
             // it. Landing on whatever category Settings was last left in is
             // the same surprise the activation rule exists to remove.
@@ -1325,7 +1330,7 @@ class GamesGlasses(
             level = Level_.STANDINGS
             standModel.cursor = 0
         }
-        add("Hand history", HoldemView.plural(v.history.size, "line")) { level = Level_.HISTORY; histDoc.topLine = 0 }
+        add("Hand history", HoldemView.plural(v.history.size, "line")) { level = Level_.HISTORY; histDoc = DocModel() }
         // the floating menu covers the middle of the table (§9.3), so the two
         // numbers a decision needs ride in its TITLE — found by looking at the
         // live screen with the menu up
@@ -1551,7 +1556,7 @@ class GamesGlasses(
     private fun commitStanding(i: Int) {
         val c = standRows().getOrNull(i) ?: return
         openChar = c.id
-        charDoc.topLine = 0
+        charDoc = DocModel()
         charCache = null
         level = Level_.CHARACTER
     }
@@ -1787,7 +1792,7 @@ class GamesGlasses(
         target.startsWith("char:") -> {
             val id = target.removePrefix("char:")
             if (roster.get(id) == null) false
-            else { openChar = id; charCache = null; charDoc.topLine = 0; level = Level_.CHARACTER; true }
+            else { openChar = id; charCache = null; charDoc = DocModel(); level = Level_.CHARACTER; true }
         }
         else -> false
     }

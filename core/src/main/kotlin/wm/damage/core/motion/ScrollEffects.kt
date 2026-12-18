@@ -35,7 +35,17 @@ enum class ScrollEffect(val id: String, val word: String) {
  *  [STRIP_WINDOWS] — a window's list: the strip and its pan slots alone (no band forms, no item table, no press, no wrap
  *  record), every track drawing the strip as source windows at pitch +rowH (`FIRMWARE.md` §7.5), the band's track the
  *  entering row's ROW form at the band area's first line (its real band arrives one held flush after). */
-enum class ListForm { MAIN_BANDS, STRIP_WINDOWS }
+enum class ListForm { MAIN_BANDS, STRIP_WINDOWS,
+    /** A window's scrolled body on text rows (`FIRMWARE.md` §7.11 "A document", §8.9 "A document on text rows"): its rows
+     *  are lines, its cursor the top line, no band. */
+    DOCUMENT }
+
+/** A document's lines as the glasses draw them (`FIRMWARE.md` §7.11 "A document"): [lineH] the line's height, [visible]
+ *  the lines its body shows, [step] its lines a notch (the scroll entries' ±step). */
+data class DocShape(val lineH: Int, val visible: Int, val step: Int) {
+    /** The body on [l]: the content less its pad and the rail, [visible] lines tall — where `ContentKit.paintDoc` puts them. */
+    fun body(l: Layout): Rect = Rect(l.content.x, l.content.y + Layout.CONTENT_PAD, l.content.w - Layout.RAIL_W, visible * lineH)
+}
 
 /**
  * The Scroll tier (`MOTION.md` §7) on Main's bound
@@ -116,7 +126,9 @@ object ScrollEffects {
                  val recs: EffectRecords? = null,
                  /** Main's text rows where ROWS is in force ([TextRows]: the pans of [ROWS_EFFECTS] draw from them, not
                   *  from the pictures); null: the pans from the pictures. */
-                 val rows: TextRows? = null) {
+                 val rows: TextRows? = null,
+                 /** A document's lines ([ListForm.DOCUMENT]); null for a list. */
+                 val doc: DocShape? = null) {
         val band: Motion.Source.Record get() = band0 ?: throw LintError("a window list stages no band forms (the K1-2 spec §2.1: the strip alone)")
     }
 
@@ -958,10 +970,54 @@ object ScrollEffects {
      *  null where it does not play on text rows ([ROWS_EFFECTS]: a change to it is a full staging in stage 5's form).
      *  A window's list ([form]) has no picture form to go to, so there Crush plays Slide and Flip Depth, said. */
     fun playsOnRows(asked: ScrollEffect, form: ListForm = ListForm.MAIN_BANDS): Plays? = when {
+        // a document plays None and Slide (the body's own effect is his to rule): any other effect plays Slide, said
+        form == ListForm.DOCUMENT -> if (asked in DOC_EFFECTS) Plays(asked, true)
+            else Plays(ScrollEffect.SLIDE, true, "${asked.word} does not play on a document's lines (they play ${DOC_EFFECTS.joinToString { it.word }})")
         asked in ROWS_EFFECTS -> Plays(asked, true)
         form == ListForm.STRIP_WINDOWS -> Plays(if (asked == ScrollEffect.CRUSH) ScrollEffect.SLIDE else ScrollEffect.DEPTH, true,
             "${asked.word} does not play on a window list's text rows (they play ${ROWS_EFFECTS.joinToString { it.word }})")
         else -> null
+    }
+
+    /** What a document's lines play (`FIRMWARE.md` §7.11 "A document"). */
+    val DOC_EFFECTS = listOf(ScrollEffect.NONE, ScrollEffect.SLIDE)
+
+    /** A document's pan's rules (`FIRMWARE.md` §7.11 "A document"): P0 kind 3, the upper of the two top lines (the cursor
+     *  before the move, plus [step] for a notch up); P1..P3 kind 0. */
+    fun docRules(step: Int): List<ListStaging.Rule> = listOf(ListStaging.Rule(CfwModes.KIND_CURSOR, minOf(0, step))) +
+        List(3) { ListStaging.Rule(CfwModes.KIND_ARG, 0) }
+
+    /** The glyphs a step of a document's pan draws at most: the [DocShape.visible] + |[step]| lines of the most glyphs
+     *  (an upper bound at every cursor, modeled from the records at rest). */
+    fun docGlyphsPerStep(tr: TextRows, doc: DocShape, step: Int): Int =
+        tr.rowGlyphs.sortedDescending().take(doc.visible + kotlin.math.abs(step)).sum()
+
+    /** A document pan's period and steps — [rowsTiming]'s rule on the body's area and [glyphs] a step; one step for None. */
+    fun docTiming(p: Plays, l: Layout, doc: DocShape, motion: ListStaging.ScrollMotion, glyphs: Int): Pair<Int, Int> {
+        val b = doc.body(l)
+        val none = p.effect == ScrollEffect.NONE
+        val pt = ListStaging.timingOf(ListStaging.fastStepMs(b.w * b.h, 0, glyphs = glyphs), if (none) motion.copy(frames = 0) else motion)
+        return if (none) pt.first to 1 else pt
+    }
+
+    /**
+     * A document's pan (`FIRMWARE.md` §7.11 "A document"): one track over the body ([DocShape.body], at the list's plane on
+     * each lens) over a level-0 backdrop — one ROWS segment of the row table, visible + |step| lines from the upper of the
+     * two top lines (P0, [docRules]), moving −step line heights over T on the ease-out (None: one step, linear). At step T
+     * the lines from the new top line stand where `ContentKit.paintDoc` paints them: END is the window's own paint.
+     */
+    internal fun docPan(e: ScrollEffect, s: Staged, tr: TextRows, step: Int, t: Int, at4: Int, fx: Motion.Effects): MotionProgram {
+        if (e !in DOC_EFFECTS) throw LintError("${e.word} does not play on a document's lines (${DOC_EFFECTS.joinToString { it.word }} only)")
+        val d = s.doc ?: throw LintError("a document's pan with no lines' shape")
+        val b = d.body(s.layout)
+        val dL = s.listD
+        val none = e == ScrollEffect.NONE
+        return Motion.program2(at4, fx, records = s.records) {
+            track(Rect(b.x - dL, b.y, b.w, b.h), Rect(b.x + dL, b.y, b.w, b.h), Motion.Backdrop.Level(0)) {
+                rows(tr.rows, d.visible + kotlin.math.abs(step), n = if (none) 1 else t, ease = if (none) Motion.Ease.linear else Motion.Ease.easeOut,
+                    x = b.x - dL, xR = b.x + dL, y = b.y + minOf(0, step) * d.lineH, dy = -step * d.lineH, prefs = listOf(Motion.Pref(0, Motion.Field.AUX0)))
+            }
+        }
     }
 
     /** Main's text-row part, [bytes] laid from byte [at] at the start of Main's region as §8.9 lays

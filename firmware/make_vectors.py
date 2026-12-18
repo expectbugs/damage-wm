@@ -5678,6 +5678,47 @@ def vectors_v6_rows(kf):
     vec("v6-rows-bound", st)
 
     # ===================================================================================================================
+    # v6-rows-ask — §8.9 "An ask's rows": an ask's rows bound as list 3 (slot 0, entries 3 and 4, the report-only tap 5)
+    # over an area of 4 lines at pitch 20, three rows (the last two lines tall). The row table: the 4 rest lines (a PIECE
+    # each), then each row's cursor form (a level-0 FILL of its lines, then a PIECE); the item table each row's top y. ONE
+    # program for both entries: a level-0 backdrop and every rest line (m 4, from 0); inside it one ROWS segment of m 1
+    # whose first row is P0 (kind 3: the cursor before + the step + 4) at y P1 (kind 1: the item table at c'). Fires down
+    # to the last row, an edge past it, back up, an edge past the first; a COMMIT adopts a drawn fire, a DISCARD names a row.
+    c = Cache2()
+    LN, PT, AX, AY, AW = 4, 20, 40, 200, 300
+    tops = [AY, AY + PT, AY + 2 * PT]
+    heights = [1, 1, 2]                                                      # each row's lines
+    rest_pics = [c.add(image2(120, 12, pattern(120, 12, 801 + k))) for k in range(LN)]
+    cur_pics = [c.add(image2(140, 12 + 20 * (heights[k] - 1), pattern(140, 12 + 20 * (heights[k] - 1), 811 + k))) for k in range(3)]
+    rest = [c.add(rec_(0, PT, piece_(rest_pics[k], 16, 4))) for k in range(LN)]
+    curs = [c.add(rec_(0, PT * heights[k], fill_(0, 0, AW, PT * heights[k], L=0), piece_(cur_pics[k], 4, 4))) for k in range(3)]
+    tA = c.add(tab_(rest + curs, pitch=PT))
+    items = c.add(b"".join(u16(y_) for y_ in tops) + bytes(2))               # padded to 4 B
+    A_ = rect(AX, AY, AW, LN * PT)
+    pk = c.add(prog2(track(A_, 0, rws(1, tA, LN, x=AX, y=AY)),
+                     track(A_, BD_NONE, rws(1, tA, 1, x=AX, y=AY, pref0=pref(0, F_AUX0), pref1=pref(1, F_Y)))))
+    dn = [(K_CUR, 1 + LN), (K_ITEM, 0), (K_ARG, 0), (K_ARG, 0)]
+    up = [(K_CUR, -1 + LN), (K_ITEM, 0), (K_ARG, 0), (K_ARG, 0)]
+    s = Seq()
+    st = [arm(c), step(tk(1010), msg(bind_list(3, items, 3, 0, PT, 1)),
+                       msg(bind_set(3, ANY, UP, 3, 1, 0, P, pk, dn)), msg(bind_set(4, ANY, DOWN, 3, -1, 0, P, pk, up)),
+                       msg(bind_set(5, RING, TAP, 3, 0, 0, P, NONE)))]
+    t = 2000
+    for ev in (UP, UP, UP, DOWN, DOWN, DOWN):                                # 0→1→2, the edge at 2; 2→1→0, the edge at 0
+        s.fire()                                                             # every matched fire takes an S, an edge too
+        st += [step(tk(t), inp(RING, ev)), step(tk(t), wake()), step(tk(t + P), wake())]
+        t += 10 * P
+    a = s.fire()
+    st += [step(tk(t), inp(RING, UP)), step(tk(t), wake()), step(tk(t + P), wake()),
+           step(tk(t + P + 10), msg(commit(0, a, 3, 1, pk, (LN + 1, AY + PT, 0, 0))))]   # adopts the drawn notch (0 → 1)
+    t += 10 * P
+    b = s.fire()
+    st += [step(tk(t), inp(RING, UP)), step(tk(t), wake()),
+           step(tk(t + 10), msg(discard(0, b, 3, 1))), step(tk(t + P), wake()),       # the phone's row stays 1
+           step(tk(t + 20 * P), inp(RING, TAP))]                                       # report-only: a 115, nothing drawn
+    vec("v6-rows-ask", st)
+
+    # ===================================================================================================================
     # v6-pulse-* — §8.6 PULSE (mode 26 sub 9, DamageCaps bit 13, flag bit 7): `[26][9] t0 s32 · period u32 · count u16 ·
     # depth s8 · attack u8 · decay u16` (16 B). Each step's `B` is the levels each lens posted; the stock byte is the
     # harness's `brightness` op (50 at reset). Every engine message and wake follows a tick op in its step.

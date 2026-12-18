@@ -116,7 +116,9 @@ class FilesGlasses(
     private val locModel = ListModel()
     private val browseModel = ListModel()
     private val trashModel = ListModel()
-    private val docModel = DocModel()
+    // a fresh model for each file opened: the shell keys a document's staging on its model, so another file (or the same
+    // one edited) is never offered with the rows staged for the last (`FIRMWARE.md` §7.11 "A document")
+    private var docModel = DocModel()
 
     private var services: ShellServices? = null
     private var locations: List<FLocation> = emptyList()
@@ -1322,11 +1324,15 @@ class FilesGlasses(
             "image", "pdfpage" -> WindowView.DocView(docModel,
                 { strips.size + (if (mode == "pdfpage" && pdfNextPage <= pdfPages) 1 else 0) },
                 stripH, { g, i, r -> paintStrip(g, i, r) }, { /* tap: nothing below */ },
-                stepLines = { 5 }, picture = { it < strips.size })
+                stepLines = { 5 }, picture = { it < strips.size },
+                // `FIRMWARE.md` §7.11 "A document": the glasses draw a document's notches from text rows only
+                unbound = { "its lines are an image's strips (pictures), not text rows" })
             else -> WindowView.DocView(docModel,
                 { lines.size + (if (more) 1 else 0) }, lineH,
                 { g, i, r -> paintTextLine(g, i, r) }, { },
-                stepLines = { 5 })
+                // at ladder stage 6 the glasses draw its notches (`FIRMWARE.md` §7.11 "A document"); the next chunk's
+                // lines are a new staging
+                stepLines = { 5 }, local = true)
         }
 
         fun paintTextLine(g: Gray8, i: Int, r: Rect) {
@@ -1520,7 +1526,7 @@ class FilesGlasses(
         v.more = true
         consumePendingTop(v)
         viewer = v
-        docModel.topLine = 0
+        docModel = DocModel()
         level = Level_.VIEW
         v.loadNextChunk()
     }
@@ -1529,7 +1535,7 @@ class FilesGlasses(
         val v = Viewer(path, name, "image")
         consumePendingTop(v)
         viewer = v
-        docModel.topLine = 0
+        docModel = DocModel()
         level = Level_.VIEW
         v.loading = true
         services?.setOperation("loading image")
@@ -1636,7 +1642,7 @@ class FilesGlasses(
         val v = Viewer(path, name, "pdftext")
         consumePendingTop(v)
         viewer = v
-        docModel.topLine = 0
+        docModel = DocModel()
         level = Level_.VIEW
         v.loading = true
         services?.setOperation("extracting text")
@@ -1670,7 +1676,7 @@ class FilesGlasses(
         v.pdfPages = pages
         consumePendingTop(v)
         viewer = v
-        docModel.topLine = 0
+        docModel = DocModel()
         level = Level_.VIEW
         v.loadNextPdfPage()
     }
