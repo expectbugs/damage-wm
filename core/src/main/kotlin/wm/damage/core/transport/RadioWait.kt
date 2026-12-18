@@ -23,7 +23,7 @@ import kotlinx.coroutines.selects.select
  * it ends no later wait and touches no later link.
  *
  * What does NOT end a wait: the library also clears its queue while the link stays up, with no answer to the queued
- * requests and no link-down report, in three places, each just after `onServicesInvalidated()`
+ * requests and no link-down report, in three places, each beside `onServicesInvalidated()`
  * (`BleManagerHandler$4.onServiceChanged` @45; `BleManagerHandler$4.onCharacteristicChanged` on the Service Changed
  * characteristic, API 30 and below, @64; `BleManagerHandler.lambda$nextRequest$147` @47, after a device-cache refresh,
  * which this app never asks for), so a request queued at that moment leaves its wait open; a service change on an up
@@ -46,6 +46,9 @@ class RadioWait {
         val now = synchronized(waits) { waits.toList().also { waits.clear() } }
         for (w in now) w.complete(Unit)
     }
+
+    /** The waits in progress: a wait leaves the set when it ends, however it ends. */
+    internal val pending: Int get() = synchronized(waits) { waits.size }
 
     /**
      * Ask with [send] unless [isDown] says the arm's link is down already, then wait for the answer [send]'s request

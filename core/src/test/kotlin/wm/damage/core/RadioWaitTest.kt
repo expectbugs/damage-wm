@@ -10,7 +10,7 @@ import wm.damage.core.transport.RadioWait
 
 /** A wait on one arm's radio request ends on the request's answer or on the arm's link-down report, whichever comes
  *  first; an arm whose link is down is not asked; a report is not lost between the read of the link's state and the
- *  ask; an answer that comes late reaches no later wait. The phone's library clears a request queued behind another
+ *  ask; an answer that comes late reaches no later wait; a wait that has ended is no longer held. The phone's library clears a request queued behind another
  *  one without answering it when the link ends (`RadioWait`): the request that is never answered below is that one. */
 class RadioWaitTest {
 
@@ -27,6 +27,7 @@ class RadioWaitTest {
         w.linkDown()
         vt.until(1_000, { "the link-down report did not end a wait on a request that is never answered" }) { wait.isCompleted }
         assertEquals(RadioWait.End.LINK_DOWN, wait.await())
+        assertEquals(0, w.pending, "a wait that ended on the report is still held")
 
         // the abandoned request's answer, arriving now, reaches no later wait (a new link's)
         val next = async { w.ask({ false }) { _ -> asked++ } }
@@ -56,6 +57,7 @@ class RadioWaitTest {
         answer!!.complete(Unit)
         vt.until(1_000, { "the answer did not end the wait (no report came)" }) { wait.isCompleted }
         assertEquals(RadioWait.End.ANSWERED, wait.await())
+        assertEquals(0, w.pending, "a wait that ended on its answer is still held (one would be kept a packet until the arm's next link end)")
 
         val failed = async { runCatching { w.ask({ false }) { a -> a.completeExceptionally(IllegalStateException("status 133")) } } }
         vt.until(1_000, { "a failed answer did not end the wait" }) { failed.isCompleted }

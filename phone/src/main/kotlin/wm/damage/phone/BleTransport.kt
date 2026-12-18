@@ -604,7 +604,7 @@ class BleTransport(
             }
             when (end) {
                 RadioWait.End.ANSWERED -> {}
-                RadioWait.End.LINK_DOWN -> Log.i("ble", "$arm disconnect: the link was reported down before the request was answered")
+                RadioWait.End.LINK_DOWN -> Log.i("ble", "$arm disconnect: ended by the link-down report")
                 RadioWait.End.NOT_ASKED -> Log.i("ble", "$arm disconnect: no link up — not asked")
             }
         } catch (e: CancellationException) {

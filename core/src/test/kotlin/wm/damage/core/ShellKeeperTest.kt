@@ -76,8 +76,9 @@ class ShellKeeperTest {
             for (arm in listOf(Arm.LEFT, Arm.RIGHT)) {
                 radio.getValue(arm).ask({ up[arm] != true }) { answer ->
                     asked += arm
-                    // a disconnect that goes through gives both: the answer, then the arm's own report
-                    if (answering) { answer.complete(Unit); drop(arm) }
+                    // a disconnect that goes through gives both, in the library's order: the arm's own report,
+                    // then the answer (`notifyDeviceDisconnected` posts the report before the DISCONNECT's `notifySuccess`)
+                    if (answering) { drop(arm); answer.complete(Unit) }
                     else {
                         unanswered += answer
                         if (arm == Arm.RIGHT && rightDropsWhenAsked) scope.launch { delay(10); drop(Arm.RIGHT) }
