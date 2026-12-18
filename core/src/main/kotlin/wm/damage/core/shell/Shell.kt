@@ -1732,23 +1732,25 @@ class Shell(
     // ------------------------------------------------------------------ stage A1: the emblem block
     // Its functions: ShellMotion.kt.
     /**
-     * The Batman's emblem record resident in the
+     * The block's one layout (the emblem, then the pop-burst: `Emblem.block`) resident in the
      * emblem block below the transition slots (`LinkState.emblemBlock`) — one record of the stage lane's own books
      * ([ownRecs]), so the ledger counts its write as it counts a notice program's: PROVEN at the field-17 count, WANTED again
      * at a shortfall or a lost base (both act only on an ACKED record, so a counted block is never written again within its
-     * session, and no Batman run can be drawing from a block being written). Written once a session while ladder stage 5
-     * is in force and a tier checks the Batman; null until then and after [emblemReset] (every session start: a fresh lease
-     * frees the cache; another writer in the cache). An act draws from it only once it is PROVEN ([emblemSource]).
+     * session, and no resident act can be drawing from a block being written). Written once a session while ladder stage 5
+     * is in force and a tier checks the Batman or an offered Squeeze-pop ([emblemWanted]); null until then and after
+     * [emblemReset] (every session start: a fresh lease frees the cache; another writer in the cache). An act draws from
+     * it only once it is PROVEN ([emblemSource]).
      */
     internal var emblemRec: StagedRecord? = null
-    /** The record could not be read this session (said once; the Batman then leaves every act's pick with the reason). */
+    /** The record could not be read this session (said once; the Batman and Squeeze-pop then leave every act's pick with
+     *  the reason). */
     internal var emblemRefused: String? = null
     internal class EmblemStageKey : StageKey(EmblemStageKey::class, 0, 1, 0, 0) { override fun toString() = "the emblem block" }
 
-    /** Tests (on the loop): the block's lane has nothing left to do — no tier checks the Batman, no block this session,
-     *  or its record is counted. */
+    /** Tests (on the loop): the block's lane has nothing left to do — no block this session, no tier checks the Batman
+     *  or an offered Squeeze-pop ([emblemWanted]), the record was refused, or it is counted. */
     internal fun emblemRecordForTest(): StagedRecord? = emblemRec
-    internal fun emblemLaneDoneForTest(): Boolean = transport.state.value.emblemBlock == null || !emblemWanted() ||
+    internal fun emblemLaneDoneForTest(): Boolean = transport.state.value.emblemBlock == null || !emblemWanted(transport.state.value.damageFeatures) ||
         emblemRefused != null || emblemRec?.state == StagedRecord.State.PROVEN
 
     // ------------------------------------------------------------------ Music's motion update, stage L: the held lanes

@@ -5,6 +5,7 @@ import java.nio.file.Paths
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlinx.coroutines.cancel
@@ -579,18 +580,21 @@ class TransitionShellTest {
     /**
      * §12.11's offer gate at the act: on C3's features (0xdff) a checked Melt leaves the pick with its reason and the
      * tier's default plays, the stored check kept; on the candidate image's (0x11fdff) Melt, Wobble and Fire each play,
-     * nothing refused or left out.
+     * nothing refused or left out. Squeeze-pop names its two bits (14 and 15); its play on 0x11fdff, once the emblem
+     * block is counted, is `EmblemBlockTest`'s.
      */
     @Test
     fun theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2(): Unit = virtualTest {
         Rig(stage = 5).let { r -> try {
-            r.up(only("melt", "fire"))
+            r.up(only("melt", "fire", "squeezepop"))
             selectAndSettle(r)
             val n = r.notes("transition")
             assertTrue(n.any { it.startsWith("left out of this act's pick: ") && "Melt (not offered: it needs DamageCaps bit 14, this session reports 0xdff)" in it &&
-                "Fire (not offered: it needs DamageCaps bits 14 and 16, this session reports 0xdff)" in it }, "$n")
+                "Fire (not offered: it needs DamageCaps bits 14 and 16, this session reports 0xdff)" in it &&
+                "Squeeze-pop (not offered: it needs DamageCaps bits 14 and 15, this session reports 0xdff)" in it }, "$n")
             assertTrue(n.any { it.startsWith("owed: Select Depth") }, "the default plays: $n")
-            assertEquals(listOf("melt", "fire"), r.onLoop { r.shell.settings.effectsOf(Tier.SELECT) }, "the stored checks are kept")
+            assertEquals(listOf("melt", "fire", "squeezepop"), r.onLoop { r.shell.settings.effectsOf(Tier.SELECT) }, "the stored checks are kept")
+            assertNull(r.onLoop { r.shell.emblemRecordForTest() }, "no emblem block written for a Squeeze-pop these bits do not offer")
         } finally { r.close() } }
         for (e in listOf("Melt", "Wobble", "Fire")) Rig(features = 0x11fdff, stage = 5).let { r -> try {
             r.up(only(e.lowercase()))

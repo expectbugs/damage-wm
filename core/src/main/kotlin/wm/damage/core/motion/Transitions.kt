@@ -46,14 +46,16 @@ object Transitions {
          *  dimmed screen and shrinking away from the new one, and the old screen squashed to a line and a dot and the new
          *  one powered on from them. */
         BATMAN("batman", "The Batman"), CRT("crt", "CRT"),
-        /** `FIRMWARE.md` §12.12's, on the bit-14 and bit-16 engines: the picture sags and runs off in drips; the screen
-         *  drops and the new one lands on it like jelly; the screen burns away from the bottom up. */
+        /** `FIRMWARE.md` §12.12's, on the bit-14, 15 and 16 engines: the picture sags and runs off in drips; the screen
+         *  drops and the new one lands on it like jelly; the screen burns away from the bottom up; a dark pusher squeezes
+         *  the screen to a strip that pops off the left edge with a small burst. */
         MELT("melt", "Melt", DamageMsg.FEATURE_FLOW), WOBBLE("wobble", "Wobble", DamageMsg.FEATURE_FLOW),
-        FIRE("fire", "Fire", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_BURN);
+        FIRE("fire", "Fire", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_BURN),
+        SQUEEZEPOP("squeezepop", "Squeeze-pop", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_SQUEEZE);
         val glyphs: Boolean get() = this == ENCODE || this == MATRIX
-        /** Draws from the resident emblem block ([CfwModes.EMBLEM_BLOCK]) — the shell leaves it out of an act's
-         *  pick until the block's write is counted. */
-        val resident: Boolean get() = this == BATMAN
+        /** Draws from the resident emblem block ([CfwModes.EMBLEM_BLOCK]: the Batman its emblem, Squeeze-pop its
+         *  pop-burst) — the shell leaves it out of an act's pick until the block's write is counted. */
+        val resident: Boolean get() = this == BATMAN || this == SQUEEZEPOP
         /** A §12 effect: Back and leaving the silent clock play its forward form (§12.11), and its halves take their own
          *  steps ([Timing.outSteps]). */
         val forwardOnly: Boolean get() = needs != 0
@@ -64,9 +66,9 @@ object Transitions {
      *  except the §12 effects, which play forward ([Effect.forwardOnly])). */
     fun effectsOf(tier: Tier): List<Effect> = when (tier) {
         Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE,
-            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE)
+            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP)
         Tier.LOCK -> listOf(Effect.FADE, Effect.BUILD, Effect.MATRIX, Effect.ENCODE, Effect.GLITCH, Effect.EXPLODE, Effect.BATMAN, Effect.CRT,
-            Effect.MELT, Effect.WOBBLE, Effect.FIRE)
+            Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP)
     }
 
     /** §12.11's offer gate: [effect] is offered on a session whose DamageCaps [features] hold every bit it needs. */
@@ -162,8 +164,9 @@ object Transitions {
     }
 
     /**
-     * A §12 effect's timing (§12.11 "the fit"): its step from §12.4 / §12.6's figures on the phone's fit form (I,
-     * `ANIM-B1-spec.md` §2.1, §2.4: Melt and Wobble 8.8 / 11.7 ms, Fire 11.3 / 14.3 ms at 640 × 352 / 480, carried to
+     * A §12 effect's timing (§12.11 "the fit"): its step from §12.4–§12.6's figures on the phone's fit form (I,
+     * `ANIM-B1-spec.md` §2.1, §2.3, §2.4: Melt and Wobble 8.8 / 11.7 ms, Fire 11.3 / 14.3 ms, Squeeze-pop's profiled
+     * column map 17.8 / 24.0 ms at 640 × 352 / 480, carried to
      * the area linearly through both), the period ⌈⌈ms·1.024⌉·1.10⌉ ticks in 16..128 as every fit's. The frames, both
      * halves together: under `Auto` as many as the length holds at that period, not rounded to even (19 at 300 ms and 28
      * at 450 ms at 352 — his bar is 19 frames); an explicit `Frames` value is honoured, giving only where the period would
@@ -174,7 +177,7 @@ object Transitions {
     private fun halves(e: Effect, lengthMs: Int, frames: Int, area: Rect): Timing {
         val ticks = lengthMs * 1.024
         val px = area.w.toDouble() * area.h
-        val (at352, at480) = if (e == Effect.FIRE) FIRE_STEP_MS else FLOW_STEP_MS
+        val (at352, at480) = when (e) { Effect.FIRE -> FIRE_STEP_MS; Effect.SQUEEZEPOP -> SQUEEZE_STEP_MS; else -> FLOW_STEP_MS }
         val ms = at352 + (at480 - at352) * (px - PX_352) / (PX_480 - PX_352)
         val fit = maxOf(CfwModes.MOTION_PERIODS.first, Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt()).coerceAtMost(CfwModes.MOTION_PERIODS.last)
         val held = Math.floor(ticks / fit).toInt()
@@ -184,13 +187,16 @@ object Transitions {
         return Timing(maxOf(LEAST_STEPS, f - out), maxOf(fit, Math.floor(ticks / f).toInt()).coerceAtMost(CfwModes.MOTION_PERIODS.last), outSteps = out)
     }
 
-    /** §12.12's out half's share of the frames at 450 ms and 352 (Melt 7 of 28, Wobble 6 of 28, Fire 7 of 28). */
-    fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 6.0 / 28; else -> 7.0 / 28 }
+    /** §12.12's out half's share of the frames at 450 ms and 352 (Melt 7 of 28, Wobble 6 of 28, Fire 7 of 28,
+     *  Squeeze-pop 8 of 28). */
+    fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28; else -> 7.0 / 28 }
     /** The fewest steps a §12 half plays (modeled: under `Auto` it never binds; at `Frames` 4 it gives 2 + 2). */
     const val LEAST_STEPS = 2
     /** The step (ms) at 640 × 352 and 640 × 480 on the phone's fit form, modeled (`ANIM-B1-spec.md` §2.1, §2.4). */
     private val FLOW_STEP_MS = 8.8 to 11.7
     private val FIRE_STEP_MS = 11.3 to 14.3
+    /** Squeeze-pop's step (ms) at 640 × 352 and 640 × 480 on its profiled column map's fit form, modeled (`ANIM-B1-spec.md` §2.3). */
+    private val SQUEEZE_STEP_MS = 17.8 to 24.0
     private const val PX_352 = 640.0 * 352
     private const val PX_480 = 640.0 * 480
 
@@ -253,7 +259,7 @@ object Transitions {
             // its out half Explode's; its in half the pieces arriving one after another
             Effect.BUILD -> Path(spread = SPREAD, level = 0, ease = EaseKind.OUT) to Path(spread = SPREAD, level = 0, stagger = true)
             Effect.ENCODE, Effect.MATRIX -> throw LintError("${e.label} is not a path (C3 DM-T: [build] draws it from the atlas)")
-            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE -> throw LintError("${e.label} is not a path ([build] has a builder of its own for it)")
+            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP -> throw LintError("${e.label} is not a path ([build] has a builder of its own for it)")
         }
     }
 
@@ -293,7 +299,8 @@ object Transitions {
      * is the transition's one plane — the nearer of the leaving and the arriving screen's content planes and Global `Depth`
      * (the shell's) —
      * and Matrix's rain grid sits at it in both halves; [depth] stays Global `Depth`, which only the Depth effect reads.
-     * [start]: the rain's out-half travel (the built one unless a comparison names another).
+     * [start]: the rain's out-half travel (the built one unless a comparison names another). [emblem]: the record a
+     * resident effect draws from the emblem block — the Batman's emblem, Squeeze-pop's pop-burst.
      */
     fun build(effects: Motion.Effects, effect: Effect, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int,
               depth: Int = 8, seed: Int = 0x5EED, glyphs: Glyphs? = null, plane: Int = depth, start: RainStart = RAIN_START,
@@ -305,6 +312,8 @@ object Transitions {
         if (effect == Effect.MELT) return melt(effects, area, timing, at4, room, seed)
         if (effect == Effect.WOBBLE) return wobble(effects, area, timing, at4, room)
         if (effect == Effect.FIRE) return fire(effects, area, timing, at4, room, seed)
+        if (effect == Effect.SQUEEZEPOP) return squeezepop(effects, area, timing, at4, room,
+            emblem ?: throw LintError("Squeeze-pop: the emblem block's pop-burst is not on the glasses"))
         if (effect == Effect.MATRIX) return matrix(effects, reversed, area, timing, at4, room, seed, glyphs, plane, start)
         if (effect == Effect.ENCODE) return encode(effects, reversed, area, timing, at4, room, seed,
             glyphs ?: throw LintError("Encode: no cells were recorded for it"))
@@ -735,6 +744,78 @@ object Transitions {
         return Built(Effect.FIRE, false, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
     }
 
+    /**
+     * Squeeze-pop (§12.12; `MOTION.md` §7). A bell over the rows ([SQUEEZE_BELL]), anchor left, the width only. Out half
+     * (OWN): SHRINK, the row profile, W [area]'s width → [SQUEEZE_OUT] of it on an ease-in table, the vacated part level
+     * [SQUEEZE_PUSHER] — a dark pusher squeezes the screen in from the right, its middle rows bulging. In half (OWN + LAND),
+     * its steps split into the move and the burst ([squeezeIn]): track 0, SHRINK with the carry (w0 the out half's w1) and
+     * the profile, W → 0 on one table — slowing to [SQUEEZE_QUARTER] of the width (an ease-out whose first step goes on
+     * at the out half's last speed), holding flat (the quiver: the new screen's edge shakes [SQUEEZE_QUIVER_PX] px, §12.5),
+     * then the launch (W from the quarter to 0, (1 − k/L)^[SQUEEZE_LAUNCH_POW]) — the vacated part the new screen
+     * attached to the kept edge (0x11) coming up from black over [RAMP_STEPS] steps; then a WAIT through the burst.
+     * Track 1, a 64 × 64 area at the left edge at mid-height inside track 0's, backdrop none: a WAIT through the move
+     * (§12.8), then a DRAW of [burst] (opt bit 4, see-through), both axes 16 → 56 px at the centre, level 15 → 0 — the
+     * small burst flashing where the strip popped. Back and leaving the clock play this forward form.
+     */
+    private fun squeezepop(effects: Motion.Effects, area: Rect, timing: Timing, at4: Int, room: Int, burst: Motion.Source.Record): Built {
+        val n0 = timing.outSteps; val n1 = timing.steps
+        val (slow, hold, launch, pop) = squeezeIn(n1)
+        val move = slow + hold + launch
+        val w0 = area.w; val w1 = Math.round(area.w * SQUEEZE_OUT).toInt(); val wq = Math.round(area.w * SQUEEZE_QUARTER).toInt()
+        var off = at4
+        val bell = Motion.Profile(off, SQUEEZE_BELL).also { off += words(it.bytes.size) }
+        val outE = tableFor(EaseKind.IN, n0, off)!!.also { off += words(it.record.size) }
+        val inE = Motion.Ease.Table(off, squeezeTable(n0, slow, hold, launch, w0, w1, wq)).also { off += words(it.record.size) }
+        val out = half("out") { Motion.program2(off, effects, own = true) {
+            track(area, Motion.Backdrop.None) { shrink(n0, outE, w0 = w0, w1 = w1, vacate = SQUEEZE_PUSHER, profile = bell) }
+        } }
+        off += words(out.bytes.size)
+        val box = Rect(area.x, area.y + area.h / 2 - SQUEEZE_BOX / 2, SQUEEZE_BOX, SQUEEZE_BOX)
+        val bx = box.x + (box.w - burst.w) / 2; val by = box.y + (box.h - burst.h) / 2
+        val inn = half("in") { Motion.program2(off, effects, own = true, land = true) {
+            track(area, Motion.Backdrop.None) {
+                shrink(move, inE, w0 = w1, w1 = 0, vacate = Motion.VACATE_ATTACHED, ramp = minOf(RAMP_STEPS, move), carry = true, profile = bell,
+                    quiver = if (hold > 0) SQUEEZE_QUIVER_PX else 0)
+                wait(pop)
+            }
+            track(box, Motion.Backdrop.None) {
+                wait(move)
+                draw(burst, bx, by, n = pop, lvl0 = 15, lvl1 = 0, opt = OPT_TRANSPARENT, w0 = SQUEEZE_BURST_FROM, w1 = SQUEEZE_BURST_TO,
+                    h0 = SQUEEZE_BURST_FROM, h1 = SQUEEZE_BURST_TO, anchor = 1, hAnchor = 1)
+            }
+        } }
+        off += words(inn.bytes.size)
+        return Built(Effect.SQUEEZEPOP, false, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
+    }
+
+    /** Squeeze-pop's in half of [n] steps: the slowing squeeze, the hold, the launch and the burst — §12.12's 9, 2, 3 and
+     *  6 of 20, the same fractions at other counts (modeled): the burst 0.3 of the steps (at least 1), the launch 3/14
+     *  of the move (none under 3), the hold 2 from a move of 8, 1 from 4, else none, the slowing squeeze the rest. */
+    fun squeezeIn(n: Int): List<Int> {
+        val pop = maxOf(1, Math.round(n * 0.3).toInt()).coerceAtMost(n - 1)
+        val m = n - pop
+        val launch = if (m >= 3) maxOf(1, Math.round(m * 3.0 / 14).toInt()) else 0
+        val hold = when { m >= 8 -> 2; m >= 4 -> 1; else -> 0 }
+        return listOf(m - launch - hold, hold, launch, pop)
+    }
+
+    /** The in half's move table, E of W = w0·(1 − E/4096): the slowing squeeze to the quarter [wq] (an ease-out of the
+     *  power that starts at the out half's last speed, its ease-in of [n0] steps: p = 2·(w − w0)/n0 · [slow] / (w0 − wq),
+     *  in 1..4), [hold] flat entries, then the launch, W = wq·(1 − k/L)^[SQUEEZE_LAUNCH_POW]; no launch: the squeeze
+     *  itself runs to 0. Never falls; E[n] = 4096. */
+    private fun squeezeTable(n0: Int, slow: Int, hold: Int, launch: Int, w: Int, w0: Int, wq: Int): IntArray {
+        val target = if (launch == 0) 0 else wq
+        val p = (2.0 * (w - w0) / n0 * slow / (w0 - target)).coerceIn(1.0, 4.0)
+        fun e(width: Double) = Math.round(4096.0 * (1 - width / w0)).toInt().coerceIn(0, 4096)
+        val out = ArrayList<Int>()
+        for (k in 1..slow) out += e(target + (w0 - target) * Math.pow(1 - k.toDouble() / slow, p))
+        repeat(hold) { out += out.last() }
+        for (k in 1..launch) out += e(wq * Math.pow(1 - k.toDouble() / launch, SQUEEZE_LAUNCH_POW))
+        out[out.size - 1] = 4096
+        for (i in 1 until out.size) out[i] = maxOf(out[i], out[i - 1])
+        return out.toIntArray()
+    }
+
     /** One curve over [steps] steps, F(s) = [end]·(s / steps)^[pow]. */
     private fun power(end: Double, steps: Int, pow: Double): (Int) -> Double = { s -> end * Math.pow(s.toDouble() / steps, pow) }
 
@@ -797,6 +878,19 @@ object Transitions {
     const val FIRE_EMBERS = 24
     const val FIRE_EDGE_N = 32
     const val FIRE_EDGE_ROWS = 16
+
+    /** Squeeze-pop (§12.12): the bell over the rows (the middle rows resist: 614 px at mid-height when W is 384); the
+     *  out half's end, 0.6 of the width; the quarter the squeeze slows to; the pusher's level; the quiver; the launch's
+     *  power (W 160 → 80 → 24 → 0 over 3 steps); the burst's box and its drawn size from and to. */
+    val SQUEEZE_BELL = intArrayOf(0, 600, 1500, 2200, 2458, 2200, 1500, 600, 0)
+    const val SQUEEZE_OUT = 0.6
+    const val SQUEEZE_QUARTER = 0.25
+    const val SQUEEZE_PUSHER = 2
+    const val SQUEEZE_QUIVER_PX = 2
+    val SQUEEZE_LAUNCH_POW = Math.log(0.5) / Math.log(2.0 / 3)
+    const val SQUEEZE_BOX = 64
+    const val SQUEEZE_BURST_FROM = 16
+    const val SQUEEZE_BURST_TO = 56
 
     /** CRT's in-half phases for [n] steps a half: k1 ≈ 0.3n (the line shrinks to a dot), k2 ≈ 0.2n (the dot widens to a
      *  line), the rest the power-on; (0, 0) below 3 steps (no dot phase). */

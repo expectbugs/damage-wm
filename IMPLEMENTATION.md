@@ -1163,8 +1163,8 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–16 are modeled, and nothing sends their programs yet. C2's guards are under "Review
-hardening".
+C3, 12–13 C4); §12's bits 14–16 are modeled, and Melt, Wobble, Fire and Squeeze-pop send their programs only where
+the session reports their bits (`FIRMWARE.md` §12.11). C2's guards are under "Review hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
@@ -1260,12 +1260,17 @@ hardening".
   (Select's effects reversed in time) and Lock Screen (the silent clock entered and left); Select and Close / Back offer
   Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT off/on, Lock Screen Fade · Build ·
   Matrix · Encode · Glitch · Explode · The Batman · CRT off/on (`Transitions.effectsOf`), and every tier Melt · Wobble ·
-  Fire where the glasses report their DamageCaps bits (14; 14 and 16 — `Transitions.offered`, the rows' and the pick's
-  one gate), one picked at random among those checked at each act. **Melt, Wobble and Fire** (`Transitions.melt`,
-  `wobble`, `fire`; `FIRMWARE.md` §12.12's examples): FLOW and BURN programs whose in half carries the out half's
+  Fire · Squeeze-pop where the glasses report their DamageCaps bits (14; 14 and 16; 14 and 15 — `Transitions.offered`,
+  the rows' and the pick's one gate), one picked at random among those checked at each act. **Melt, Wobble and Fire**
+  (`Transitions.melt`, `wobble`, `fire`; `FIRMWARE.md` §12.12's examples): FLOW and BURN programs whose in half carries the out half's
   motion on (one curve split between the halves' tables, one profile or ragged edge per act from its seed), the out
   half's vacated part a level and the in half's the new screen coming up; the out half takes §12.12's share of the
-  frames (`Timing.outSteps`), each half at least 2 steps; Back plays the forward form. Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
+  frames (`Timing.outSteps`), each half at least 2 steps; Back plays the forward form. **Squeeze-pop**
+  (`Transitions.squeezepop`, §12.12): SHRINK on the row profile — the out half squeezes the width to 0.6 and vacates,
+  the in half carries on (a slowing ease, a hold with the quiver, the launch to 0 with the new screen attached) while a
+  second track waits out the move and draws the 40 × 40 pop-burst from the emblem block, growing and fading; it is
+  resident as the Batman is (the block, ONE layout — the emblem, then the burst — written whole when either is
+  checked and offered; each act leaves it out, saying why, until the write is counted). Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
   in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
   (slot 3, `after` 2; OWN + LAND, drawn from the shadow). Every flush from the out PLAY to the end is held by both
   owners, so it plays in full. **The end rule** (TR1, 0.84): RIGHT's in-half body ends it; else the phone CLOSEs both
@@ -1278,10 +1283,10 @@ hardening".
   it as it shrinks back; CRT squashes the old screen into a 2-row line at the centre, then the line shrinks to a dot and
   widens again while the new screen powers on (`crtPhases`). The emblem (`motion/Emblem.kt`: a 160-px version-2 record
   from `design/brand/damage-logo.png`, committed as a resource that the desktop's `EmblemGen` regenerates and
-  `EmblemTest` compares) is written into the block once a session, with EFFECTS in force and a tier checking the
-  Batman, through the stage lane's own door in idle — after the atlas, Main's staging and the list lane, ahead of the
+  `EmblemTest` compares) is written into the block, with the pop-burst as its one layout, once a session, with EFFECTS
+  in force and a tier checking the Batman or an offered Squeeze-pop, through the stage lane's own door in idle — after the atlas, Main's staging and the list lane, ahead of the
   notice's programs, never while a glyph run holds the cache writes — and counted by the ledger
-  (`Shell.pumpEmblemStage`); until the count proves it the Batman leaves the act's pick, with the reason
+  (`Shell.pumpEmblemStage`); until the count proves it the Batman and Squeeze-pop leave the act's pick, with the reason
   (`emblemSource`). CRT's record rides its act's slot. Under `Auto` both play their own fit, not clamped at 16 frames:
   a period of 16 ticks, the floor, and as many steps a half as the length holds (28 frames at 450 ms); the Batman's
   peak steps fold on the glasses (the 114's field 9 says by how much), and CRT's step, 0.5 ms + 0.036 µs a pixel of
@@ -1380,8 +1385,9 @@ hardening".
   and the later track that waits out a move (§12.8) — bit 14; SHRINK's carry, row profile and quiver — bit 15; BURN
   (verb 8: a fire front rising from the bottom) — bit 16; 15 and 16 each with 14 (`GlassFirmwareSim.FEATURE_FLOW`,
   `FEATURE_SQUEEZE`, `FEATURE_BURN`); PIECES model 3 (the fall, bit 17: `EffectsSim.Fall`, the DSL's model-3 fields,
-  `FEATURE_FALL`), which nothing offers; its seven v7 inputs wait for the fork's fill. Melt, Wobble and Fire (the
-  transitions, below) send FLOW and BURN where the glasses report their bits; no scroll effect names these pieces.
+  `FEATURE_FALL`), which nothing offers; its seven v7 inputs wait for the fork's fill. Melt, Wobble, Fire and
+  Squeeze-pop (the transitions, below) name them, only where the session reports their bits (`FIRMWARE.md` §12.11);
+  no scroll effect names these pieces.
   The v7 set (23 files: vacate, profile, flow old and new, after, shrink path and profile, burn, order, budget and
   their fold pairs; filled by the fork) pins the model
   against the fork's C on both lenses at every step; the v3–v6 vectors carry the new feature sets with their

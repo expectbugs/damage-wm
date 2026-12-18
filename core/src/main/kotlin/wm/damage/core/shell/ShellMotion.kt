@@ -25,24 +25,25 @@ import wm.damage.core.shell.Shell.Companion.WHEEL_LIST
 // ------------------------------------------------------------------ the emblem block
 internal fun Shell.emblemReset() { emblemRec = null; emblemRefused = null }
 
-/** Some tier checks the Batman (else the block is not written: nothing would draw from it). */
-internal fun Shell.emblemWanted(): Boolean = wm.damage.core.motion.Transitions.Tier.entries.any { wm.damage.core.motion.Transitions.Effect.BATMAN.id in settings.effectsOf(it) }
+/** Some tier checks an effect that draws from the block — the Batman, or Squeeze-pop where [features] offer it (else
+ *  the block is not written: nothing would draw from it). */
+internal fun Shell.emblemWanted(features: Int): Boolean = wm.damage.core.motion.Transitions.Tier.entries.any { t ->
+    wm.damage.core.motion.Transitions.Effect.entries.any { it.resident && it.id in settings.effectsOf(t) && wm.damage.core.motion.Transitions.offers(it, features) } }
 
 /** The block's lane (idle, after the atlas, Main's staging pieces and the list lane, ahead of the notice's programs —
  *  after a wake the block waits for one count of its own, not for the notice's three to
- *  nine): its one record at the block's first byte, written through the stage lane's own door ([stageOwnRecord]) and
- *  counted by the ledger. Not while a glyph run holds the cache writes:
+ *  nine): its one layout ([wm.damage.core.motion.Emblem.block]: the emblem, then the pop-burst) at the block's first
+ *  byte, written whole through the stage lane's own door ([stageOwnRecord]) and counted by the ledger. Not while a glyph run holds the cache writes:
  *  the block lies between the atlas's fonts and the slots, inside an Encode or Matrix run's read range (§7.11, Pacing). */
 internal suspend fun Shell.pumpEmblemStage(st: LinkState): Boolean {
     val block = st.emblemBlock ?: return false
-    if (emblemRefused != null || !emblemWanted() || cacheWritesHeld()) return false
+    if (emblemRefused != null || !emblemWanted(st.damageFeatures) || cacheWritesHeld()) return false
     if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld || !ledgerReadable(st)) return false
     val rec = emblemRec ?: try {
-        val b = wm.damage.core.motion.Emblem.record
-        StagedRecord(EmblemStageKey(), Gray8(1, 1), b.copyOf((b.size + 3) / 4 * 4)).also { it.off = block.first; emblemRec = it }
+        StagedRecord(EmblemStageKey(), Gray8(1, 1), wm.damage.core.motion.Emblem.block).also { it.off = block.first; emblemRec = it }
     } catch (e: wm.damage.core.geom.LintError) {
         emblemRefused = e.message ?: "unreadable"
-        journal.note("transition", "the emblem block is not written: ${e.message} — the Batman leaves every act's pick this session")
+        journal.note("transition", "the emblem block is not written: ${e.message} — the Batman and Squeeze-pop leave every act's pick this session")
         return false
     }
     if (rec.state == StagedRecord.State.SENT && stageInFlightRec !== rec) rec.state = StagedRecord.State.WANTED
@@ -50,19 +51,23 @@ internal suspend fun Shell.pumpEmblemStage(st: LinkState): Boolean {
     return stageOwnRecord(rec, st)
 }
 
-/** The emblem as a Batman act draws it — refused ([wm.damage.core.geom.LintError], so the Batman leaves the
- *  act's pick with the reason) until the block's write is counted this session. ONE read of the record's state. */
-internal fun Shell.emblemSource(st: LinkState): wm.damage.core.motion.Motion.Source.Record {
-    val block = st.emblemBlock ?: throw wm.damage.core.geom.LintError("The Batman: no emblem block below stage 5")
-    emblemRefused?.let { throw wm.damage.core.geom.LintError("The Batman: the emblem's record is not readable ($it)") }
+/** The record a resident [effect] draws from the block — the Batman's emblem, Squeeze-pop's pop-burst — refused
+ *  ([wm.damage.core.geom.LintError], so the effect leaves the act's pick with the reason) until the block's write is
+ *  counted this session. ONE read of the record's state. */
+internal fun Shell.emblemSource(st: LinkState, effect: wm.damage.core.motion.Transitions.Effect): wm.damage.core.motion.Motion.Source.Record {
+    val who = effect.label
+    val block = st.emblemBlock ?: throw wm.damage.core.geom.LintError("$who: no emblem block below stage 5")
+    emblemRefused?.let { throw wm.damage.core.geom.LintError("$who: the emblem block's records are not readable ($it)") }
     val rec = emblemRec
     // the cause where the lane cannot write — the notice's sibling's words
     if (rec == null && !ledgerReadable(st))
-        throw wm.damage.core.geom.LintError("The Batman: the emblem block's write cannot be counted on the glasses (Cached text off, or no count on this build)")
+        throw wm.damage.core.geom.LintError("$who: the emblem block's write cannot be counted on the glasses (Cached text off, or no count on this build)")
     val state = rec?.state
     if (rec == null || rec.off != block.first || state != StagedRecord.State.PROVEN)
-        throw wm.damage.core.geom.LintError("The Batman: the emblem block's write is " + (if (rec == null) "not made yet" else "not counted yet (${state?.name?.lowercase()})"))
-    return wm.damage.core.motion.Motion.Source.record(block.first / 4, wm.damage.core.motion.Emblem.record)
+        throw wm.damage.core.geom.LintError("$who: the emblem block's write is " + (if (rec == null) "not made yet" else "not counted yet (${state?.name?.lowercase()})"))
+    return if (effect == wm.damage.core.motion.Transitions.Effect.SQUEEZEPOP)
+        wm.damage.core.motion.Motion.Source.record((block.first + wm.damage.core.motion.Emblem.BURST_AT) / 4, wm.damage.core.motion.Emblem.burst)
+    else wm.damage.core.motion.Motion.Source.record(block.first / 4, wm.damage.core.motion.Emblem.record)
 }
 
 /** The arrival a box about to show takes ([Notifications.arrivalFor]): a random pick among the `Popup ·` rows that are

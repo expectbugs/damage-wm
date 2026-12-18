@@ -760,7 +760,8 @@ stage 5 each app's own `Scroll effect` row in its category (default · None · D
 this row and says what it plays on a window's list); Select and Close / Back — Length (450), Frames (10), one on/off
 row per effect (Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT, Depth on); Lock
 Screen — the same with Fade · Build · Matrix · Encode · Glitch · Explode · The Batman · CRT, Fade on; in every tier then
-Melt · Wobble where the glasses report DamageCaps bit 14 and Fire where they report bits 14 and 16, off by default
+Melt · Wobble where the glasses report DamageCaps bit 14, Fire where they report bits 14 and 16 and Squeeze-pop where
+they report bits 14 and 15, off by default
 (`FIRMWARE.md` §12.11; a tier's row reads what plays: the checked effects the session offers, or its default where it
 offers none of them); Popups — Length (300), Frames (auto), Unfurl (on),
 Fade, Slide (off); and at stage 5, on the page itself after the tiers, `Switcher` — Drum (default) · None (§4.3).

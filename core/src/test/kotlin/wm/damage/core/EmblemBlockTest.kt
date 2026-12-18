@@ -126,6 +126,51 @@ class EmblemBlockTest {
         } finally { r.close() }
     }
 
+    /**
+     * Squeeze-pop draws its pop-burst from the same block (`FIRMWARE.md` §12.11): with only Squeeze-pop checked, on a
+     * session reporting its bits, the lane writes the block's one layout whole — the emblem, then the burst — at the
+     * block's first byte; an act before the write is counted leaves Squeeze-pop out with the reason and plays the
+     * default; once counted, a Select plays Squeeze-pop whole.
+     */
+    @Test
+    fun squeezePopDrawsFromTheOneBlockLayoutOnceCounted_AK1b2b(): Unit = runBlocking {
+        val r = TransitionShellTest.Rig(features = 0x11fdff, stage = 5)
+        try {
+            r.up()
+            val block = assertNotNull(r.t.state.value.emblemBlock, "an emblem block at stage 5")
+            assertNull(r.onLoop { r.shell.emblemRecordForTest() }, "no block written while no tier checks a resident effect")
+            r.shell.pumpHeldForTest = true
+            r.shell.updateSettings { it.withTier(Transitions.Tier.SELECT, effects = listOf(Transitions.Effect.SQUEEZEPOP.id)) }
+            r.tap()
+            r.until("w0 opens") { r.onLoop { r.shell.currentWindowId() } == "w0" }
+            r.until("the first act is owed") { owed(r).isNotEmpty() }
+            r.shell.pumpHeldForTest = false; r.shell.postIdleTick()
+            assertTrue(owed(r).first().startsWith("owed: Select Depth"), "the first Select plays the tier's default: ${owed(r)}")
+            assertTrue(r.notes("transition").any { it.startsWith("left out of this act's pick: Squeeze-pop (Squeeze-pop: the emblem block's write is not") },
+                "Squeeze-pop left out with its reason: ${r.notes("transition")}")
+            r.until("the first transition ends") { r.onLoop { r.shell.transitionPhaseForTest() } == null }
+            r.untilEmblem()
+            val rec = assertNotNull(r.onLoop { r.shell.emblemRecordForTest() }, "the block written once a tier checks Squeeze-pop")
+            assertEquals(StagedRecord.State.PROVEN, rec.state, "and counted")
+            assertEquals(block.first, rec.off, "at the block's first byte")
+            assertTrue(rec.encoded.contentEquals(wm.damage.core.motion.Emblem.block), "the one layout, whole: the emblem, then the burst (${rec.encoded.size} B)")
+            r.doubleTap(); r.until("back on Main") { r.onLoop { r.shell.currentWindowId() } == null }
+            r.until("Back ends") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("on Main")
+            r.shell.pumpHeldForTest = true
+            r.tap(); r.until("Squeeze-pop owed") { r.onLoop { r.shell.transitionPhaseForTest() } == "OWED" }
+            val built = assertNotNull(r.onLoop { r.shell.transitionBuiltForTest() }, "Squeeze-pop's programs")
+            val burst = built.inn.tracks.flatMap { it.segments }.single { it.verb == wm.damage.core.motion.Motion.DRAW }.source
+            assertEquals((block.first + wm.damage.core.motion.Emblem.BURST_AT) / 4, (burst as wm.damage.core.motion.Motion.Source.Record).off4,
+                "the burst drawn from its place in the block")
+            r.shell.pumpHeldForTest = false; r.shell.postIdleTick()
+            r.until("w0 opens again") { r.onLoop { r.shell.currentWindowId() } == "w0" }
+            r.until("Squeeze-pop ends") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("in w0")
+            assertTrue(owed(r).last().contains("Squeeze-pop"), "the second Select plays Squeeze-pop: ${owed(r)}")
+            assertEquals(1, r.onLoop { r.shell.transitionsWholeByEffectForTest()["squeezepop"] }, "RIGHT played it whole: ${r.notes("transition")}")
+            r.assertOracle("after Squeeze-pop")
+        } finally { r.close() }
+    }
+
     /** (v) Below ladder stage 5 (no EFFECTS): no block, nothing written for it, and a Select with the Batman checked is the
      *  cut it always was (no transition owed). */
     @Test

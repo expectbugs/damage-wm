@@ -44,7 +44,8 @@ object TransitionRehearsal {
                     val batches: Int = 2, val lateBy: Int = -1, val depth: Int = 8,
                     /** Matrix's out-half travel (one of [Transitions.RainStart]'s candidates, for a comparison). */
                     val start: Transitions.RainStart = Transitions.RAIN_START,
-                    /** The Batman's emblem record (null: the committed one, [Emblem.record]; the clip tries 200 px). */
+                    /** The Batman's emblem record (null: the committed block, [Emblem.block]; the clip tries 200 px, written
+                     *  alone). */
                     val emblem: ByteArray? = null,
                     /** The model's DamageCaps features: C3's word, or the candidate image's for an effect that needs bits
                      *  14–16 (the shell offers one only where they are reported, §12.11). */
@@ -62,7 +63,9 @@ object TransitionRehearsal {
     /** Encode and Matrix: the records above the rehearsal's font; Encode's lists in the stage reserve of a 256 KiB session
      *  with BIND (`CfwModes.stageReserve`). */
     private const val GLYPH_AT4 = 4096
-    private const val CACHE_KIB = 256
+    const val CACHE_KIB = 256
+    /** The flags the rehearsal's model runs under: version-2 draws, the engine and EFFECTS. */
+    const val FLAGS = DamageMsg.FLAG_DRAW2 or DamageMsg.FLAG_ENGINE or DamageMsg.FLAG_EFFECTS
     private val RESERVE = CfwModes.stageReserve(CACHE_KIB * 1024, bind = true)
 
     /** The rehearsal's face: its letters, digits and a few signs, each [FACE_H] px tall, packed as the atlas packs one. */
@@ -119,13 +122,15 @@ object TransitionRehearsal {
     private val LEAVING = listOf("THE LEAVING SCREEN 0123", "row one - alpha", "row two - beta 42", "row three - gamma", "the last row 9")
     private val ARRIVING = listOf("Arriving window 4567", "Settings 8 rows", "Reader page 12 of 30", "Music - now playing", "Files 3")
 
-    fun play(plan: Plan, oldPicture: Gray8, newPicture: Gray8): Result {
+    /** [trace], when given, hears every message the act's run hands both lenses (tick, bytes) and every wake (tick,
+     *  null), in order, after the set-up ([CACHE_KIB], [FLAGS], the lease) — the inputs of a conformance vector. */
+    fun play(plan: Plan, oldPicture: Gray8, newPicture: Gray8, trace: ((Long, ByteArray?) -> Unit)? = null): Result {
         // as the shell's screens are: black below the layout's height, the transition's area
         var old = below(oldPicture, plan.height); var new = below(newPicture, plan.height)
         var glyphs: Transitions.Glyphs? = null
         if (plan.effect.glyphs) glyphInputs(plan.height, old, new).let { (g, o, n) -> glyphs = g; old = o; new = n }
         val control = run(plan, old, new, frame = false, glyphs).frames
-        val r = run(plan, old, new, frame = true, glyphs)
+        val r = run(plan, old, new, frame = true, glyphs, trace)
         val failures = ArrayList(r.failures)
         // the arriving frame shows nothing of itself before the in half: every frame up to the out half's last step
         // equals the control run's (no frame written)
@@ -141,12 +146,13 @@ object TransitionRehearsal {
 
     private class Run(val built: Transitions.Built, val frames: List<Frame>, val notifies: List<DamageMsg.Motion>, val failures: List<String>)
 
-    private fun run(plan: Plan, old: Gray8, new: Gray8, frame: Boolean, glyphs: Transitions.Glyphs?): Run {
+    private fun run(plan: Plan, old: Gray8, new: Gray8, frame: Boolean, glyphs: Transitions.Glyphs?, trace: ((Long, ByteArray?) -> Unit)? = null): Run {
         val failures = ArrayList<String>()
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = plan.features; it.clockIsOsTick = true }
         var now = 1000L
-        val flags = DamageMsg.FLAG_DRAW2 or DamageMsg.FLAG_ENGINE or DamageMsg.FLAG_EFFECTS
+        val flags = FLAGS
         fun send(what: String, m: ByteArray) {
+            trace?.invoke(now, m)
             for (arm in Arm.entries) if (!sim.conformanceMessage(arm, m, now)) failures += "$arm refused $what (refusal record ${sim.refusalRecord(arm)})"
         }
         for (arm in Arm.entries) {
@@ -160,10 +166,13 @@ object TransitionRehearsal {
         val area = Rect(0, 0, Geometry.PANEL_W, plan.height)
         if (glyphs != null) send("the rehearsal's font", CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(0, face.second)), CACHE_KIB * 1024))
         val at4 = if (glyphs != null) GLYPH_AT4 else AT4
-        // the Batman's emblem block, written before the act as the shell's lane writes it at the session's start
-        val emblem = if (!plan.effect.resident) null else Emblem.check(plan.emblem ?: Emblem.record, CfwModes.EMBLEM_BLOCK).let { rec ->
-            send("the emblem block", CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(EMBLEM_AT4, rec)), CACHE_KIB * 1024))
-            Motion.Source.record(EMBLEM_AT4, rec)
+        // the emblem block, written before the act as the shell's lane writes it at the session's start: its one layout
+        // (the emblem, then the pop-burst), or the clip's trial emblem alone for the Batman
+        val emblem = if (!plan.effect.resident) null else {
+            val trial = plan.emblem?.takeIf { plan.effect == Transitions.Effect.BATMAN }?.let { Emblem.check(it, CfwModes.EMBLEM_BLOCK) }
+            send("the emblem block", CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(EMBLEM_AT4, trial ?: Emblem.block)), CACHE_KIB * 1024))
+            if (plan.effect == Transitions.Effect.SQUEEZEPOP) Motion.Source.record(EMBLEM_AT4 + Emblem.BURST_AT / 4, Emblem.burst)
+            else Motion.Source.record(EMBLEM_AT4, trial ?: Emblem.record)
         }
         val b = Transitions.build(effects, plan.effect, plan.reversed, area, plan.timing, at4, CfwModes.TRANSITION_SLOT, plan.depth, glyphs = glyphs,
             start = plan.start, emblem = emblem)
@@ -215,6 +224,7 @@ object TransitionRehearsal {
             }
             // the out half's steps are the wakes before its body (its step T's wake sends it)
             val outDoneBefore = notifies.any { it.slot == OUT_SLOT && it.outcome == DamageMsg.OUTCOME_DREW }
+            trace?.invoke(now, null)
             for (arm in Arm.entries) sim.conformanceWake(arm, now)
             notes()
             if (!outDoneBefore) { k++; take("out $k"); if (frame && k <= bands) band(k - 1) }
