@@ -162,20 +162,26 @@ resumes after the video.
    candidate's evidence). Before the flash: the feature word no host build on hand runs (`0x3fdff`); the lists for
    the image after C4; and the clips of the candidate's new effects: `anim1` carries capability bits 14–16 and 20
    while no clip of their effects exists yet (`MOTION.md` §7: a clip he sees before an effect's engine code is
-   frozen). Stages AK1b-2 (Melt, Wobble, Fire, Squeeze-pop) and the Trails twin give those clips and are being built
-   ahead on `main`; whether the sitting waits for his look at them is his call. Then the flash: his in-the-moment go,
-   one lens at a time (`FORK.md` §7); stages 6 and 7 armed only on his word.
+   frozen). Stages AK1b-2 (Melt, Wobble, Fire, Squeeze-pop) and the Trails twin, which give those clips, are built on
+   `main`; the clips are the lead's to shoot and are not shot yet; whether the sitting waits for his look at them is
+   his call. Then the flash: his in-the-moment go, one lens at a time (`FORK.md` §7); stages 6 and 7 armed only on his
+   word.
 2. **K5S, landed:** Global `Pulse` (stage 7) shows whole swells only and never starts two less than a third of a
    second apart; at 165–178 beats a minute with uneven beats about 1 swell in 13 is left out (rig, measured: 7.4 %).
 3. **P7d, landed:** a cached rect's growth stops at a nearer plane's lens boxes. A card closed over its ask: 3,246 /
    4,077 / 4,177 / 4,279 B at 288 / 352 / 416 / 480 (simulator, measured; bound 3,072); the open set: Open, not ordered.
-4. **P8** (`POPOVER.md` §8; its condition, "after C4's K3", is met: K3 is in 0.87): being built ahead, judged on
-   the glasses after the flash, at stage 6.
+4. **P8** (`POPOVER.md` §8; its condition, "after C4's K3", is met: K3 is in 0.87): P8a and P8b, an ask's rows bound
+   on the glasses, are built ahead on `main`; judged on the glasses after the flash, at stage 6.
 5. **The remaining animation families** (`MOTION.md` §7; each ends in a simulator clip he sees before its engine code
-   is frozen), Music's own visualizers (`MUSIC.md` §14 C) and Pulse.
-6. **The scrolled bodies, S2–S5** (Reader and Tmux; `private/build087/SCR-size.md`).
-   Steps 5 and 6 are being built ahead on `main` since 2026-12-16; packs are written for AK1b-2, the Trails twin,
-   Music's own visualizers, AK2, S2 and P8 (step 4). What needs the glasses is judged after the flash.
+   is frozen), Music's own visualizers (`MUSIC.md` §14 C) and Pulse. AK1b-2, the Trails twin and AK2a are built; what
+   remains of §12 and of Trails is AK2b (Shatter: its inputs wait for the fork's stage for bit 17, after the flash) and
+   one small stage, Trails on a document's pan (a document's pan takes no decay yet: `MOTION.md` §7, `FIRMWARE.md`
+   §14.9).
+6. **The scrolled bodies, S2–S5** (Reader and Tmux; `private/build087/SCR-size.md`). S2, a window's scrolled
+   document bound on text rows, is built; S3 to S5 remain.
+   Steps 5 and 6 are being built ahead on `main` since 2026-12-16; a pack is written for Music's own visualizers, and
+   packs for AK2b, Trails on a document's pan, S3 and S4 are being written. What needs the glasses is judged after
+   the flash.
 7. **The windows' verdict stops** (§18.3 step 4; §16.1's K2–K4, each verdict taken once on glass: K2 Files, Torrents
    with the keyboard; K3 Music with the grants (`DAILY.md`), Tmux, Feed with its polish; K4 Games, `HOLDEM.md` §17.4),
    then **the consistency pass** (`FORK.md` Phase 8).
@@ -217,6 +223,13 @@ resumes after the video.
 - **A bound ask:** a shell pin for a bound ask over a canvas that scrolls inside a notch's hold (the compositor's pin
   covers the mechanism; with the next change to the canvas rig); on the glasses, the wait of a notch right after a tick
   in an ask (modeled 0.29 s).
+- **Global `Pulse`'s limit of three swells a second as a Settings option** — his word of 2026-12-16: "We'll keep it as
+  is for now and see how it looks on the glasses … it may be worthwhile to make it configurable via settings later";
+  parked, not ordered.
+- **Owed from 0.85:** a row that differs between the eyes and stays (the sign that a cache write was lost on one
+  lens: LEFT reports nothing, `FIRMWARE.md` §5.7); Matrix and Scramble judged from sequences; whether a row that
+  scrambles or rains the same way each time reads as repetition; Scramble's noise after a row's text changes.
+- **His looks owed on built items:** S1-5 and the health view (0.85); Feed's and Tmux's pages; no browser approved yet.
 - **His calls, besides `CLAUDE.md`'s:** location "Allow all the time"; the wear-detection switch; a phone-side Silent
   Mode write; rotating the token; the three firmware calls at their flashes (`FIRMWARE.md`, above §5); the lead's
   calls at §84.2, §80, §79 and S1-3's four at §89.5; the private claude.ai page (§79.8); the TV check; the helper's

@@ -35,9 +35,9 @@ changes only with a contract-version bump.
   (bit 0 telemetry, bit 1 flags, bit 2 the presented notify, bit 3 cache-keep, bit 4 the self-test;
   later bits are added with their features; the C1 candidate reports `0x1ff`, §5.1; bit 10 local input, §6.8;
   bit 11 the effects build, §7.9 — a C3 build reports `0xdff`, bit 9 still out; bit 12 text rows and bit 13 Pulse, §8.7
-  — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze and 16 BURN, §12.10, built in the fork's candidate;
-  contract, not built: bit 17 the fall, §12.10, bits 18 TILES and 19 LINES, §13.10, and bits 20 decay, 21 `flap`,
-  22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
+  — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze and 16 BURN, §12.10, and bit 20 decay, §14.9, built in
+  the fork's candidate; contract, not built: bit 17 the fall, §12.10, bits 18 TILES and 19 LINES, §13.10, and bits
+  21 `flap`, 22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
   every one reports `0x1fffdff`). A response without
   field 110 is upstream g2flash. Nothing is ever gated on a token that could be dropped for space
   (the `img576` lesson): the field is a few bytes and has its own number.
@@ -3373,7 +3373,8 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   *Its lines are always a window* (*A long list*, below): at most 64 consecutive lines (48, then 32, where the space is
   short), never counted round the end, and never a line the view draws as a picture (a figure): the window lies inside
   the run of text lines round the top line, cut at a figure and at the document's ends, and a run of fewer than the
-  visible lines + its lines a notch is not bound (the glasses could draw no notch inside it). The window keeps the size it was asked at: in each run it holds that many lines or
+  visible lines + its lines a notch is not bound (the glasses could draw no notch inside it). The window keeps the
+  size it was asked at: in each run it holds that many lines or
   the whole run, so after a short run between two figures the next run's window is of 64 lines again. *The rebase* is
   the long list's, its window clamped to the run, and a document's margin is at least its lines a notch (a notch inside
   the bound lines never meets the staged edge before the window moves). A top line with no window round it (its visible
@@ -3411,7 +3412,8 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   pictures. The row table's first records are the rows' area line by line with no cursor (the rest form); after them
   one record per bound row in its cursor form — a level-0 FILL of its lines, then its picture. Every picture is the
   phone's own paint of the box cropped to its ink, and the cursor's paint is checked to differ from the rest only inside
-  its own row; so a notch's END is the phone's paint at the moved cursor. **The program** (one, both entries name it: the step is in the parameters; a new
+  its own row; so a notch's END is the phone's paint at the moved cursor. **The program** (one, both entries name it:
+  the step is in the parameters; a new
   shape — `make_vectors.py` gives its vector's inputs, the fork fills the expectations): two tracks over the rows' area
   at the box's plane (0: a focused box); the first a level-0 backdrop and one ROWS segment drawing every line at rest
   (m the lines in sight, from 0); the second, inside it, one ROWS segment of m 1 — the press's shape — whose first row
@@ -4028,7 +4030,7 @@ every step and, where it is in place, as a `"pair"` (two wake schedules, the sam
 | `v7-fall-new` | model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps and on a level ramp, over a level backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dy past s16, saturated, §12.15); `src` not 0 (12) |
 | `v7-order` | one refusal per reason in §12.9's order, each new check at its place; verbs 7 and 8 and model 3 on builds without their bits (5); each unused field of FLOW and BURN (5) |
 | `v7-budget` | for each new term (FLOW old, FLOW new, BURN, SHRINK with a profile, model 3 with and without edges) a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (two sizes are refused 2, §5.5, before the budget is judged) |
-| `v7-table-close` | §5.4's table rule after substitution and §5.6's entry-by-entry close: a BURN and a PIECES (layer new, stagger 0) whose steps a parameter sets, each against a table of 4 — P0 = 4 taken, 0, 256 and 3 refused (5); one cache write closing two drawing instances entry by entry (within an entry the slots ascending), the entries both ways round, then one entry over both — RIGHT's two notify bodies in that order |
+| `v7-table-close` | §5.4's table rule after substitution and §5.6's entry-by-entry close: a BURN and a PIECES (layer new, stagger 0) whose steps a parameter sets, each against a table of 4 — P0 = 4 taken, 0, 256 and 3 refused (5); one cache write closing two drawing instances entry by entry (within an entry the slots ascending), the entries both ways round, then one entry over both — RIGHT's two notify bodies numbered in the entries' order and sent lowest slot first (§5.6, §5.8) |
 | `v7-acts` | §12.12's four built effects (Melt, Wobble, Fire, Squeeze-pop; Shatter's stage adds the fifth), both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
 
 The host differential compares the column map with the pixel-at-a-time writer on §7.5's inputs (§12.5); the differential fuzz
