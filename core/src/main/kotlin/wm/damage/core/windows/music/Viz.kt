@@ -5,6 +5,7 @@ import wm.damage.core.geom.LintError
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.Level
+import wm.damage.core.gfx.Pack
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -57,7 +58,7 @@ interface VizRenderer {
 }
 
 object Viz {
-    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz)
+    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz, RingViz)
 
     /** The Settings values in row order; "Off" is the absence of a renderer. */
     val NAMES: List<String> = listOf("Off") + ALL.map { it.name }
@@ -591,5 +592,118 @@ object MeterViz : VizRenderer {
             if (v > best) best = v
         }
         return best.coerceIn(0.0, 1.0)
+    }
+}
+
+// ====================================================================== Speaker ring
+
+/**
+ * A speaker seen from the front at the strip's centre — three concentric oval rings, the innermost filled (its cap) — small,
+ * dim and (on the glasses) 8 px a side behind the plane at rest, widening, brightening and coming to the plane on each hit of
+ * the bass: the pose is the bass group's ([GroupPose.pose] of [GroupPose.BASS], the one function the phone's frames and the
+ * glasses' table read).
+ *
+ * ONE record ([Geo.record]: [paintRings] at the peak's size) scaled DOWN by the engine's nearest maps (`FIRMWARE.md` §7.5: output
+ * column c of a drawn width W takes source column ⌊(2c + 1)·w / (2W)⌋; §6.6: rows alike; the centre anchors) and drawn through
+ * the level table (§5.4: a source level s at s·lvl / 15). The drawn width and height, the level and the per-lens shift are each
+ * affine in the pose, so ONE easing table moves them all to exact pixels (`MusicMotion.RingSet`). This paint is the window's
+ * truth at stage 5, flat at the plane (the depth is the lane's alone), and the phone's frames wherever the glasses do not play
+ * it: the same maps, one picture across the ladder.
+ *
+ * The rings are bands of the oval's normalized radius (a circle's rings stretched to the oval), so each keeps its share of the
+ * oval at every size and stays a whole stroke at rest, where a fixed-px pen broke into dashes (looked at on 1× strips, modeled
+ * maps). Every number here is a tunable guess, kept together.
+ */
+object RingViz : VizRenderer {
+    override val name = "Speaker ring"
+
+    /** The peak is the most ink of the nine poses: 0.28–0.31 over Music Mode's strips and `VizTest`'s (modeled; measured by
+     *  `VizTest.inkStaysUnderBudget`), in the band the others sit in. */
+    override val inkBudget = 0.32
+
+    /** The poses past the rest: the bass group's ([GroupPose.POSES]), one px a side of depth each (`MusicMotion.pulseBack`). */
+    const val POSES = GroupPose.POSES
+    /** The rings, outside in — the rim, the cone's ring and the cap (filled) — each a closed range of the oval's normalized radius. */
+    val RINGS: List<ClosedFloatingPointRange<Double>> = listOf(0.82..1.0, 0.50..0.66, 0.0..0.30)
+    /** The peak's width as a share of the strip's: an oval half the strip wide read as a small mark and lit a fifth of it. */
+    const val WIDTH_SHARE = 2.0 / 3
+    /** Rows clear above and below the peak. */
+    const val MARGIN_ROWS = 2
+    /** The rest's height as a share of the peak's (the width's share follows it, so the oval keeps its shape). */
+    const val REST_SHARE = 1.0 / 3
+    /** The level at rest (Pulse's); [POSES] steps up at the peak (12). */
+    const val REST_LV = 4
+
+    /** The ring in the strip [a] (inside the 4x2 grid): the record's size ([rw] × [rh], the peak's) and each pose's drawn size,
+     *  centred on the strip as the engine's centre anchors place a scaled record. */
+    class Geo(val a: Rect) {
+        val rw = maxOf(Geometry.X_STEP, Geometry.snapX((a.w * WIDTH_SHARE).toInt()))
+        val rh = maxOf(Geometry.Y_STEP, a.h - 2 * MARGIN_ROWS)
+        /** The rows and the px a pose adds, whole steps, so one table draws them exactly. */
+        val aH = (rh * (1 - REST_SHARE) / POSES).roundToInt()
+        val hRest = rh - POSES * aH
+        val aW = (rw * (1 - hRest.toDouble() / rh) / POSES).roundToInt()
+        val wRest = rw - POSES * aW
+        /** The record's top-left at the plane, the strip's centre. */
+        val x0 = a.x + (a.w - rw) / 2
+        val y0 = a.y + (a.h - rh) / 2
+        fun w(q: Int): Int = wRest + aW * q
+        fun h(q: Int): Int = hRest + aH * q
+        fun level(q: Int): Int = REST_LV + q
+        /** The record: every ring at level 15, the peak's size. */
+        val record: Gray8 by lazy { Gray8(rw, rh).also { paintRings(it, RINGS.indices) } }
+        /** The ring drawn at pose [q] moved [dx] px: where the centre anchors put a [rw] × [rh] source drawn [w] × [h]. */
+        fun drawn(q: Int, dx: Int = 0): Rect = Rect(x0 + dx + ((rw - w(q)) shr 1), y0 + ((rh - h(q)) shr 1), w(q), h(q))
+        /** What the ring can light: the peak, on the grid — the same rect at every place. */
+        val box: Rect get() = drawn(POSES).let { r ->
+            val x = Geometry.snapX(r.x); val y = Geometry.snapY(r.y)
+            Rect(x, y, Geometry.snapX(r.right + Geometry.X_STEP - 1) - x, Geometry.snapY(r.bottom + Geometry.Y_STEP - 1) - y)
+        }
+    }
+
+    /** The rings [rings] (indices of [RINGS]) at level 15 into the whole of [g]: a pixel is lit where its centre's normalized
+     *  radius lies in one of them — a function of the rings and the size alone. */
+    fun paintRings(g: Gray8, rings: Iterable<Int>) {
+        val bands = rings.map { RINGS[it] }
+        val hw = g.w / 2.0; val hh = g.h / 2.0
+        for (y in 0 until g.h) for (x in 0 until g.w) {
+            val nx = (x + 0.5 - hw) / hw; val ny = (y + 0.5 - hh) / hh
+            val r = kotlin.math.sqrt(nx * nx + ny * ny)
+            if (bands.any { r in it }) g[x, y] = Level.of(15)
+        }
+    }
+
+    /** THE pose at the song's place [pos]: the bass group's, 0 (rest) .. [POSES] (peak). */
+    fun pose(data: VizData?, pos: Long): Int = GroupPose.pose(data, GroupPose.BASS, pos)
+
+    override fun paint(g: Gray8, r: Rect, data: VizData?, posMs: Long): Rect {
+        val a = inner(r, g, "Viz.SpeakerRing")
+        g.fillRect(r, Level.BG)
+        val m = Geo(a)
+        paintRing(g, m, data, posMs)
+        return m.box
+    }
+
+    /** The ring at the song's place [pos] into [g] — what the glasses' program draws there (moved behind the plane by the pose's
+     *  depth, `MusicMotion.RingSet`) and the phone's frames ([paint]), flat. */
+    fun paintRing(g: Gray8, m: Geo, data: VizData?, pos: Long) = paintPose(g, m, pose(data, pos))
+
+    /** Pose [q] into [g], moved [dx] px (the rehearsal's lens at a step): the strip cleared, the record drawn at the pose's size by
+     *  the engine's maps through its level, clipped to the strip. */
+    fun paintPose(g: Gray8, m: Geo, q: Int, dx: Int = 0) {
+        g.fillRect(m.a, Level.BG)
+        val rec = m.record
+        val d = m.drawn(q, dx); val lv = m.level(q)
+        for (r in 0 until d.h) {
+            val y = d.y + r
+            if (y < m.a.y || y >= m.a.bottom) continue
+            val sr = ((2 * r + 1) * m.rh) / (2 * d.h)
+            for (c in 0 until d.w) {
+                val x = d.x + c
+                if (x < m.a.x || x >= m.a.right) continue
+                val s = Pack.level(rec[((2 * c + 1) * m.rw) / (2 * d.w), sr])
+                g[x, y] = Level.of(s * lv / 15)
+            }
+        }
     }
 }

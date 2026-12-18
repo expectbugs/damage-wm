@@ -1768,6 +1768,123 @@ class MusicLaneShellTest {
         } finally { r.stop() }
     }
 
+    // ------------------------------------------------------------------------------------------------ the speaker ring
+    /** The speaker ring's data: kicks two a second under a bass line (100 s; [wm.damage.core.windows.music.BarsRehearsal.kicks]). */
+    private val RING_DATA = wm.damage.core.windows.music.BarsRehearsal.kicks(2_000, 500.0)
+    /** The ring's depth pin: two seconds of kicks two a second with the bass silent between them, then a silent second, over and
+     *  over (40 s) — each kick reaches the peak (pose 8) and the silence the rest (pose 0). */
+    private val RING_DEPTH = wm.damage.core.windows.music.BarsRehearsal.bands(800) { fr, b -> if (b >= 8) 6 else if (fr % 60 < 40 && fr % 10 in 0..1) 14 else 0 }
+
+    /** The twin of [pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo] for the speaker ring: in Music Mode at stage 5 the
+     *  ring is the glasses' own — its strip held beside the card's bar and alone, the phone writing nothing into it while RIGHT's
+     *  panel moves, every pixel beside the held rects the truth; a seek starts a new chain; a pause ends it and RIGHT's strip is the
+     *  ring's own paint at the paused place. */
+    @Test
+    fun speakerRingIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo(): Unit = virtualTest {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { RING_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Speaker ring", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            assertEquals("Speaker ring", r.onLoop { r.win.appSettings().first { it.name == "Visualizer" }.current() }, "the row takes the word")
+            r.menuPick("Music Mode")
+            fun strip(): Rect? = r.onLoop { r.shell.comp.laneHold.map { it.second }.firstOrNull { it.h == 64 } }
+            r.until("the ring's chain beside the card's bar", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && r.holds() == 2 && strip() != null && r.laneTagIn(Arm.RIGHT) != null }
+            val a = strip()!!
+            val miss = ArrayList<String>()
+            suspend fun look(what: String) {
+                val sh0 = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }
+                r.changes(a, 1_500).let { if (it < 10) miss += "$what: RIGHT's strip moved $it time(s) in 1.5 s" }
+                if (!sh0.contentEquals(synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) })) miss += "$what: the phone wrote into the strip while its chain ran"
+                miss += besideTheLanes(r, what)
+            }
+            look("the ring beside the card's bar")
+            r.setRow("Music Mode · card", "off")
+            r.until("card off: the ring alone", 5_000) { r.shell.isQuiescent() && r.holds() == 1 && strip() == a && r.laneTagIn(Arm.RIGHT) != null }
+            look("the ring alone")
+            val tag0 = r.laneTagIn(Arm.RIGHT); val s0 = r.starts()
+            r.onLoop { r.player.seekTo(r.player.positionMs() + 10_000) }
+            r.until("a new chain after a seek", 5_000) { r.starts() > s0 && r.laneTagIn(Arm.RIGHT).let { it != null && it != tag0 } }
+            r.pauseShowsTheTruth(RING_DATA, a, "the ring paused", viz = wm.damage.core.windows.music.RingViz)
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** D248 for the speaker ring (the twin of [pulseRestsBehindThePlaneAndPeaksAtItOnBothLenses]): in Music Mode — no planes, every
+     *  chain at disparity 0 — the ring rests 8 px a side BEHIND the plane and its peak pose is AT it, one px a side nearer a pose, on
+     *  both lenses. Every picture the engine draws into each lens's strip is the one paint of the pose its level names
+     *  ([wm.damage.core.windows.music.RingViz.paintPose]) moved 8 − q px outward — the left image left, the right image right — and
+     *  the rest and the peak are both seen on both lenses. Red with the shift tied to 0, the lenses swapped, or the size not scaled. */
+    @Test
+    fun speakerRingRestsBehindThePlaneAndPeaksAtItOnBothLenses(): Unit = virtualTest {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { RING_DEPTH }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Speaker ring", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            fun strip(): Rect? = r.onLoop { r.shell.comp.laneHold.map { it.second }.firstOrNull { it.h == 64 } }
+            r.until("the ring's chain on both lenses", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && strip() != null && r.laneTagIn(Arm.RIGHT) != null && r.laneTagIn(Arm.LEFT) != null }
+            val a = strip()!!
+            assertEquals(0, r.onLoop { r.shell.comp.laneDisparity(a) }, "Music Mode: the strip's chain at disparity 0 (no planes)")
+            val viz = wm.damage.core.windows.music.RingViz
+            val m = wm.damage.core.windows.music.RingViz.Geo(a)
+            val n = viz.POSES
+            fun lv(c: ByteArray, x: Int, y: Int): Int { val lx = x - a.x; val b = c[(y - a.y) * ((a.w + 1) / 2) + (lx shr 1)].toInt() and 0xFF; return if (lx and 1 == 0) b shr 4 else b and 0x0F }
+            fun pose(c: ByteArray): Int = (a.y until a.bottom).maxOf { y -> (a.x until a.right).maxOf { x -> lv(c, x, y) } } - viz.REST_LV
+            val dx = listOf({ q: Int -> -(8 - q) }, { q: Int -> 8 - q })
+            val want = (0..n).map { q -> dx.map { f -> wm.damage.core.gfx.Gray8(640, 480).also { viz.paintPose(it, m, q, f(q)) } } }
+            val rec = LensRec(r.sim, a)
+            r.sim.attachListener(rec)
+            val t0 = r.vt.millis()
+            fun seen(k: Int) = rec.pics[k].map { pose(it) }.toSet()
+            while (r.vt.millis() - t0 < 12_000 && !(r.vt.millis() - t0 > 3_000 && (0..1).all { k -> seen(k).let { 0 in it && n in it } })) delay(200)
+            r.sim.detachListener(rec)
+            val miss = ArrayList<String>()
+            for (k in 0..1) for (c in rec.pics[k]) {
+                val lens = if (k == 0) "L" else "R"
+                val q = pose(c)
+                if (q !in 0..n) { miss += "$lens: the ring's level ${q + viz.REST_LV} names no pose"; continue }
+                val off = (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> lv(c, x, y) != Pack.level(want[q][k][x, y]) } }
+                if (off > 0) miss += "$lens, pose $q: $off px of the strip are not the pose ${8 - q} px a side behind the plane (lit columns " +
+                    "${(a.x until a.right).filter { x -> (a.y until a.bottom).any { y -> lv(c, x, y) != 0 } }.let { if (it.isEmpty()) "none" else "${it.first()}..${it.last()}" }}, the pose's ${m.drawn(q, dx[k](q)).let { "${it.x}..${it.right - 1}" }})"
+            }
+            println("MusicLaneShellTest: the speaker ring's depth in Music Mode: ${rec.pics.map { it.size }} pictures of the L and R strips, poses seen L ${seen(0).sorted()} R ${seen(1).sorted()}")
+            assertEquals(emptyList(), miss.distinct().take(8), "${miss.size} picture(s) off")
+            for (k in 0..1) assertTrue(seen(k).let { 0 in it && n in it }, "${if (k == 0) "L" else "R"}: the rest and the peak both seen: ${seen(k).sorted()}")
+        } finally { r.stop() }
+    }
+
+    /** The twin of [belowStage5PulseIsThePhonesFramesInTheLanesPicture] for the speaker ring: below stage 5 it is the phone's frames in
+     *  the lanes' own picture — no lanes, RIGHT's strip moving in the phone's shadow, and each of eight pictures of it the one paint
+     *  ([wm.damage.core.windows.music.RingViz.paintRing]) at a place up to 1.5 s before the song's. */
+    @Test
+    fun belowStage5TheSpeakerRingIsThePhonesFramesInTheLanesPicture(): Unit = virtualTest {
+        val r = Rig(stage = 4)
+        try {
+            r.lib.vizFor = { RING_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Speaker ring", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            r.until("Music Mode", 5_000) { r.shell.exclusiveMode && r.shell.isQuiescent() }
+            delay(500)
+            val strip = r.onLoop { r.win.mmStrip }!!
+            assertFalse(r.onLoop { r.shell.services.lanesInForce() }, "stage 4: no lanes")
+            var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; var n = 0
+            val end = r.vt.millis() + 1_500
+            while (r.vt.millis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
+            assertTrue(n >= 4, "the ring below stage 5: its strip changed $n time(s) in 1.5 s in the phone's shadow")
+            val miss = ArrayList<String>()
+            repeat(8) { k ->
+                val (pic, pos) = r.onLoop { synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) } to r.player.positionMs() }
+                if (scopePlaces(pic, strip, RING_DATA, pos - 1_500, pos + 100, wm.damage.core.windows.music.RingViz).isEmpty())
+                    miss += "picture ${k + 1} of RIGHT's strip at $pos ms is the ring's paint at no place within 1.5 s"
+                delay(130)
+            }
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
     /** MUS-V1a (D204 ruling 5): below stage 5 Bars and Mirror bars are the phone's frames — no lanes, the strip moving in the
      *  phone's own shadow. */
     @Test
