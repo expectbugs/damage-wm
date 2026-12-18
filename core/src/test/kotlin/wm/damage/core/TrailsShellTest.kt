@@ -2,6 +2,8 @@ package wm.damage.core
 
 import wm.damage.core.motion.Motion
 import wm.damage.core.motion.ScrollEffect
+import wm.damage.core.motion.ScrollEffects
+import wm.damage.core.wire.CfwModes
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.MainLocalCheck
 import kotlin.test.Test
@@ -17,6 +19,8 @@ import kotlin.test.assertTrue
  * on his own firmware fork; the shell against the PC's model of them; nothing here contacts a device.
  */
 class TrailsShellTest {
+    private val lists = WindowListShellTest()
+
     @Test
     fun theTrailsRowReMakesTheWindowListsPansAndWithoutBit20NothingMoves_TR2(): Unit = virtualTest {
         for (bit20 in listOf(true, false)) {
@@ -43,6 +47,49 @@ class TrailsShellTest {
                     assertFalse(r.onLoop { ms.motion?.trails == true || ms.plays.trails }, "$what: no Trails without the bit")
                     assertTrue(pan.bytes.contentEquals(before), "$what: the pan's bytes as they were")
                     assertTrue(r.notes("liststage").count { it.startsWith("pans switched") } == switched0, "$what: no re-make")
+                }
+            } finally { r.close() }
+        }
+    }
+
+    /** Pin: a scrolled document in front at ladder stage 6 (`FIRMWARE.md` §7.11 "A document", §14.9): on a build reporting
+     *  bit 20 the row turned on re-makes the document's pans inside their staging with the decay on their one track, on
+     *  `docTiming`'s fit with the body's decay term, and the next notch is the glasses'; without the bit nothing moves. */
+    @Test
+    fun theTrailsRowReMakesADocumentsPansWithTheDecayAndWithoutBit20NothingMoves_TRD(): Unit = virtualTest {
+        for (bit20 in listOf(true, false)) {
+            val win = DocumentRowsShellTest.DocWin(200)
+            val r = WindowListShellTest.Rig(stage = 6, features = if (bit20) MainLocalCheck.FEATURES_C5D else 0x1dff, text = CodeFace(), extra = listOf(win))
+                .also { win.tx = it.ct }
+            val what = if (bit20) "bit 20" else "no bit 20"
+            try {
+                r.up()
+                r.open("doc")
+                r.windowBound("$what: the document")
+                val ms1 = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+                val d = assertNotNull(ms1.docShape, "$what: a document's staging")
+                val before = r.onLoop { ms1.pan(ListStaging.WHOLE, d.step).program.bytes.copyOf() }
+                assertFalse(r.onLoop { ms1.plays.trails }, "$what: no Trails before the row")
+                val switched0 = r.notes("liststage").count { it.startsWith("pans switched") }
+                r.shell.updateSettings { it.copy(scrollTrails = true) }
+                if (bit20) r.until("$what: the pans switched") { r.notes("liststage").count { it.startsWith("pans switched") } > switched0 }
+                r.done("$what: after the row")
+                val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+                assertTrue(ms === ms1, "$what: no new staging")
+                if (bit20) {
+                    assertTrue(r.onLoop { ms.motion?.trails == true && ms.plays.trails }, "$what: the motion and the pans have Trails")
+                    for (step in listOf(d.step, -d.step)) {
+                        val pan = r.onLoop { ms.pan(ListStaging.WHOLE, step).program }
+                        assertEquals(1, pan.tracks.size, "$what step $step: one track")
+                        assertEquals(10 to 1, (pan.tracks[0].backdrop as? Motion.Backdrop.Decay)?.let { it.f to it.s }, "$what step $step: the re-made pan's track decays")
+                    }
+                    val fit = r.onLoop { ScrollEffects.docTiming(ms.plays, ms.layout, d, ms.motion!!, ScrollEffects.docGlyphsPerStep(ms.textRows!!, d, d.step)) }
+                    assertEquals(fit, r.onLoop { ms.period to ms.t }, "$what: the re-made pans' period and T are the document's fit with the decay")
+                    lists.notch(r, CfwModes.EV_UPROLL, "$what: the next notch, with the decay")
+                } else {
+                    assertFalse(r.onLoop { ms.motion?.trails == true || ms.plays.trails }, "$what: no Trails without the bit")
+                    assertTrue(r.onLoop { ms.pan(ListStaging.WHOLE, d.step).program.bytes }.contentEquals(before), "$what: the pan's bytes as they were")
+                    assertEquals(switched0, r.notes("liststage").count { it.startsWith("pans switched") }, "$what: no re-make")
                 }
             } finally { r.close() }
         }

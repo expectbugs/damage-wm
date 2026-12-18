@@ -34,8 +34,8 @@ class TrailsTest {
     private val kib256 = CfwModes.CACHE2_MAX_RIDERS
     private val region = CfwModes.mainRegion(kib256, bind = true)
 
-    /** One staging pair: the plain pans and the same asked with Trails, at one place. */
-    private class Pair2(val what: String, val off: ListStaging, val on: ListStaging)
+    /** One staging pair: the plain pans and the same asked with Trails, at one place; [steps] its pans' (a document's ±s). */
+    private class Pair2(val what: String, val off: ListStaging, val on: ListStaging, val steps: IntArray = intArrayOf(1, -1))
 
     private fun pairs(heights: List<Int>): List<Pair2> {
         val out = ArrayList<Pair2>()
@@ -62,6 +62,11 @@ class TrailsTest {
             for (e in ScrollEffects.ROWS_EFFECTS)
                 out += Pair2("window h$h ${e.word} s6", w.rowsStaging(e, region.first, region.last + 1, motion(e, false)),
                     w.rowsStaging(e, region.first, region.last + 1, motion(e, true)))
+            // a scrolled document on text rows at stage 6 (`FIRMWARE.md` §7.11 "A document"), each shape its lines take there
+            for ((lineH, s) in DocPanRig.shapes(h)) {
+                val d = DocPanRig(text, h, lineH, s)
+                for (e in ScrollEffects.DOC_EFFECTS) out += Pair2("document h$h ${lineH}px ${e.word}", d.staging(motion(e, false)), d.staging(motion(e, true)), intArrayOf(s, -s))
+            }
         }
         return out
     }
@@ -76,7 +81,7 @@ class TrailsTest {
     @Test
     fun theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2() {
         var trailed = 0
-        for (pr in all) for (step in intArrayOf(1, -1)) {
+        for (pr in all) for (step in pr.steps) {
             val what = "${pr.what} step $step"
             val a = pr.off.pan(ListStaging.WHOLE, step).program; val b = pr.on.pan(ListStaging.WHOLE, step).program
             assertEquals(pr.off.plays.effect, pr.on.plays.effect, "$what: the same effect plays (${pr.on.plays.why})")
@@ -145,9 +150,9 @@ class TrailsTest {
         val directDiffers = ArrayList<String>()
         for (pr in all) {
             if (!pr.on.plays.trails) continue
-            for (step in intArrayOf(1, -1)) {
+            for (step in pr.steps) {
                 val pa = pr.off.pan(ListStaging.WHOLE, step); val pb = pr.on.pan(ListStaging.WHOLE, step)
-                val c1 = (1..4).firstOrNull { pr.off.params(pa, it) != null } ?: error("${pr.what}: no cursor gives parameters")
+                val c1 = (1..pr.off.count - 1).firstOrNull { pr.off.params(pa, it) != null } ?: error("${pr.what}: no cursor gives parameters")
                 val p = assertNotNull(pr.off.params(pa, c1)); assertTrue(p.contentEquals(assertNotNull(pr.on.params(pb, c1))), "${pr.what}: the same parameters")
                 for (left in listOf(true, false)) {
                     val what = "${pr.what} step $step c' $c1 ${if (left) "L" else "R"}"
@@ -199,6 +204,60 @@ class TrailsTest {
         assertTrue(raised > 0, "the term raises a window list's period somewhere at 352 or 480")
     }
 
+    /** Pin: a document's pan with Trails (`FIRMWARE.md` §14.9) — one track, the decay (10, 1) in place of level 0, the same
+     *  length (the slot fitted untrailed holds it) and the same records; its fit is `docTiming`'s rule plus the decay's term
+     *  on the body's area, each pixel once, and the staging's period and T are that fit's; every cursor's C is the plain
+     *  pan's + 2·A (§14.8: 3·A for the decay's backdrop where a level costs A). Printed (modeled, the fit's rates and the
+     *  DSL's calculator): the term at each shape, Reader's steps at `Scroll length` 300 ms Auto with and without it, and
+     *  the largest C against the 80 % check. */
+    @Test
+    fun aDocumentsPanTakesTheDecayOnItsOneTrackAndItsFitTheBodysTerm_TRD() {
+        val got = ArrayList<String>()
+        var raised = 0
+        var docs = 0
+        for (pr in all) {
+            val d = pr.on.docShape ?: continue
+            docs++
+            val l = pr.on.layout
+            val a = d.body(l).let { it.w * it.h }
+            val tr = assertNotNull(pr.on.textRows, pr.what)
+            val g = ScrollEffects.docGlyphsPerStep(tr, d, d.step)
+            assertTrue(pr.on.plays.trails && !pr.off.plays.trails, "${pr.what}: Trails on the trailed staging only")
+            assertEquals(records(pr.off), records(pr.on), "${pr.what}: the same records")
+            var worst = 0L to 0L
+            for (step in pr.steps) {
+                val pa = pr.off.pan(ListStaging.WHOLE, step); val pb = pr.on.pan(ListStaging.WHOLE, step)
+                assertEquals(1, pb.program.tracks.size, "${pr.what} step $step: one track")
+                assertEquals(10 to 1, (pb.program.tracks[0].backdrop as? Motion.Backdrop.Decay)?.let { it.f to it.s }, "${pr.what} step $step: the decay (10, 1)")
+                assertTrue(pa.program.tracks[0].backdrop.let { it is Motion.Backdrop.Level && it.code == 0 }, "${pr.what} step $step: the plain pan over level 0")
+                assertEquals(pa.program.bytes.size, pb.program.bytes.size, "${pr.what} step $step: the plain pan's length")
+                for (c in 0 until pr.on.count) {
+                    val p = pr.on.params(pb, c) ?: continue
+                    val ca = pa.program.cost(p); val cb = pb.program.cost(p)
+                    assertEquals(ca + 2L * a, cb, "${pr.what} step $step cursor $c: C with the decay")
+                    if (cb > worst.second) worst = ca to cb
+                }
+            }
+            for (m in listOf(motion(pr.on.plays.effect, true), ListStaging.ScrollMotion.DEFAULT.copy(effect = pr.on.plays.effect, trails = true))) {
+                val plain = ScrollEffects.docTiming(pr.off.plays, l, d, m.copy(trails = false), g)
+                val trailed = ScrollEffects.docTiming(pr.on.plays, l, d, m, g)
+                val none = pr.on.plays.effect == ScrollEffect.NONE
+                val mm = if (none) m.copy(frames = 0) else m
+                fun want(decay: Int) = ListStaging.timingOf(ListStaging.fastStepMs(a, 0, glyphs = g, decayPx = decay), mm).let { if (none) it.first to 1 else it }
+                assertEquals(want(0), plain, "${pr.what} ${m.words()}: the plain fit")
+                assertEquals(want(a), trailed, "${pr.what} ${m.words()}: the fit with the body's decay term once")
+                if (trailed.first > plain.first) raised++
+                if (m.frames == 0 && !none) got += "${pr.what}: A $a px, term ${"%.2f".format(ListStaging.FAST_US_PER_DECAY_PX * a / 1000.0)} ms; 300 ms Auto: " +
+                    "${plain.second} steps × P ${plain.first} plain, ${trailed.second} × P ${trailed.first} with the decay"
+            }
+            assertEquals(ScrollEffects.docTiming(pr.on.plays, l, d, motion(pr.on.plays.effect, true), g), pr.on.period to pr.on.t, "${pr.what}: the staging's period and T")
+            got += "${pr.what}: the largest C ${"%,d".format(worst.second)} u (${"%.1f".format(worst.second * 100.0 / Motion.BUDGET_CAP)} % of the cap; plain ${"%,d".format(worst.first)}), the check at ${ListStaging.BUDGET_PCT} %"
+        }
+        println("TRD a document's decay (modeled):\n  ${got.joinToString("\n  ")}\n  periods raised by the term: $raised")
+        assertEquals(2 * 2 * 2, docs, "the document pairs: two shapes and two effects at 352 and 480")
+        assertTrue(raised > 0, "the term raises a document's period somewhere")
+    }
+
     /** Pin: with Trails every pixel a plain pan fills at level 0 passes the decay once a step, and no other pixel does
      *  (`FIRMWARE.md` §14.2: a decay track paints its whole area; Matrix's rows and band lie inside its WAIT track) — per
      *  lens, on every trailed pan, both steps. */
@@ -208,7 +267,7 @@ class TrailsTest {
         var checked = 0
         for (pr in all) {
             if (!pr.on.plays.trails) continue
-            for (step in intArrayOf(1, -1)) for (left in listOf(true, false)) {
+            for (step in pr.steps) for (left in listOf(true, false)) {
                 val a = pr.off.pan(ListStaging.WHOLE, step).program; val b = pr.on.pan(ListStaging.WHOLE, step).program
                 val want = BooleanArray(w * h); val got = IntArray(w * h)
                 fun each(r: wm.damage.core.geom.Rect, f: (Int) -> Unit) { for (y in maxOf(0, r.y) until minOf(h, r.bottom)) for (x in maxOf(0, r.x) until minOf(w, r.right)) f(y * w + x) }
@@ -300,9 +359,11 @@ class TrailsTest {
             if (!pr.on.plays.trails) continue
             val ms = pr.on
             val form = if (ms.textRows != null) ListForm.MAIN_BANDS else ms.form
-            for (step in intArrayOf(1, -1)) {
+            // a document's one track over the body (`ScrollEffects.docTiming`'s term)
+            val want = ms.docShape?.body(ms.layout)?.let { it.w * it.h } ?: ScrollEffects.decayPx(ms.layout, ms.listD, ms.bandD, form)
+            for (step in pr.steps) {
                 val area = ms.pan(ListStaging.WHOLE, step).program.tracks.filter { it.backdrop is Motion.Backdrop.Decay }.sumOf { it.areaL.w * it.areaL.h }
-                assertEquals(area, ScrollEffects.decayPx(ms.layout, ms.listD, ms.bandD, form), "${pr.what} step $step: the decay term's pixels")
+                assertEquals(want, area, "${pr.what} step $step: the decay term's pixels")
             }
         }
         val e = ScrollEffect.MATRIX
