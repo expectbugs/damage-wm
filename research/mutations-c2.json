@@ -28734,17 +28734,19 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if (!windowRowsInForce() || v.onPastEnd != null) return null",
+    "if (!windowRowsInForce()) return null",
     "if (true) return null"
    ]
   ],
   "tests": [
-   "*DocumentRowsShellTest*"
+   "*DocumentRowsShellTest*",
+   "*TmuxHistoryRowsShellTest*"
   ],
   "expect": [
-   "aDocumentIsBoundOnTextRowsAndItsNotchesAreDrawnByTheGlasses_S2a"
+   "aDocumentIsBoundOnTextRowsAndItsNotchesAreDrawnByTheGlasses_S2a",
+   "aHistoryIsBoundAtStage6AndItsNotchesAreDrawnByTheGlasses"
   ],
-  "note": "FIRMWARE.md §7.11 \"A document\": a local DocView in front is staged and bound (never offered: every notch the phone's) [re-pointed by SCR-S2b: the line no longer names `local`, read after the reason]",
+  "note": "FIRMWARE.md §7.11 \"A document\": a local DocView in front is staged and bound (never offered: every notch the phone's) [re-pointed by SCR-S2b: the line no longer names `local`, read after the reason] [re-pointed by SCR-S4a: the line no longer excludes a document with an end hook; widened to Tmux's history]",
   "from": "SCR-S2a"
  },
  {
@@ -28853,7 +28855,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        RowWindow.docAt(v.lineCount(), visible, v.model.topLine, RowWindow.SIZE, shape.step, v.textLine) ?: return null\n",
+    "        RowWindow.docAt(lines(), visible, v.model.topLine, RowWindow.SIZE, shape.step, v.textLine) ?: return null\n",
     ""
    ]
   ],
@@ -28863,7 +28865,7 @@
   "expect": [
    "aDocumentAtAFigureIsNoListFrontAndTheWheelsBlockIsPlaced_S2a"
   ],
-  "note": "§8.9 \"A document on text rows\": a document with no window round its top line (a figure in view) is no list in front — else the wheel's block placement and its in-place writes wait for a staging that is never made",
+  "note": "§8.9 \"A document on text rows\": a document with no window round its top line (a figure in view) is no list in front — else the wheel's block placement and its in-place writes wait for a staging that is never made [re-pointed by SCR-S4a: the count is the document's rows, its lines less the last where it has an end hook]",
   "from": "SCR-S2a-F1"
  },
  {
@@ -28871,19 +28873,21 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if (!windowRowsInForce() || v.onPastEnd != null) return null",
-    "if (v.onPastEnd != null) return null"
+    "if (!windowRowsInForce()) return null",
+    "if (false) return null"
    ]
   ],
   "tests": [
    "*DocumentRowsShellTest*",
-   "*DocumentSitesShellTest*"
+   "*DocumentSitesShellTest*",
+   "*TmuxHistoryRowsShellTest*"
   ],
   "expect": [
    "belowStage6ADocumentIsNoListFrontAndNothingBoundIsSent_S2a",
-   "atStages4And5NoSiteIsAListInFront_S2b"
+   "atStages4And5NoSiteIsAListInFront_S2b",
+   "belowStage6AHistoryIsNoListFrontAndNothingBoundIsSent"
   ],
-  "note": "§7.11 \"A document\": below ladder stage 6 a document is never a list in front (his glasses read at stage 5): no liststage note, no message of the bound-list kinds [re-pointed and widened by SCR-S2b: the eight sites at stages 4 and 5]",
+  "note": "§7.11 \"A document\": below ladder stage 6 a document is never a list in front (his glasses read at stage 5): no liststage note, no message of the bound-list kinds [re-pointed and widened by SCR-S2b: the eight sites at stages 4 and 5] [re-pointed by SCR-S4a: the line is the stage's alone; widened to Tmux's history]",
   "from": "SCR-S2a-F1"
  },
  {
@@ -29509,5 +29513,134 @@
   ],
   "note": "§8.9 \"Resident lists\": the dead document leaves before the new one is placed, so no live list is evicted in its stead",
   "from": "ANIM-TRD"
+ },
+ {
+  "id": "S4a-hooked-document-counts-every-line",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "val lines: () -> Int = if (v.onPastEnd != null) { { v.lineCount() - 1 } } else v.lineCount",
+    "val lines: () -> Int = v.lineCount"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "theNotchThatReachesTheLiveEdgeLeavesTheHistoryAtStage6AsAtStage5",
+   "aHistoryIsBoundAtStage6AndItsNotchesAreDrawnByTheGlasses"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": a document with an end hook is a list of its lines less the last, so the notch that reaches Tmux's live edge is the staged edge and the phone's, which returns to the live pane (counted whole, the glasses draw that notch and the history stays)",
+  "from": "SCR-S4a"
+ },
+ {
+  "id": "S4a-history-not-local",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() }, local = h.answered)",
+    "onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() })"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "aHistoryIsBoundAtStage6AndItsNotchesAreDrawnByTheGlasses"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": Tmux's history may be bound — at ladder stage 6 its notches are the glasses'",
+  "from": "SCR-S4a"
+ },
+ {
+  "id": "S4a-one-model-for-every-history",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "typealias TmuxWindow = TmuxGlasses\n",
+    "typealias TmuxWindow = TmuxGlasses\nprivate val ONE_HISTORY_MODEL = wm.damage.core.shell.DocModel()\n"
+   ],
+   [
+    "        val model = DocModel()\n    }\n    private var hist: Hist? = null\n",
+    "        val model = ONE_HISTORY_MODEL\n    }\n    private var hist: Hist? = null\n"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*.aSecondHistoryIsANewStagingAndTheFirstLeaves"
+  ],
+  "expect": [
+   "aSecondHistoryIsANewStagingAndTheFirstLeaves"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": a fresh DocModel for each history, so another session's history of the same line count is a new staging and the first leaves the map, never the first's rows offered again",
+  "from": "SCR-S4a"
+ },
+ {
+  "id": "S4a-join-loses-his-place",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "h.model.topLine = (if (below != null) lines.size - below else histMaxTop(h) - HIST_STEP)",
+    "h.model.topLine = (histMaxTop(h) - HIST_STEP)"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*.theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin"
+  ],
+  "expect": [
+   "theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin"
+  ],
+  "note": "TMUX.md, history: the PC's lines join above the pane's own and his place holds (as many lines below the top one) — bound at stage 6, a new staging of the joined length with the same line on top",
+  "from": "SCR-S4a"
+ },
+ {
+  "id": "S4a-history-bound-before-the-answer",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "onPastEnd = { leaveHistory() }, local = h.answered)",
+    "onPastEnd = { leaveHistory() }, local = true)"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin",
+   "aHistoryLeftBeforeTheAnswerLandedStagesNothing"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux offers a history once the PC's answer has landed or ended): bound before the PC's lines join, the pane's own lines are staged at the entry and again after the join; pin (a) sees the staging before the answer"
+ },
+ {
+  "id": "S4a-capture-failure-never-binds",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "{ h.said = said; h.answered = true }",
+    "{ h.said = said }"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*.whereTheCaptureFailsTheHistoryBindsOnThePanesOwnLines"
+  ],
+  "expect": [
+   "whereTheCaptureFailsTheHistoryBindsOnThePanesOwnLines"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": every way the PC's answer ends sets the flag; a failed capture that left it unset would leave a history that never binds while its lines stand (pin (c))"
+ },
+ {
+  "id": "S4a-landing-never-binds",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "                    if (answer != null) h.answered = true\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*.theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin"
+  ],
+  "expect": [
+   "theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": the PC's answer laid out sets the flag; without it the joined history is never staged (pin (b))"
  }
 ]
