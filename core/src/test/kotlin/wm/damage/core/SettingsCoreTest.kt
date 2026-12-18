@@ -142,8 +142,9 @@ class SettingsCoreTest {
             // on the glasses over two stored fields, `Local input` stores nothing
             val shellRows = r.shell.shellRowsForTest()
             val w = SettingsWindow(FakeText(), { ShellSettings() }, {}, { shellRows }, bindBuild = { true }, effectsInForce = { true }, pulseBuild = { true },
-                // the description names every effect this build draws; the glasses' rows are a session's offer (§12.11)
-                effectFeatures = { 0x11fdff })
+                // the description names every effect this build draws; the glasses' rows are a session's offer (§12.11), here
+                // one reporting every §12 bit
+                effectFeatures = { 0x13fdff })
             assertEquals(labels("Global").map { it.label } - "Brightness · auto",
                 w.globalRowNamesForTest() - "Local input", "Global's rows are the description's, in its order")
             for (h in shellRows) {
@@ -321,7 +322,9 @@ class SettingsCoreTest {
             delay(300)
             assertEquals(12, r.shell.settings.depth)
             b.hear()
-            r.await("the record's values") { r.shell.settings.depth == 4 }
+            // read on the loop: the apply shows the record's values before it writes the local copy, in one turn of the
+            // loop, so a read off the loop can see the first without the second
+            r.await("the record's values") { r.shell.onLoop { r.shell.settings.depth == 4 } }
             assertEquals(1.0, r.shell.settings.fontScale, "a field the record does not hold is its default")
             assertEquals(1, r.shell.settingsFromRecordCount)
             assertEquals(4, ShellSettings.fromJson(r.store.get(SettingsCore.STORE_KEY)).depth, "the local copy written")

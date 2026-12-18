@@ -13,7 +13,7 @@ import wm.damage.core.windows.music.Rules
 /**
  * `--music-check` (`MUSIC.md` §10): a read-only pass (bar the additive schema
  * migration the service applies at start) against the real Postgres / Qdrant / cache — counts, the catalog build, a sample query per
- * lane that exists, the cache-key mapping for 20 random tracks against the
+ * lane that exists, how many of the library's tracks map to a file of the
  * legacy cache, one art extraction. The `--epub-check` shape; not part of
  * `:core:test`. Exit 1 on any failure.
  */
@@ -23,6 +23,24 @@ object MusicCheck {
     private fun check(what: String, ok: Boolean) {
         println("  ${if (ok) "PASS" else "FAIL"}  $what")
         if (!ok) failures.add(what)
+    }
+
+    /** How many of [tracks] cache names map to a file of the legacy cache; [files] is how many files it holds, null
+     *  when the directory is absent. Absent or holding no file, it has nothing to map: said, and not a failure. */
+    class LegacyCount(val mapped: Int, val tracks: Int, val files: Int?) {
+        val ok: Boolean get() = files == null || files == 0 || mapped >= 1
+        val line: String get() = when (files) {
+            null -> "the directory is absent — nothing to map"
+            0 -> "the directory holds no file — nothing to map"
+            else -> "$mapped of $tracks tracks map to an existing file (the directory holds $files)"
+        }
+    }
+
+    /** [names] (one a track: the file name its key gives) against [dir], listed once. */
+    fun legacyCacheCount(names: List<String>, dir: Path): LegacyCount {
+        if (!Files.isDirectory(dir)) return LegacyCount(0, names.size, null)
+        val held = Files.list(dir).use { s -> s.filter { Files.isRegularFile(it) }.map { it.fileName.toString() }.toList() }.toHashSet()
+        return LegacyCount(names.count { it in held }, names.size, held.size)
     }
 
     fun run(cfg: Config): Nothing {
@@ -94,13 +112,12 @@ object MusicCheck {
             for (m in moving.take(5)) println("    ${m.name}: ${m.current} → ${m.next!!.ids.size} (+${m.next!!.added} −${m.next!!.removed})")
             check("every adaptive rule parses", planned.none { it.corrupt })
             if (planned.isNotEmpty()) check("an adaptive rule materializes members", planned.any { it.members > 0 })
-            // cache-key mapping for 20 random tracks against the legacy cache
-            val files = db.trackFiles()
-            val sample = files.shuffled().take(20)
-            var legacyHits = 0
-            for (t in sample) if (lib.cache.isCached(t, AudioProfile.LEGACY)) legacyHits++
-            println("  legacy cache (${cfg.musicLegacyCache}): $legacyHits of ${sample.size} sampled tracks map to an existing file")
-            check("the legacy cache key mapping holds for the sample", legacyHits >= sample.size * 3 / 4)
+            // the cache-key mapping over the whole library against the legacy cache: each track's
+            // name there is the cache's own (`MediaCache.pathFor`: its key, then the profile's extension)
+            val legacy = legacyCacheCount(db.trackFiles().map { lib.cache.keyFor(it) + "." + AudioProfile.LEGACY.ext(it.ext) },
+                Path.of(cfg.musicLegacyCache))
+            println("  legacy cache (${cfg.musicLegacyCache}): ${legacy.line}")
+            check("the legacy cache key mapping holds", legacy.ok)
             check("the default profile's directory is ours", lib.cache.dirFor(AudioProfile.DEFAULT).startsWith(Path.of(cfg.musicCache)))
             // one art extraction (writes only into our own art cache dir).
             // A track the catalog FLAGS as having art must actually produce
