@@ -48,7 +48,8 @@ import wm.damage.core.util.Log
  *                    rules, a tail cursor marker; the GRID (TermRender)
  *                    is kept only for alternate-screen TUIs. Scroll-up
  *                    enters history, tap descends to keys
- *   HISTORY (document: the kernel's slide moves it) a FROZEN
+ *   HISTORY (document: the phone's slide moves it below ladder stage 6,
+ *                    the glasses at ladder stage 6) a FROZEN
  *                    scrollback snapshot (G2CC's lesson: history does not
  *                    shift under the reader) through the SAME flow — same
  *                    face, size, width, colours (no font/size switch when
@@ -144,9 +145,15 @@ class TmuxGlasses(
         var stale = false
         /** The newest wrap asked ([layHistory]): an older one's result is dropped. */
         var ask = 0
+        /** The PC's answer has been laid out, or it ended without lines to join (the capture failed, its wrap failed, or
+         *  it did not join): the lines stand from here, so at ladder stage 6 they may be staged (`local`). Before it the
+         *  phone draws every notch, so an entry is staged once, not again when the PC's lines join above. */
+        var answered = false
+        /** Its place, the top line: a model of its own, so that bound on the glasses each history is a staging of its
+         *  own (`FIRMWARE.md` §7.11 "A document": the staging is keyed on the model). */
+        val model = DocModel()
     }
     private var hist: Hist? = null
-    private val histModel = DocModel()
 
     // ---- windows level ----
     private var wins: List<TmuxWinInfo> = emptyList()
@@ -387,7 +394,7 @@ class TmuxGlasses(
         flow.invalidate()
         val h = hist ?: return
         if (h.width != wrapWidth()) layHistoryAgain(h)
-        else if (!h.stale) histModel.topLine = minOf(histModel.topLine, histMaxTop(h))      // a taller content shows more lines
+        else if (!h.stale) h.model.topLine = minOf(h.model.topLine, histMaxTop(h))      // a taller content shows more lines
     }
 
     override fun onFontScaleChanged(scale: Double) {
@@ -563,7 +570,7 @@ class TmuxGlasses(
             h.lines = flow.wrap(f.lines, h.width)
         }
         hist = h
-        histModel.topLine = maxOf(0, histMaxTop(h) - HIST_STEP)          // one notch into the past
+        h.model.topLine = maxOf(0, histMaxTop(h) - HIST_STEP)          // one notch into the past
         level = Level_.HISTORY
         bg.launch {
             try {
@@ -598,13 +605,14 @@ class TmuxGlasses(
                     if (hist !== h || h.ask != ask) return@onShell
                     // his place holds: as many lines below the top one as before (what joins goes above them); the first
                     // lines of an entry start one notch back
-                    val below = h.lines?.let { it.size - histModel.topLine }
+                    val below = h.lines?.let { it.size - h.model.topLine }
                     h.raw = raw
                     h.lines = lines
                     h.width = width
                     h.answer = null
                     h.stale = false
-                    histModel.topLine = (if (below != null) lines.size - below else histMaxTop(h) - HIST_STEP).coerceIn(0, histMaxTop(h))
+                    if (answer != null) h.answered = true
+                    h.model.topLine = (if (below != null) lines.size - below else histMaxTop(h) - HIST_STEP).coerceIn(0, histMaxTop(h))
                     if (unjoined) {
                         Log.w("tmux", "scrollback: the capture's ${answer!!.size} lines do not hold the pane's top lines — not joined")
                         h.said = "older lines not joined"
@@ -624,7 +632,7 @@ class TmuxGlasses(
         onShell {
             if (hist !== h || (ask != null && ask != h.ask)) return@onShell       // he left it, or a newer wrap runs: the log has it
             val said = "$what failed: ${e.message?.take(90)}"
-            if (h.lines != null && !h.stale) h.said = said
+            if (h.lines != null && !h.stale) { h.said = said; h.answered = true }     // the lines he is reading are the history's
             else { leaveHistory(); notice = said }
             services?.requestRender(this)
         }
@@ -644,7 +652,10 @@ class TmuxGlasses(
      * (the terminal's own wheel grammar; `onPastEnd`). History IS the flow (scrollback is normal-screen text even when
      * the live pane runs a TUI). A document, so a notch is the kernel's slide — a declared copy and the lines
      * that come in — not a whole canvas painted, searched for its shift and compared. No content key: no strip of it is
-     * staged; no acceleration. Until it has lines to show it is a canvas that says why; a notch down leaves that too.
+     * staged; no acceleration. At ladder stage 6 the glasses draw its notches once the PC's answer has landed or ended
+     * (`local`: its lines staged on text rows, `FIRMWARE.md` §7.11 "A document"); before that, and for the notch that
+     * reaches the live edge, the phone draws them, and the phone runs the hook.
+     * Until it has lines to show it is a canvas that says why; a notch down leaves that too.
      */
     private fun historyView(): WindowView {
         val h = hist
@@ -656,9 +667,9 @@ class TmuxGlasses(
             },
             onScroll = { d -> if (d > 0) leaveHistory() },
         )
-        return WindowView.DocView(histModel, { h.lines?.size ?: 0 }, flow.lineH(),
+        return WindowView.DocView(h.model, { h.lines?.size ?: 0 }, flow.lineH(),
             { g, i, r -> h.lines?.getOrNull(i)?.let { flow.paintLine(g, it, r) } },
-            onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() })
+            onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() }, local = h.answered)
     }
 
     // ------------------------------------------------------------------ keys
@@ -889,7 +900,7 @@ class TmuxGlasses(
         val base = when (level) {
             Level_.SESSIONS -> "sessions"
             Level_.LIVE -> target?.label ?: "sessions"
-            Level_.HISTORY -> "${target?.label} · history −${hist?.let { histMaxTop(it) - histModel.topLine } ?: 0}"
+            Level_.HISTORY -> "${target?.label} · history −${hist?.let { histMaxTop(it) - it.model.topLine } ?: 0}"
             Level_.KEYS -> "${target?.label} · keys"
             Level_.SNIPPETS -> "snippets"
             Level_.WINDOWS -> "${target?.session} · windows"

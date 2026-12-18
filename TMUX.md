@@ -161,7 +161,9 @@ LIVE GRID (CanvasView)             the pane, true grid, JetBrains Mono, cursor c
    │ scroll-up = TIME              (scroll-down at live edge: no-op)
    ▼
 HISTORY (DocView, free)            frozen scrollback, WRAPPED at reading size, 5-lines/notch
-                                   + accel like Reader; scroll-down past the end → LIVE again
+                                   no accel; scroll-down that reaches the end → LIVE again;
+                                   at ladder stage 6 the glasses draw its notches (text rows)
+                                   once the PC's lines are in
                                    tap: nothing · double-tap → LIVE
 LIVE GRID ── tap ──▶ KEYS (ListView): Enter · y · n · 1 · 2 · 3 · Esc · Ctrl-C · Up · Down ·
                      Left · Right · Tab · q · Snippets… · Type… (§4.8 keyboard) · Windows… · Session…
@@ -187,8 +189,11 @@ LIVE GRID ── tap ──▶ KEYS (ListView): Enter · y · n · 1 · 2 · 3 �
   27 % bigger than G2CC's 6 px, with real AA); a 22-row pane at 13 px rows uses 286 px, the spare ~130 px shows ~10 dimmed
   rows of history (`-S -10`), off under `#{alternate_on}`; "Fit pane to glass" =
   `resize-window -x 64`; at 288 the grid is 10 px em. *(Grid-only now.)*
-- **History** is the flow itself on the WM's endless scroll (mode 9 shift + fill), 5 lines/notch +
-  accel, NO TRUNCATION.
+- **History** is the flow itself, a document of 5 lines a notch, no acceleration, NO TRUNCATION: the phone's slide
+  (a mode-9 copy + the lines that come in) below ladder stage 6; at stage 6 its lines are staged on text rows and the
+  glasses draw its notches (`FIRMWARE.md` §7.11 "A document"), the notch that reaches the live edge the phone's. It is
+  staged once the PC's 1,000 lines have been laid out (or the capture or the layout failed, or the lines did not
+  join): until then the phone draws its notches, so an entry is one staging, not one before the join and one after.
 
 ### 3.4 Costs, against the measured curve (⚠ the `ms ≈ 60 + bytes/50` below is PC-direct only — the daily path is the phone's, ~70 ms + ~120 ms/KB, `CLAIMS.md`; a history notch measured 352–645 ms on it, `HANDOFF.md` §37)
 
