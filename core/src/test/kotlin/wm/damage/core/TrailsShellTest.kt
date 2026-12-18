@@ -83,7 +83,7 @@ class TrailsShellTest {
                         assertEquals(1, pan.tracks.size, "$what step $step: one track")
                         assertEquals(10 to 1, (pan.tracks[0].backdrop as? Motion.Backdrop.Decay)?.let { it.f to it.s }, "$what step $step: the re-made pan's track decays")
                     }
-                    val fit = r.onLoop { ScrollEffects.docTiming(ms.plays, ms.layout, d, ms.motion!!, ScrollEffects.docGlyphsPerStep(ms.textRows!!, d, d.step)) }
+                    val fit = r.onLoop { ScrollEffects.docTiming(ms.plays, ms.layout, d, ms.motion!!, ScrollEffects.docGlyphsPerStep(ms.textRows!!, d, d.step), ScrollEffects.docWalkPerStep(ms.textRows!!, d, d.step)) }
                     assertEquals(fit, r.onLoop { ms.period to ms.t }, "$what: the re-made pans' period and T are the document's fit with the decay")
                     lists.notch(r, CfwModes.EV_UPROLL, "$what: the next notch, with the decay")
                 } else {

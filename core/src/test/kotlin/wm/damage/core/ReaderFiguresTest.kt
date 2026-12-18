@@ -160,6 +160,26 @@ class ReaderFiguresTest {
         assertEquals(8, pics.decoded.size, "none twice: ${pics.decoded}")
     }
 
+    /** SCR S3 (`FIRMWARE.md` §8.9 "A document on text rows"): at eight lines on screen a figure's line with its pixels is
+     *  a line the glasses may stage and its frame is not; and its pixels are kept as far as a bound window reaches (64
+     *  lines round the screen) — 56 lines away they stay, 83 away they go. Unfixed: no figure line was stageable, and the
+     *  pixels went past 48 lines while a window could still hold the figure's lines. */
+    @Test
+    fun aFiguresLinesWithPixelsAreStageableAndKeptAcrossTheWindowsReach_S3(): Unit = runBlocking {
+        FakePictures.book(books.resolve("p.epub"), List(2, one), before = 60, between = 8)       // at 120 and at 152
+        svc.height = 8 * 18
+        val g = open()
+        g.goTo(120)
+        readerAwait("the picture on the screen: ${g.held()}") { g.held() == listOf(0) }
+        val v = g.docView()
+        assertTrue(svc.onLoop { v.textLine(0) && v.textLine(120) && v.textLine(134) }, "text and a figure's lines with pixels: stageable")
+        assertTrue(svc.onLoop { !v.textLine(152) && !v.picture(152) }, "a figure not decoded (25 lines away) is its frame: not staged")
+        g.goTo(57)                              // the picture 56 lines below the screen's last line
+        assertEquals(listOf(0), g.held(), "kept within a window's reach")
+        g.goTo(30)                              // 83 lines
+        assertEquals(emptyList(), g.held(), "dropped past it")
+    }
+
     /** SCR S1F: at eight lines on screen (his height) and five a notch the asking reaches one notch further than page staging,
      *  so the notch that brings a picture into the staged reach finds its pixels there and the strip staged for it is used.
      *  Unfixed: asked within 16 lines where 20 are needed — only one place of the five was in time. */

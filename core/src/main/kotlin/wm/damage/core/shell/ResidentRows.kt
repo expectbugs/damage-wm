@@ -204,6 +204,11 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
          *  space: the largest size below them, or null (32 rows or fewer). */
         fun smaller(rows: Int): Int? = intArrayOf(48, 32).firstOrNull { it < rows }
 
+        /** A document's window to try where [rows] lines do not fit the space (§8.9 "A document on text rows"): 32, then 16,
+         *  then [least] (the visible lines + its lines a notch: the fewest a notch can be drawn in), each below [rows] and
+         *  none below [least]; null past them. */
+        fun docSmaller(rows: Int, least: Int): Int? = intArrayOf(32, 16, least).firstOrNull { it in least until rows }
+
         /** `FIRMWARE.md` §8.9 "A document on text rows": the window of at most [cap] lines of a document of [total] lines
          *  with the top line [top] in the middle of its cursors — inside the run of [text] lines round the [visible] lines
          *  from [top] (cut at a figure and at the document's ends), its cursor the top line (lo 0, hi [visible] − 1), [step]
@@ -218,7 +223,9 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
             val size = minOf(cap, b - a)
             if (size < visible + maxOf(step, 1)) return null
             val count = size - visible + 1
-            val first = (top - count / 2).coerceIn(a, b - size)
+            // the top line in the middle of the cursors — or, in a window whose count is under twice a notch, where a notch
+            // down (the reading direction) still lands inside it
+            val first = (top - minOf(count / 2, maxOf(0, count - 1 - step))).coerceIn(a, b - size)
             return RowWindow(total, first, first, 0, visible - 1, size, text, cap, step)
         }
     }

@@ -992,12 +992,18 @@ object ScrollEffects {
     fun docGlyphsPerStep(tr: TextRows, doc: DocShape, step: Int): Int =
         tr.rowGlyphs.sortedDescending().take(doc.visible + kotlin.math.abs(step)).sum()
 
-    /** A document pan's period and steps — [rowsTiming]'s rule on the body's area and [glyphs] a step, with Trails in
-     *  force ([Plays.trails]) the decay's term on the body's area, each pixel once (its one track); one step for None. */
-    fun docTiming(p: Plays, l: Layout, doc: DocShape, motion: ListStaging.ScrollMotion, glyphs: Int): Pair<Int, Int> {
+    /** The PIECE bytes a step of a document's pan decodes at most: the [DocShape.visible] + |[step]| lines whose records
+     *  hold the most ([TextRows.rowWalk]: a figure's lines, characters drawn by the host) — an upper bound at every cursor. */
+    fun docWalkPerStep(tr: TextRows, doc: DocShape, step: Int): Int =
+        tr.rowWalk.sortedDescending().take(doc.visible + kotlin.math.abs(step)).sum()
+
+    /** A document pan's period and steps — [rowsTiming]'s rule on the body's area, [glyphs] a step and the [walk] bytes its
+     *  pictures decode ([docWalkPerStep]), with Trails in force ([Plays.trails]) the decay's term on the body's area, each
+     *  pixel once (its one track); one step for None. */
+    fun docTiming(p: Plays, l: Layout, doc: DocShape, motion: ListStaging.ScrollMotion, glyphs: Int, walk: Int): Pair<Int, Int> {
         val b = doc.body(l)
         val none = p.effect == ScrollEffect.NONE
-        val pt = ListStaging.timingOf(ListStaging.fastStepMs(b.w * b.h, 0, glyphs = glyphs, decayPx = if (p.trails) b.w * b.h else 0),
+        val pt = ListStaging.timingOf(ListStaging.fastStepMs(b.w * b.h, walk, glyphs = glyphs, decayPx = if (p.trails) b.w * b.h else 0),
             if (none) motion.copy(frames = 0) else motion)
         return if (none) pt.first to 1 else pt
     }
@@ -1010,7 +1016,7 @@ object ScrollEffects {
      * the lines from the new top line stand where `ContentKit.paintDoc` paints them: END is the window's own paint.
      */
     internal fun docPan(e: ScrollEffect, s: Staged, tr: TextRows, step: Int, t: Int, at4: Int, fx: Motion.Effects,
-                        /** Trails in force ([Plays.trails]). */ trails: Boolean = false): MotionProgram {
+                        /** Trails in force ([Plays.trails]). */ trails: Boolean): MotionProgram {
         if (e !in DOC_EFFECTS) throw LintError("${e.word} does not play on a document's lines (${DOC_EFFECTS.joinToString { it.word }} only)")
         val d = s.doc ?: throw LintError("a document's pan with no lines' shape")
         val b = d.body(s.layout)
@@ -1041,7 +1047,9 @@ object ScrollEffects {
                    /** A long list's window, whose order [rows] and [bands] name the records in (§8.9 "A long list"). */
                    internal val window: wm.damage.core.shell.RowWindow? = null,
                    /** The row and band forms whose edge cuts a line, which is a picture there ([RowRecords.Piece.words]): the `staged` note's count. */
-                   val cutLines: Int = 0) {
+                   val cutLines: Int = 0,
+                   /** A document's: the PIECE bytes each line's record names at its staging (the fit's picture term). */
+                   val rowWalk: IntArray = IntArray(0)) {
         val end: Int get() = at + bytes.size
     }
 

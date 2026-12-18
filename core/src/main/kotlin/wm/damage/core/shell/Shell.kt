@@ -3031,9 +3031,11 @@ class Shell(
             if (fd.shape != d) return "the document's lines changed shape (${d.lineH}/${d.visible}/${d.step} to ${fd.shape.lineH}/${fd.shape.visible}/${fd.shape.step}: line height, visible lines, lines a notch): a new staging"
             val w = ms.window ?: return null
             val top = f.v.model.cursor
-            if (w.cursorOf(top) != null) return null
-            val at = RowWindow.docAt(w.total, d.visible, top, w.cap, d.step, fd.v.textLine) ?: return null
-            return if (at.size != w.size) "the top line $top stands in a run of ${at.size} text lines, the staged window holds ${w.size}: a new staging round it" else null
+            // read with the top line inside the window too: a figure decoded beside it grows its run (a frame became a
+            // picture), and a staged line that stops being one (its pixels dropped) leaves a run of another size or none
+            val at = RowWindow.docAt(w.total, d.visible, top, w.cap, d.step, fd.v.textLine)
+                ?: return if (w.cursorOf(top) != null) "a line round the top line $top is no longer one the glasses may stage: a new staging" else null
+            return if (at.size != w.size) "the top line $top stands in a run of ${at.size} staged lines, the staged window holds ${w.size}: a new staging round it" else null
         }
 
         /** Why the bytes of [ms] are no longer its own — the session's cache, Main's region, Main's staging — or null. */
@@ -3486,6 +3488,8 @@ class Shell(
         val pt = listBindPaint?.takeIf { listBindPaintFor == what && it.n == n } ?: run {
             listBindPaintFor = what; listBindPaintVersions = ct?.wantVersion to ct?.seenVersion
             ListStaging.Paint(lay, surface.view()?.let { v -> win?.view(v) ?: v } ?: return false, kit, window = win, doc = docW?.shape,
+                // a document's picture lines (a figure's strips with their pixels): one PIECE each, by the window's rows
+                picture = docW?.let { dw -> win?.let { w -> { i: Int -> dw.v.picture(w.rowOf(i)) } } },
                 bands = (form == wm.damage.core.motion.ListForm.MAIN_BANDS || rowsTok != null) && docW == null,
                 // Scramble's cells are made from the rows' text runs, recorded as they are painted for the staging
                 runs = ct?.takeIf { rowsTok != null || form == wm.damage.core.motion.ListForm.MAIN_BANDS && motionInForce().effect == wm.damage.core.motion.ScrollEffect.SCRAMBLE },
@@ -3548,7 +3552,9 @@ class Shell(
             return true
         } catch (e: wm.damage.core.geom.LintError) {
             // §8.9 "A long list": the space alone asks for a window of fewer rows, of a list of 33 to 64 rows too; any other refusal ends it
-            val fewer = if (form != wm.damage.core.motion.ListForm.MAIN_BANDS && e is ListStaging.DoesNotFit) RowWindow.smaller(n) else null
+            // a document's: 32, 16, then the visible lines + a notch (§8.9 "A document on text rows")
+            val fewer = if (form == wm.damage.core.motion.ListForm.MAIN_BANDS || e !is ListStaging.DoesNotFit) null
+                else if (docW != null) RowWindow.docSmaller(n, docW.shape.visible + docW.shape.step) else RowWindow.smaller(n)
             if (fewer != null) {
                 note((if (win == null) "its $total rows do not fit" else "a window of $n of its $total rows does not fit") + ": ${e.message} — a window of $fewer is tried")
                 longFor = longOf; longSize = fewer

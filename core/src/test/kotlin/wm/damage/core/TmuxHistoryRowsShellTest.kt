@@ -446,7 +446,7 @@ class TmuxHistoryRowsShellTest {
             for (step in listOf(d.step, -d.step))
                 assertTrue(r.onLoop { ms.pan(ListStaging.WHOLE, step).program.tracks.single().backdrop } is wm.damage.core.motion.Motion.Backdrop.Decay, "step $step: the track decays")
             val fit = r.onLoop { wm.damage.core.motion.ScrollEffects.docTiming(ms.plays, ms.layout, d, ms.motion!!,
-                wm.damage.core.motion.ScrollEffects.docGlyphsPerStep(ms.textRows!!, d, d.step)) }
+                wm.damage.core.motion.ScrollEffects.docGlyphsPerStep(ms.textRows!!, d, d.step), wm.damage.core.motion.ScrollEffects.docWalkPerStep(ms.textRows!!, d, d.step)) }
             assertEquals(fit, r.onLoop { ms.period to ms.t }, "the re-made pans on the document's fit with the decay")
             lists.notch(r, CfwModes.EV_DOWNROLL, "a notch up with Trails")
             lists.notch(r, CfwModes.EV_UPROLL, "and down")

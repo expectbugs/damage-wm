@@ -3385,8 +3385,8 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   its lines; any other character is a PIECE in its record's own room, the room a window's list's records have.
   *Its lines are always a window* (*A long list*, below): at most 64 consecutive lines (where the space is short 32,
   then 16, then the visible lines + its lines a notch, each said), never counted round the end. *A figure's line*
-  that the view paints as a picture with its pixels is staged as one PIECE of its painted line (§8.4), its room its own
-  size; a text line's room is a window's list's, taken over the text lines alone. A line the view draws as a frame (a
+  that the view paints as a picture with its pixels is staged as one PIECE of its painted line (§8.4), its picture in
+  the face block as every PIECE's (its record names it, so the rooms are a window's list's). A line the view draws as a frame (a
   figure not yet decoded) or as a failed decode's words is not staged: the window lies inside the run of staged lines
   round the top line, cut at such a line and at the document's ends, and a run of fewer than the visible lines + its
   lines a notch is not bound (the glasses could draw no notch inside it). Where the window's count is under twice its
