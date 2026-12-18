@@ -1015,7 +1015,7 @@ class ConformanceVectorTest {
             // vector that holds BURN every set with bit 16 (verb 8 is 5 without it), `-c4` and `-c5a` only builds without bit 14, 16
             // §14.11: a vector that takes the backdrop 0x22 lists the builds with bit 20 (v7-decay-order's refusals answer 5 on every set)
             // §12.7: a vector that holds model 3 lists the build with bit 17 (0x13fdff) — `-c5d` only builds without it
-            val fall = name.startsWith("v7-fall") || name.startsWith("v7-order-fall") || name.startsWith("v7-budget-fall")
+            val fall = name.startsWith("v7-fall") || name.startsWith("v7-order-fall") || name.startsWith("v7-budget-fall") || name.startsWith("v7-acts-shatter")
             val wantSets = if (fall) V7_FALL_SETS else if (name.startsWith("v7-decay") && name != "v7-decay-order") V7_DECAY_SETS
                 else if (name.startsWith("v7-burn") || name.startsWith("v7-acts-fire") || name == "v7-table-close" || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
             val without = if (name.endsWith("-c4")) 1 shl 14 else if (name.endsWith("-c5a")) 1 shl 16 else if (fall && name.endsWith("-c5d")) 1 shl 17 else 0
@@ -1240,7 +1240,8 @@ class ConformanceVectorTest {
             "v7-after-c4" to "its waiting programs are refused 12 without bit 14 and taken with it",
             "v7-order-c4" to "each value it sends is one bit 14 defines",
             "v7-order-c5a" to "verb 8 is refused 5 only on a build without bit 16") +
-            listOf("v7-fall-old", "v7-fall-old-fold-a", "v7-fall-old-fold-b", "v7-fall-new", "v7-order-fall", "v7-budget-fall")
+            (listOf("v7-fall-old", "v7-fall-old-fold-a", "v7-fall-old-fold-b", "v7-fall-new", "v7-order-fall", "v7-budget-fall") +
+                listOf(352, 480).flatMap { h -> listOf("v7-acts-shatter-$h", "v7-acts-shatter-$h-late") })
                 .associateWith { "model 3 is refused 5 on a build without bit 17, which 0x11fdff lacks (§12.10)" }
         /** The capability token Warp's out half is built with (TransitionsTest's). */
         val WARP_FX = wm.damage.core.motion.Motion.effects(wm.damage.core.wire.DamageMsg.Caps(2, 0xdff),
