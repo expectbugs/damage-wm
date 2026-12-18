@@ -1,7 +1,7 @@
 # Where we are, and what to do next
 
-The entry point for a fresh session. History is in git and `archive/` (the old record: `archive/HANDOFF.md`); where
-it is going is `final_form.md`; the order of work is `REPLAN.md`.
+The entry point for a fresh session. History is in git and `archive/`; where it is going is `final_form.md`; the
+order of work is `REPLAN.md`.
 
 ## On the glasses
 
@@ -12,9 +12,8 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 
 ## On the PC and the phone
 
-- 0.87 (C4's phone side) on both. The PC since 2026-12-14 13:22, staged from tree `665a873c` and deployed on his
-  word. His phone runs its `release` variant since 2026-12-14 (read from the PC's log); the one installed, staged at
-  14:22, was checked to hold the PC's token.
+- 0.87 (C4's phone side) on both since 2026-12-14: the PC from tree `665a873c` (13:22, deployed on his word), his
+  phone its `release` variant (read from the PC's log; the APK staged at 14:22, checked to hold the PC's token).
 - In 0.87: every list on text rows (stage 6) and Global Pulse (stage 7), built and not armed; Music L2, animation
   family A1, the lyric Wipe, popover P1–P4b, AK1.
 - Backups in `~/.damage/backup/`: 0.86's jar (`damage-0.86-8edbfb1d.jar`) and APK (`damage-wm-0.86.apk`), the record
@@ -22,22 +21,22 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 
 ## On `main`, not on his devices
 
-- The popover stages P5–P7c (asks answered on the glasses, cards and asks from Claude Code through
-  `tools/damage-show`, charts and pictures in a card, `Popover width`, `desktop --popover-check`) and Music's Bars,
-  Mirror bars (V1a), Meter (V1b) and Pulse (V1c), played by the glasses.
-- P7n (his ruling of 2026-12-12: "3 is good"): a notice shows three body lines again at Clear Sans 85/100 % and Fira
-  Sans 115 % (the box still 104 px: `DESIGN.md`), and an ask there three body lines with one row line fewer in sight
-  before its rows scroll (at 352: 3 + 6).
-- K5S: Global `Pulse` (stage 7) shows whole swells only, never two starting less than a third of a second apart; at
-  165–178 beats a minute with uneven beats about 1 swell in 13 is left out (rig, measured: 7.4 %).
-- P7d: a cached rect's growth stops at a nearer plane's lens boxes; a card closed over its ask 3,246 / 4,077 / 4,177 /
-  4,279 B at 288 / 352 / 416 / 480 (simulator, measured; bound 3,072).
-- The code cleanup, done 2026-12-16 (its record: `archive/CLEANUP.md`; scenes unchanged, measured on the PC).
-- The Tmux provider's cure: its loops start after every field is set (one that ran first could leave Tmux views still
-  until a restart; read from the code).
+- The popover stages P5–P7c (the Claude path through `tools/damage-show`, `Popover width`,
+  `desktop --popover-check`) and Music's Bars, Mirror bars, Meter and Pulse, played by the glasses.
+- P7n (his "3 is good" of 2026-12-12): three body lines again in a notice at Clear Sans 85/100 % and Fira Sans
+  115 %, and in an ask (at 352: 3 + 6). K5S (Global `Pulse` in whole swells) and P7d (a cached rect's growth stopped
+  at a nearer plane's lens boxes): `REPLAN.md` steps 2–3.
+- P8a, P8b: an ask's rows bound at stage 6 (a notch 164 / 210 → 78 / 76 B a lens; simulator, measured).
+- AK1b-2: Melt, Wobble, Fire and Squeeze-pop as transitions, offered only with their bits (14–16). The Trails twin:
+  the `Trails` row (off), bit 20's decay behind version-2 pans.
+- AK2a: the fall (bit 17) in the model, the DSL, the encoders and the fuzz; nothing plays it, no fork build reports it.
+- S2: a window's scrolled document on text rows at stage 6 (Reader and the other document sites; Files' text at 352,
+  a notch 3,331 → 130 B: simulator, measured).
+- The code cleanup (done 2026-12-16, `archive/CLEANUP.md`; scenes unchanged, measured) and the Tmux provider's
+  start-order cure.
 - The firmware candidate is the fork's `anim1` (`4ddb8eb5`, features `0x11fdff`), `c4` (`0bfb369f`, `0x3dff`)
-  beside it. The fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` were pushed to his own fork repository on
-  2026-12-14 on his word. Not in `fws/`; nothing is prepared for flashing. The evidence (measured on the PC):
+  beside it; the fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` are on his fork repository (2026-12-14, his
+  word). Not in `fws/`; nothing is prepared for flashing. The evidence (measured on the PC):
   - its image (sha256 `7c856db8…01b5`, 4,448,875 B) builds to the same bytes (12-01, twice on 12-08);
     `tools/verify.py` 46 of 46, its `--selftest` 120 of 120; the fork's three host runners exit 0 over `main`'s vectors;
   - the last comparison: 337 of the 342 vector files run on `0x11fdff` (303 name it; the 34 of contracts 1 and 2 carry
@@ -54,21 +53,16 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
   candidate's bits 14–16 and 20 (`REPLAN.md` step 1); any change of the ladder's stage.
 - 2026-12-16: the phone stopped reconnecting after a lens reset loop in the case (a disconnect wait with no end; a
   force stop cleared it). The cure is proposed and waits for his go; the loop's cause is not known.
-- His look at the first notches after a window opens, and `final_form.md` §15's open points.
-- From 0.85: a row that differs between the eyes and stays (the sign that a cache write was lost on one lens: LEFT
-  reports nothing, `FIRMWARE.md` §5.7); Matrix and Scramble judged from sequences; whether a row that scrambles or
-  rains the same way each time reads as repetition; Scramble's noise after a row's text changes.
-- His looks owed on built items: S1-5 and the health view (0.85); Feed's and Tmux's pages; no browser approved yet.
-- His other calls and the reads owed on glass: `REPLAN.md`, Open, not ordered.
+- His look at the first notches after a window opens; `final_form.md` §15's open points; the looks owed from 0.85 and
+  on built items, his other calls and the reads owed on glass: `REPLAN.md`, Open, not ordered.
 
 ## Next
 
 0. Machine jobs the cleanup left: the suite with two test processes, each desktop check's CPU against its wall
    time.
-1. The C4 flash sitting (0.87 is on his devices).
-
-Being built ahead since 2026-12-16: AK1b-2 part A, the Trails twin, S2a, P8a, P8b (packs only: Music's own
-visualizers, AK2); what needs the glasses is judged after the flash. The rest: `REPLAN.md`, The order from here.
+1. The C4 flash sitting; what is built ahead and needs the glasses (stage 6, the new transitions, Trails) is judged
+   after it, stage 6 armed on his word. To build: AK2b (Shatter, after the fork's stage for bit 17), Trails on a
+   document's pan, S3–S5; the new effects' clips are the lead's to shoot. The rest: `REPLAN.md`.
 
 ## Counts
 

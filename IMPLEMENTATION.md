@@ -1163,8 +1163,9 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–16 are modeled, and Melt, Wobble, Fire and Squeeze-pop send their programs only where
-the session reports their bits (`FIRMWARE.md` §12.11). C2's guards are under "Review hardening".
+C3, 12–13 C4); §12's bits 14–17 are modeled; Melt, Wobble, Fire and Squeeze-pop send their programs only where
+the session reports their bits (`FIRMWARE.md` §12.11), and nothing sends the fall (bit 17). C2's guards are under
+"Review hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
@@ -1388,12 +1389,12 @@ the session reports their bits (`FIRMWARE.md` §12.11). C2's guards are under "R
   `FEATURE_FALL`), which nothing offers; its seven v7 inputs wait for the fork's fill. Melt, Wobble, Fire and
   Squeeze-pop (the transitions, below) name them, only where the session reports their bits (`FIRMWARE.md` §12.11);
   no scroll effect names these pieces.
-  The v7 set (23 files: vacate, profile, flow old and new, after, shrink path and profile, burn, order, budget and
-  their fold pairs; filled by the fork) pins the model
+  The v7 set (40 files: vacate, profile, flow old and new, after, shrink path and profile, burn, order, budget,
+  table-close, the sixteen acts (`V7ActsVectorsTest`) and their fold pairs; filled by the fork) pins the model
   against the fork's C on both lenses at every step; the v3–v6 vectors carry the new feature sets with their
   expectations unchanged (`v5-pieces-old` and `v5-shrink` keep the sets without bit 14, §12.13); the differential
   fuzz draws them under `firmware/fuzz_vectors.py --c5a`. `ReshapeSimTest`, `BurnSimTest`, `Version2MotionTest`,
-  `ConformanceVectorTest`.
+  `ConformanceVectorTest`, `V7ActsVectorsTest`.
 - **`Animations`** (`shell/SettingsWindow.kt`; the fields in `ShellSettings`, on the PC record): a category on a BIND
   build, one row per tier opening its sub menu (0.84): Scroll (`Scroll effect`, `Scroll length` 300 ms, `Scroll
   frames` Auto); at stage 5 Select, Close / Back, Lock Screen (450 ms, 10 frames, a checkbox per effect; Depth, Depth,

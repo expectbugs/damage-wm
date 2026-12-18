@@ -49,7 +49,12 @@ P6); the `Popover width` rows and a notice header that always fits (stage P7w); 
 simulator against `POPOVER.md` §3.9 (`desktop --popover-check`, stage P7); Music's Bars, Mirror bars, Meter and Pulse
 visualizers as programs the glasses play; Global Pulse with whole swells only, never two starting less than a third
 of a second apart (stage K5S); a cached rect's growth stopped at a nearer plane's lens boxes, which lowers a card's
-close over its ask (stage P7d); a cure for the Tmux provider's start order. The code cleanup is finished
+close over its ask (stage P7d); a cure for the Tmux provider's start order; an ask's rows bound on the glasses at
+ladder stage 6 (stages P8a, P8b); Melt, Wobble, Fire and Squeeze-pop as transitions, offered only where the glasses
+report their capability bits (stage AK1b-2), and the `Trails` row, a fading backdrop behind the scroll effects (bit
+20); the fall (bit 17) in the PC's model of the glasses' drawing engine, which nothing plays yet (stage AK2a); a
+window's scrolled document (Reader, Files' text, Games' character sheet, Torrents' release page, Music's track info)
+drawn by the glasses from text rows at stage 6 (stage S2). The code cleanup is finished
 and changed nothing the glasses show (its record: [`archive/CLEANUP.md`](archive/CLEANUP.md)).
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md), The order from here (ruled 2026-11-29): first
