@@ -16357,8 +16357,8 @@
   "file": "shell/ShellMotion.kt",
   "edits": [
    [
-    "if (emblemRefused != null || !emblemWanted() || cacheWritesHeld()) return false",
-    "if (emblemRefused != null || !emblemWanted()) return false"
+    "if (emblemRefused != null || !emblemWanted(st.damageFeatures) || cacheWritesHeld()) return false",
+    "if (emblemRefused != null || !emblemWanted(st.damageFeatures)) return false"
    ]
   ],
   "tests": [
@@ -16367,7 +16367,7 @@
   "expect": [
    "theBlocksWriteWaitsForAGlyphRunsEnd_A1Y"
   ],
-  "note": "A1: the emblem lane holds while a glyph run holds the cache writes (C3 DM-T, D6) [A1Y: pinned by a Matrix Select held in its frame phase, the Batman checked in another tier] [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "A1: the emblem lane holds while a glyph run holds the cache writes (C3 DM-T, D6) [A1Y: pinned by a Matrix Select held in its frame phase, the Batman checked in another tier] [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at AK1b-2 part B: emblemWanted takes the session's features, the burst's words, the same intent]",
   "from": "A1"
  },
  {
@@ -16411,7 +16411,7 @@
   "file": "shell/ShellMotion.kt",
   "edits": [
    [
-    "    if (rec == null && !ledgerReadable(st))\n        throw wm.damage.core.geom.LintError(\"The Batman: the emblem block's write cannot be counted on the glasses (Cached text off, or no count on this build)\")\n",
+    "    if (rec == null && !ledgerReadable(st))\n        throw wm.damage.core.geom.LintError(\"$who: the emblem block's write cannot be counted on the glasses (Cached text off, or no count on this build)\")\n",
     ""
    ]
   ],
@@ -16421,7 +16421,7 @@
   "expect": [
    "withCachedTextOffTheBatmanLeavesThePickSayingWhy_A1Y"
   ],
-  "note": "A1Y item 3 (D74 item 3): with Cached text off each act's journal names the cause, not 'not made yet' [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "A1Y item 3 (D74 item 3): with Cached text off each act's journal names the cause, not 'not made yet' [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at AK1b-2 part B: emblemWanted takes the session's features, the burst's words, the same intent]",
   "from": "A1Y"
  },
  {
@@ -16466,8 +16466,8 @@
   "file": "shell/ShellMotion.kt",
   "edits": [
    [
-    "if (emblemRefused != null || !emblemWanted() || cacheWritesHeld()) return false\n    if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld || !ledgerReadable(st)) return false",
-    "if (emblemRefused != null || !emblemWanted() || cacheWritesHeld()) return false\n    if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld) return false"
+    "if (emblemRefused != null || !emblemWanted(st.damageFeatures) || cacheWritesHeld()) return false\n    if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld || !ledgerReadable(st)) return false",
+    "if (emblemRefused != null || !emblemWanted(st.damageFeatures) || cacheWritesHeld()) return false\n    if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld) return false"
    ]
   ],
   "tests": [
@@ -16476,7 +16476,7 @@
   "expect": [
    "withCachedTextOffTheBatmanLeavesThePickSayingWhy_A1Y"
   ],
-  "note": "A1Y item 8 (reader a): the block's lane writes only where its write can be counted (ledgerReadable); without it, with Cached text off, a record is written that nothing counts [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "A1Y item 8 (reader a): the block's lane writes only where its write can be counted (ledgerReadable); without it, with Cached text off, a record is written that nothing counts [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at AK1b-2 part B: emblemWanted takes the session's features, the burst's words, the same intent]",
   "from": "A1Y"
  },
  {
@@ -16546,8 +16546,8 @@
   "file": "shell/ShellMotion.kt",
   "edits": [
    [
-    "internal fun Shell.emblemWanted(): Boolean = wm.damage.core.motion.Transitions.Tier.entries.any { wm.damage.core.motion.Transitions.Effect.BATMAN.id in settings.effectsOf(it) }",
-    "internal fun Shell.emblemWanted(): Boolean = true"
+    "internal fun Shell.emblemWanted(features: Int): Boolean = wm.damage.core.motion.Transitions.Tier.entries.any { t ->\n    wm.damage.core.motion.Transitions.Effect.entries.any { it.resident && it.id in settings.effectsOf(t) && wm.damage.core.motion.Transitions.offers(it, features) } }",
+    "internal fun Shell.emblemWanted(features: Int): Boolean = true"
    ]
   ],
   "tests": [
@@ -16556,7 +16556,7 @@
   "expect": [
    "theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
   ],
-  "note": "A1Y item 8 (reader a: a pin, no row): the block is written only while a tier checks the Batman (D66 item 12) [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "A1Y item 8 (reader a: a pin, no row): the block is written only while a tier checks the Batman (D66 item 12) [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at AK1b-2 part B: emblemWanted takes the session's features, the burst's words, the same intent]",
   "from": "A1Y"
  },
  {
@@ -27905,8 +27905,8 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 6.0 / 28; else -> 7.0 / 28 }",
-    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 22.0 / 28; else -> 21.0 / 28 }"
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28; else -> 7.0 / 28 }",
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 22.0 / 28; Effect.SQUEEZEPOP -> 20.0 / 28; else -> 21.0 / 28 }"
    ]
   ],
   "tests": [
@@ -27915,7 +27915,7 @@
   "expect": [
    "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
   ],
-  "note": "ANIM AK1b-2 part A: the out half takes the in half's share",
+  "note": "ANIM AK1b-2 part A: the out half takes the in half's share [re-pointed at AK1b-2 part B: Squeeze-pop's share in the line, the same intent]",
   "from": "ANIM-AK1b2a"
  },
  {
@@ -29193,5 +29193,223 @@
   ],
   "note": "FIRMWARE.md §8.9 \"An ask's rows\": at an ask's close the place goes back to the document bound on text rows, whose next notch the glasses draw (the place left with the ask while its block stays resident)",
   "from": "SCR-S2b-F3"
+ },
+ {
+  "id": "AK1b2b-squeezepop-bit15-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "SQUEEZEPOP(\"squeezepop\", \"Squeeze-pop\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_SQUEEZE);",
+    "SQUEEZEPOP(\"squeezepop\", \"Squeeze-pop\", DamageMsg.FEATURE_FLOW);"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*",
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2",
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part B: Squeeze-pop offered without bit 15",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-squeezepop-out-names-new",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "shrink(n0, outE, w0 = w0, w1 = w1, vacate = SQUEEZE_PUSHER, profile = bell)",
+    "shrink(n0, outE, w0 = w0, w1 = w1, vacate = Motion.VACATE_NEW, profile = bell)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.noOutHalfNamesNew*"
+  ],
+  "expect": [
+   "noOutHalfNamesNewBackIsTheForwardFormAndEachHalfKeepsItsShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part B: Squeeze-pop's out half vacates to the new screen (0x10)",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-squeezepop-carry-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "carry = true, profile = bell,",
+    "carry = false, profile = bell,"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part B: Squeeze-pop's in half without SHRINK's carry",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-squeezepop-quiver-0",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "quiver = if (hold > 0) SQUEEZE_QUIVER_PX else 0)",
+    "quiver = 0)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.squeezePopsHalves*"
+  ],
+  "expect": [
+   "squeezePopsHalvesAreSection12_12s_AK1b2b"
+  ],
+  "note": "ANIM AK1b-2 part B: Squeeze-pop's hold without the quiver",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-squeezepop-flow-step",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "Effect.FIRE -> FIRE_STEP_MS; Effect.SQUEEZEPOP -> SQUEEZE_STEP_MS; else -> FLOW_STEP_MS",
+    "Effect.FIRE -> FIRE_STEP_MS; else -> FLOW_STEP_MS"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theFramesAreTheLengths*"
+  ],
+  "expect": [
+   "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part B: Squeeze-pop's frames at the FLOW step, not its own",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-squeezepop-melts-share",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "Effect.SQUEEZEPOP -> 8.0 / 28; ",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theFramesAreTheLengths*"
+  ],
+  "expect": [
+   "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part B: Squeeze-pop's out half at Melt's share",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-resident-batman-only",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "val resident: Boolean get() = this == BATMAN || this == SQUEEZEPOP",
+    "val resident: Boolean get() = this == BATMAN"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.squeezePopDraws*"
+  ],
+  "expect": [
+   "squeezePopDrawsFromTheOneBlockLayoutOnceCounted_AK1b2b"
+  ],
+  "note": "ANIM AK1b-2 part B: Squeeze-pop not resident: it plays before the block is counted",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-block-emblem-only",
+  "file": "shell/ShellMotion.kt",
+  "edits": [
+   [
+    "StagedRecord(EmblemStageKey(), Gray8(1, 1), wm.damage.core.motion.Emblem.block)",
+    "StagedRecord(EmblemStageKey(), Gray8(1, 1), wm.damage.core.motion.Emblem.record)"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.squeezePopDraws*"
+  ],
+  "expect": [
+   "squeezePopDrawsFromTheOneBlockLayoutOnceCounted_AK1b2b"
+  ],
+  "note": "ANIM AK1b-2 part B: the block written as the emblem alone, no burst",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-emblem-wanted-unoffered",
+  "file": "shell/ShellMotion.kt",
+  "edits": [
+   [
+    " && wm.damage.core.motion.Transitions.offers(it, features) } }",
+    " } }"
+   ]
+  ],
+  "tests": [
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part B: the block written for a Squeeze-pop the session's bits do not offer",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-emblem-wanted-batman-only",
+  "file": "shell/ShellMotion.kt",
+  "edits": [
+   [
+    "it.resident && it.id in settings.effectsOf(t)",
+    "it == wm.damage.core.motion.Transitions.Effect.BATMAN && it.id in settings.effectsOf(t)"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.squeezePopDraws*"
+  ],
+  "expect": [
+   "squeezePopDrawsFromTheOneBlockLayoutOnceCounted_AK1b2b"
+  ],
+  "note": "ANIM AK1b-2 part B: the block written only for the Batman",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-burst-source-at-emblem",
+  "file": "shell/ShellMotion.kt",
+  "edits": [
+   [
+    "wm.damage.core.motion.Motion.Source.record((block.first + wm.damage.core.motion.Emblem.BURST_AT) / 4, wm.damage.core.motion.Emblem.burst)",
+    "wm.damage.core.motion.Motion.Source.record(block.first / 4, wm.damage.core.motion.Emblem.burst)"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.squeezePopDraws*"
+  ],
+  "expect": [
+   "squeezePopDrawsFromTheOneBlockLayoutOnceCounted_AK1b2b"
+  ],
+  "note": "ANIM AK1b-2 part B: the burst drawn from the block's first byte (the emblem's place)",
+  "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "AK1b2b-F1-auto-in-half-least",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "return Timing(maxOf(LEAST_STEPS, f - out), ",
+    "return Timing(if (frames <= 0 && lengthMs < 300) LEAST_STEPS else maxOf(LEAST_STEPS, f - out), "
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theFramesAreTheLengths*"
+  ],
+  "expect": [
+   "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part B, fix round 1: Auto's in half brought down to the least (2) at 225 ms; caught by the loop's assertion — the out half's share clause fails there too (the strict clause on the in half is implied by it, so no row singles it out)",
+  "from": "ANIM-AK1b2b"
  }
 ]
