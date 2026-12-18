@@ -27905,8 +27905,8 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28; else -> 7.0 / 28 }",
-    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 22.0 / 28; Effect.SQUEEZEPOP -> 20.0 / 28; else -> 21.0 / 28 }"
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28; else -> 7.0 / 28 }",
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 22.0 / 28; Effect.SQUEEZEPOP -> 20.0 / 28; else -> 21.0 / 28 }"
    ]
   ],
   "tests": [
@@ -27915,7 +27915,7 @@
   "expect": [
    "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
   ],
-  "note": "ANIM AK1b-2 part A: the out half takes the in half's share [re-pointed at AK1b-2 part B: Squeeze-pop's share in the line, the same intent]",
+  "note": "ANIM AK1b-2 part A: the out half takes the in half's share [re-pointed at AK1b-2 part B: Squeeze-pop's share in the line, the same intent] [re-pointed at ANIM AK2b: Shatter's share in the line, the same intent]",
   "from": "ANIM-AK1b2a"
  },
  {
@@ -29203,8 +29203,8 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "SQUEEZEPOP(\"squeezepop\", \"Squeeze-pop\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_SQUEEZE);",
-    "SQUEEZEPOP(\"squeezepop\", \"Squeeze-pop\", DamageMsg.FEATURE_FLOW);"
+    "SQUEEZEPOP(\"squeezepop\", \"Squeeze-pop\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_SQUEEZE),",
+    "SQUEEZEPOP(\"squeezepop\", \"Squeeze-pop\", DamageMsg.FEATURE_FLOW),"
    ]
   ],
   "tests": [
@@ -29215,7 +29215,7 @@
    "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2",
    "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
   ],
-  "note": "ANIM AK1b-2 part B: Squeeze-pop offered without bit 15",
+  "note": "ANIM AK1b-2 part B: Squeeze-pop offered without bit 15 [re-pointed at ANIM AK2b: Shatter after it in the enum, the same intent]",
   "from": "ANIM-AK1b2b"
  },
  {
@@ -29277,8 +29277,8 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "Effect.FIRE -> FIRE_STEP_MS; Effect.SQUEEZEPOP -> SQUEEZE_STEP_MS; else -> FLOW_STEP_MS",
-    "Effect.FIRE -> FIRE_STEP_MS; else -> FLOW_STEP_MS"
+    "Effect.FIRE -> FIRE_STEP_MS; Effect.SQUEEZEPOP -> SQUEEZE_STEP_MS; Effect.SHATTER -> SHATTER_STEP_MS; else -> FLOW_STEP_MS",
+    "Effect.FIRE -> FIRE_STEP_MS; Effect.SHATTER -> SHATTER_STEP_MS; else -> FLOW_STEP_MS"
    ]
   ],
   "tests": [
@@ -29287,7 +29287,7 @@
   "expect": [
    "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
   ],
-  "note": "ANIM AK1b-2 part B: Squeeze-pop's frames at the FLOW step, not its own",
+  "note": "ANIM AK1b-2 part B: Squeeze-pop's frames at the FLOW step, not its own [re-pointed at ANIM AK2b: the step moved into stepMs with Shatter's, the same intent]",
   "from": "ANIM-AK1b2b"
  },
  {
@@ -29642,5 +29642,197 @@
    "theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin"
   ],
   "note": "FIRMWARE.md §7.11 \"A document\": the PC's answer laid out sets the flag; without it the joined history is never staged (pin (b))"
+ },
+ {
+  "id": "AK2b-shatter-bit17-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_FALL);",
+    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW);"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*",
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2",
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK2b: Shatter offered without bit 17 (the rows at 0xdff | bit 14, the pick at 0x11fdff)",
+  "from": "ANIM-AK2b"
+ },
+ {
+  "id": "AK2b-shatter-share",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "Effect.WOBBLE, Effect.SHATTER -> 6.0 / 28;",
+    "Effect.WOBBLE -> 6.0 / 28;"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.shattersHalves*"
+  ],
+  "expect": [
+   "shattersHalvesAreSection12_12s_AK2b"
+  ],
+  "note": "ANIM AK2b: Shatter's out half takes 7 of 28, not §12.12's 6",
+  "from": "ANIM-AK2b"
+ },
+ {
+  "id": "AK2b-shatter-step",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "Effect.SQUEEZEPOP -> SQUEEZE_STEP_MS; Effect.SHATTER -> SHATTER_STEP_MS; else",
+    "Effect.SQUEEZEPOP -> SQUEEZE_STEP_MS; else"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.shattersHalves*"
+  ],
+  "expect": [
+   "shattersHalvesAreSection12_12s_AK2b"
+  ],
+  "note": "ANIM AK2b: Shatter's step at the FLOW step, not model 3's 9.8 / 12.9 ms",
+  "from": "ANIM-AK2b"
+ },
+ {
+  "id": "AK2b-shatter-out-moves",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "{ shard(n0, Motion.Ease.Linear, s0, 0, SHATTER_OUT_CRACK, 0, 0) }",
+    "{ shard(n0, Motion.Ease.Linear, s0, 4096, SHATTER_OUT_CRACK, 0, 0) }"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*",
+   "*TransitionsTest.shattersHalves*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2",
+   "shattersHalvesAreSection12_12s_AK2b"
+  ],
+  "note": "ANIM AK2b: the out half moves (f1 4096): the cracked screen does not hold",
+  "from": "ANIM-AK2b"
+ },
+ {
+  "id": "AK2b-shatter-seeds-apart",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "x = area.x + area.w / 2, y = SHATTER_OFFSET, dx = SHATTER_DRIFT, dy = area.h, seed = h0, f0 = 0, f1 = f1,",
+    "x = area.x + area.w / 2, y = SHATTER_OFFSET, dx = SHATTER_DRIFT, dy = area.h, seed = (h0 + f1) and 0xFFFF, f0 = 0, f1 = f1,"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*",
+   "*TransitionsTest.shattersHalves*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2",
+   "shattersHalvesAreSection12_12s_AK2b"
+  ],
+  "note": "ANIM AK2b: the halves' seeds apart: the in half cuts other cracks",
+  "from": "ANIM-AK2b"
+ },
+ {
+  "id": "AK2b-shatter-edges-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "edges = true, crackSteps = crack)",
+    "edges = false, crackSteps = 0)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.shattersHalves*"
+  ],
+  "expect": [
+   "shattersHalvesAreSection12_12s_AK2b"
+  ],
+  "note": "ANIM AK2b: Shatter without its edges (no cracks)",
+  "from": "ANIM-AK2b"
+ },
+ {
+  "id": "AK2b-shatter-out-vacate-new",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "{ shard(n0, Motion.Ease.Linear, s0, 0, SHATTER_OUT_CRACK, 0, 0) }",
+    "{ shard(n0, Motion.Ease.Linear, s0, 0, SHATTER_OUT_CRACK, Motion.VACATE_NEW, 0) }"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.noOutHalfNamesNew*",
+   "*TransitionsTest.shattersHalves*"
+  ],
+  "expect": [
+   "noOutHalfNamesNewBackIsTheForwardFormAndEachHalfKeepsItsShare_AK1b2",
+   "shattersHalvesAreSection12_12s_AK2b"
+  ],
+  "note": "ANIM AK2b: the out half's src 0x10 (`new` while the frame goes in)",
+  "from": "ANIM-AK2b"
+ },
+ {
+  "id": "AK2b-shatter-in-f0",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "x = area.x + area.w / 2, y = SHATTER_OFFSET, dx = SHATTER_DRIFT, dy = area.h, seed = h0, f0 = 0, f1 = f1,",
+    "x = area.x + area.w / 2, y = SHATTER_OFFSET, dx = SHATTER_DRIFT, dy = area.h, seed = h0, f0 = f1 / 8, f1 = f1,"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*",
+   "*TransitionsTest.shattersHalves*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2",
+   "shattersHalvesAreSection12_12s_AK2b"
+  ],
+  "note": "ANIM AK2b: the in half starts at f0 512, not the out half's 0",
+  "from": "ANIM-AK2b"
+ },
+ {
+  "id": "AK2b-shatter-out-unstaggered",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "const val SHATTER_OUT_STAGGER = 4.0 / 6",
+    "const val SHATTER_OUT_STAGGER = 0.0"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.shattersHalves*"
+  ],
+  "expect": [
+   "shattersHalvesAreSection12_12s_AK2b"
+  ],
+  "note": "ANIM AK2b: the out half's bands all at once, not band by band from the bottom",
+  "from": "ANIM-AK2b"
+ },
+ {
+  "id": "AK2b-rehearsal-word",
+  "file": "motion/TransitionRehearsal.kt",
+  "edits": [
+   [
+    "const val C5F_FEATURES = 0x13fdff",
+    "const val C5F_FEATURES = 0x11fdff"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theHalvesAreTaken*",
+   "*TransitionsTest.everyEffectsInHalfLands*"
+  ],
+  "expect": [
+   "theHalvesAreTakenWithTheirBitsAndRefusedWithoutThem_AK1b2",
+   "everyEffectsInHalfLandsTheArrivingFrameAndHidesItUntilThen_DP2"
+  ],
+  "note": "ANIM AK2b: a Shatter rehearsal at 0x11fdff, the word without the fall",
+  "from": "ANIM-AK2b"
  }
 ]
