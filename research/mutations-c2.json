@@ -29834,5 +29834,24 @@
   ],
   "note": "ANIM AK2b: a Shatter rehearsal at 0x11fdff, the word without the fall",
   "from": "ANIM-AK2b"
+ },
+ {
+  "id": "SC19-held-said-after-the-end-not-release",
+  "file": "bastion/RemoteBastion.kt",
+  "edits": [
+   [
+    "val kind = if (s.heldSince != null && !delivery.quietNow()) AlertDelivery.Kind.RELEASE else change",
+    "val kind = change"
+   ]
+  ],
+  "tests": [
+   "*QuietHoldTest*"
+  ],
+  "expect": [
+   "aChangedAnswerAfterTheEndSaysTheRelease",
+   "itsOwnRepeatAfterTheEndSaysTheRelease"
+  ],
+  "note": "SC19: a held alert that a changed answer or its own repeat reaches after quiet hours end is posted without \"since\"",
+  "from": "SC19"
  }
 ]
