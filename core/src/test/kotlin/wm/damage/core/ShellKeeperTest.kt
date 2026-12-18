@@ -231,7 +231,7 @@ class ShellKeeperTest {
 
     /** The phone's stop of a link that drops by itself while its disconnect request waits in the library's queue:
      *  the request is never answered, the arm's link-down report ends the wait, and the keeper says `retrying` and
-     *  connects again (it stayed in that stop, holding its lock, when only the answer could end the wait). */
+     *  connects again (a stop that only the answer could end would hold the keeper's lock for good). */
     @Test
     fun aStopEndedByTheLinkDownReportLetsTheKeeperConnectAgain() = virtualTest {
         val vt = RigTime.current()
