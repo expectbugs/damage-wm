@@ -4,18 +4,23 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.ShellKeeper
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.transport.Arm
 import wm.damage.core.transport.CfwTransportBase
+import wm.damage.core.transport.RadioWait
 
 /** HANDOFF.md §8.2 "Session keeper": a link end restarts the session; a
  *  capability refusal is terminal. */
@@ -36,6 +41,52 @@ class ShellKeeperTest {
 
         override suspend fun connectLink() {}
         override suspend fun disconnectLink() {}
+        override suspend fun writeArm(arm: Arm, packet: ByteArray) { glass.write(arm, packet, nowMs()) }
+        override fun onMaintenanceTick() { glass.tick(nowMs()) }
+        fun endLink(reason: String) = onLinkDown(reason)
+    }
+
+    /** The sim-backed transport with the phone's stop on the stepped clock: each arm's disconnect waits on its
+     *  [RadioWait], as `BleTransport.disconnectLink` does. A request is answered only while [answering]; otherwise it
+     *  stays unanswered, as one the phone's library clears from its queue when the link ends by itself. [drop] is an
+     *  arm's own link-down report. */
+    private class DroppingTransport(val glass: GlassFirmwareSim, scope: CoroutineScope, private val vt: RigTime) :
+        CfwTransportBase(scope, "dropping") {
+        override val instant: Boolean get() = true
+        override fun nowMs(): Long = vt.millis()
+        val radio = mapOf(Arm.LEFT to RadioWait(), Arm.RIGHT to RadioWait())
+        val up = java.util.concurrent.ConcurrentHashMap(mapOf(Arm.LEFT to false, Arm.RIGHT to false))
+        val asked = java.util.concurrent.CopyOnWriteArrayList<Arm>()
+        val unanswered = java.util.concurrent.CopyOnWriteArrayList<CompletableDeferred<Unit>>()
+        @Volatile var answering = false
+        /** RIGHT is up when its disconnect is asked and drops by itself 10 ms later. */
+        @Volatile var rightDropsWhenAsked = false
+
+        init {
+            eventClock = vt::millis
+            glass.attachListener(object : GlassFirmwareSim.SimDiag {
+                override fun event(kind: String, detail: String) {}
+                override fun notify(arm: Arm, packet: ByteArray) { onNotifyPacket(arm, packet) }
+                override fun panelChanged(arm: Arm) {}
+            })
+        }
+
+        override suspend fun connectLink() { up[Arm.LEFT] = true; up[Arm.RIGHT] = true }
+        override suspend fun disconnectLink(): Unit = withContext(NonCancellable) {
+            for (arm in listOf(Arm.LEFT, Arm.RIGHT)) {
+                radio.getValue(arm).ask({ up[arm] != true }) { answer ->
+                    asked += arm
+                    // a disconnect that goes through gives both, in the library's order: the arm's own report,
+                    // then the answer (`notifyDeviceDisconnected` posts the report before the DISCONNECT's `notifySuccess`)
+                    if (answering) { drop(arm); answer.complete(Unit) }
+                    else {
+                        unanswered += answer
+                        if (arm == Arm.RIGHT && rightDropsWhenAsked) scope.launch { delay(10); drop(Arm.RIGHT) }
+                    }
+                }
+            }
+        }
+        fun drop(arm: Arm) { up[arm] = false; radio.getValue(arm).linkDown() }
         override suspend fun writeArm(arm: Arm, packet: ByteArray) { glass.write(arm, packet, nowMs()) }
         override fun onMaintenanceTick() { glass.tick(nowMs()) }
         fun endLink(reason: String) = onLinkDown(reason)
@@ -175,6 +226,45 @@ class ShellKeeperTest {
             assertTrue(notes.any { it.contains("reconnecting (attempt 2)") }, "the second attempt: $notes")
             assertTrue(notes.any { it.contains("stopped") }, "the stop: $notes")
         } finally {
+            scope.cancel()
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    /** The phone's stop of a link that drops by itself while its disconnect request waits in the library's queue:
+     *  the request is never answered, the arm's link-down report ends the wait, and the keeper says `retrying` and
+     *  connects again (a stop that only the answer could end would hold the keeper's lock for good). */
+    @Test
+    fun aStopEndedByTheLinkDownReportLetsTheKeeperConnectAgain() = virtualTest {
+        val vt = RigTime.current()
+        val scope = vt.newScope()
+        val tmp = Files.createTempDirectory("damage-keeper5")
+        val t = DroppingTransport(GlassFirmwareSim(), scope, vt)
+        try {
+            val clock = Shell.LocalClock(12, 0, "12:00", "PM")
+            val shell = Shell(FakeText(), t, vt.persistence(tmp.resolve("s.json")), null, scope, vt) { clock }
+            val statuses = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val keeper = ShellKeeper(shell, t, scope, onStatus = { statuses.add(it) }, retryPauseMs = 100)
+            keeper.start()
+            vt.until(10_000, { "first session up: $statuses" }) { keeper.state == ShellKeeper.State.RUNNING && t.state.value.started }
+
+            // LEFT ends by itself (reported, down); RIGHT is still up when its disconnect is asked and drops 10 ms later
+            t.rightDropsWhenAsked = true
+            t.drop(Arm.LEFT)
+            t.endLink("LEFT disconnected: supervision timeout")
+            vt.until(10_000, { "the keeper did not retry after the stop: $statuses; asked ${t.asked}" }) {
+                statuses.any { it.startsWith("retrying in") } }
+            vt.until(10_000, { "second session up: $statuses" }) {
+                keeper.attempts == 2 && keeper.state == ShellKeeper.State.RUNNING && t.state.value.started }
+            assertEquals(listOf(Arm.RIGHT), t.asked.toList(), "LEFT, already down, is not asked; RIGHT is asked once")
+            assertTrue(statuses.indexOfFirst { it.startsWith("link ended") } in 0 until statuses.indexOfFirst { it.startsWith("retrying in") },
+                "the link end, then the retry: $statuses")
+
+            t.answering = true          // the deliberate stop: both arms up, each request answered
+            keeper.stop()
+            assertEquals(ShellKeeper.State.STOPPED, keeper.state)
+        } finally {
+            for (a in t.unanswered) a.complete(Unit)     // a stop still waiting (the unfixed form) is let go, so the rig ends
             scope.cancel()
             tmp.toFile().deleteRecursively()
         }

@@ -996,6 +996,9 @@ class ShellService : Service() {
         }
         statusLine = "rebuilding ($why)"
         updateNotification(statusLine)
+        // the start and the end of every rebuild are log lines: a stop that does not return shows as a start
+        // with no end, and a switch queued behind it says what it waits for
+        Log.i("service", "rebuild started ($why): the ${runningTarget.name.lowercase()} stack stops, then ${target.name.lowercase()} starts")
         Thread({
             synchronized(this@ShellService) {
                 try {
@@ -1003,10 +1006,13 @@ class ShellService : Service() {
                     if (!destroyed) {
                         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                         startStack(target)
+                        Log.i("service", "rebuild ended ($why): the ${target.name.lowercase()} stack is up")
+                    } else {
+                        Log.i("service", "rebuild ended ($why): the service is ending — no stack started")
                     }
                 } catch (e: Exception) {
                     statusLine = "REBUILD FAILED: ${e.message ?: e::class.simpleName}"
-                    Log.e("service", statusLine)   // the sink raises the notice
+                    Log.e("service", "$statusLine — rebuild ended ($why)")   // the sink raises the notice
                     updateNotification(statusLine)
                     // startStack acquires the wake lock FIRST — a failed build
                     // must not hold CPU forever while driving nothing;
