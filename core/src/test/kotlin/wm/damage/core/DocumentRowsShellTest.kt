@@ -12,6 +12,7 @@ import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.IconKind
 import wm.damage.core.gfx.Level
 import wm.damage.core.motion.DocShape
+import wm.damage.core.motion.ScrollEffects
 import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.DocModel
 import wm.damage.core.shell.ListStaging
@@ -40,7 +41,8 @@ class DocumentRowsShellTest {
                           private val step: Int = 5, private val lineH: Int = 30, private val face: FontSpec = FontSpec(Face.SYSTEM, 18),
                           private val prose: List<String> = ASCII) : DamageWindow("doc", "Book", IconKind.FILES) {
         lateinit var tx: TextRasterizer
-        val model = DocModel()
+        /** Its lines' model: a fresh one is another document of the window and level (every way into one makes one). */
+        @Volatile var model = DocModel()
         /** Lines whose words changed since the document was opened (a status line, a number). */
         @Volatile var changed: Map<Int, String> = emptyMap()
         @Volatile var local = true
@@ -562,6 +564,40 @@ class DocumentRowsShellTest {
             println("S2a rowPicture (simulator, measured, DocumentRowsShellTest), RIGHT's images from the fire to the notch's end: ${bytes.joinToString("; ")}")
             r.close()
         }
+    }
+
+    /** Pin (`FIRMWARE.md` §7.11 "A document"): a document's pans re-made in their staging — `Scroll length` changed with
+     *  the document in front at stage 6, under Auto — are fitted by `docTiming` on the body (its area and the glyphs of
+     *  its visible + step lines), as at its staging, not by the lists' fit on Main's list area; the next notch is the
+     *  glasses'. (The lists' fit reads a band's glyphs, which a document has none of.) Printed: the fit's period and steps
+     *  at the new length, and the pan's largest C against §7.12's cap (modeled, the fit's rates and the DSL's calculator). */
+    @Test
+    fun aDocumentsReMadePansAreFittedOnItsBody_TRD(): Unit = virtualTest {
+        val win = DocWin(200)
+        val r = rig(win)
+        try {
+            r.up()
+            r.open("doc")
+            r.windowBound("Book")
+            val ms = staging(r)
+            val d = assertNotNull(ms.docShape)
+            val tr = assertNotNull(ms.textRows)
+            val switched0 = r.notes("liststage").count { it.startsWith("pans switched") }
+            r.shell.updateSettings { it.copy(scrollLength = 450) }
+            r.until("the pans switched") { r.notes("liststage").count { it.startsWith("pans switched") } > switched0 }
+            r.done("after the switch")
+            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the same staging")
+            val want = assertNotNull(r.onLoop { ms.motion })
+            assertEquals(450, want.lengthMs)
+            val doc = ScrollEffects.docTiming(ms.plays, ms.layout, d, want, ScrollEffects.docGlyphsPerStep(tr, d, d.step))
+            val worst = listOf(d.step, -d.step).maxOf { s -> ms.pan(ListStaging.WHOLE, s).let { pan -> (0 until ms.count).maxOf { c -> ms.params(pan, c)?.let { pan.program.cost(it) } ?: 0L } } }
+            val words = "re-made ${ms.t} steps × P ${ms.period}; docTiming's ${doc.second} × P ${doc.first} (${doc.second * doc.first * 1000 / 1024} ms); " +
+                "C at most ${"%,d".format(worst)} u " +
+                "(${"%.1f".format(worst * 100.0 / wm.damage.core.motion.Motion.BUDGET_CAP)} % of the cap)"
+            println("TRD a document's re-make at 450 ms Auto (modeled): $words")
+            assertEquals(doc, ms.period to ms.t, "the re-made pans on the document's fit: $words")
+            lists.notch(r, CfwModes.EV_UPROLL, "the notch after the re-make")
+        } finally { r.close() }
     }
 
     companion object {

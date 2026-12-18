@@ -959,8 +959,9 @@ class ListStaging private constructor(
         // the rules' P0 and P3 by the strip's own margin (k + 1 on a ring strip; `layout.rowsAbove` is one row short there)
         val made = lay(staged, asked, fx, slots[to], specs, margin, count, ring, itemOffs, { recordOf(it) }) { pl ->
             if (!reset) periodInForce to autoSteps(want)
-            // a text-row staging's pans on their own fit (the ROWS term)
-            else staged.rows?.let { tr -> ScrollEffects.rowsTiming(pl, layout, listD, bandD, want, ScrollEffects.rowsGlyphsPerStep(pl, tr, layout.rowsAbove, layout.rowsBelow, ring || window != null,
+            // a text-row staging's pans on their own fit (the ROWS term): a document's on its body, as at its staging
+            else staged.rows?.let { tr -> staged.doc?.let { d -> ScrollEffects.docTiming(pl, layout, d, want, ScrollEffects.docGlyphsPerStep(tr, d, d.step)) }
+                ?: ScrollEffects.rowsTiming(pl, layout, listD, bandD, want, ScrollEffects.rowsGlyphsPerStep(pl, tr, layout.rowsAbove, layout.rowsBelow, ring || window != null,
                 listD, bandD)) }
                 ?: ScrollEffects.timing(pl, layout, listD, bandD, want, stage5, form, cellsStep) }
         // text-row pans refused at a cursor (they came back as a picture fallback) are not made beside the rows
@@ -1885,7 +1886,7 @@ class ListStaging private constructor(
             val pans = specs.map { sp ->
                 // on a text-row staging the pans draw the rows' records (§8.9): no picture of it exists to name ([rec])
                 val prog = staged.rows?.let { tr -> (fx ?: throw LintError("§8.4: ROWS is a version-2 verb — text-row pans are built only through the gate (EFFECTS in force)")).let { f ->
-                    if (staged.doc != null) ScrollEffects.docPan(plays.effect, staged, tr, sp.step, t, at / 4, f)
+                    if (staged.doc != null) ScrollEffects.docPan(plays.effect, staged, tr, sp.step, t, at / 4, f, plays.trails)
                     else ScrollEffects.rowsPan(plays.effect, staged, tr, sp.kA, sp.kB, sp.step, t, at / 4, tables, f, plays.trails) } }
                     ?: ScrollEffects.program(plays, staged, rec(sp.strip), sp.kA, sp.kB, sp.step, t, at / 4, tables, fx)
                 parts += at to prog.bytes

@@ -2567,7 +2567,8 @@ one-period wait; with this it is drawn a few ms late.
   glasses list 1 in slot 0 like a window's list: entries 3 and 4 its scroll entries, step +s and −s with s the window's
   lines a notch, entry 5 its tap, report-only (the tap opens the window's actions on the phone). LIST's count is the
   staged lines − the visible lines + 1, so every cursor shows staged lines only. A pan is one track over the body (the
-  content less its pad and the rail, the visible lines tall, at the window's plane) over a level-0 backdrop: one ROWS
+  content less its pad and the rail, the visible lines tall, at the window's plane) over a level-0 backdrop (the decay
+  0x22 with `Trails` in force, §14.9): one ROWS
   segment of the row table, visible + s rows from the upper of the two top lines (P0 kind 3, arg min(0, step)), moving
   −step line heights over T; P1..P3 kind 0. END is the window's own paint at the moved top line. It plays None (one
   step) and Slide (the ease-out); asked for any other effect it plays Slide, said (the body's own effect is his to
@@ -4861,10 +4862,13 @@ form, P 16 just; P 18–20 at 416–480). Where the fit is short, frames give (t
   past it, where the planes differ, a decay track of their own drawing the band). A picture strip drawn over a decay backdrop sets DRAW's opt bit 4 so its ground
   leaves the trail (at step T it lands over the level-0 fill, so END is unchanged). Every Scroll effect takes it,
   including Arc's bolt (§13.12) and the four below, where its pan is a version-2 program: every window's list at stage
-  5, Crush, Flip's width turn, Matrix and Scramble on Main at stage 5, and every list's text-row pan at stage 6. Main's
+  5, Crush, Flip's width turn, Matrix and Scramble on Main at stage 5, and every list's text-row pan at stage 6 — a
+  scrolled document's too (§7.11 "A document"): its one track over the body takes 0x22, its fit the body's area once,
+  and a change of the row, `Scroll length` or `Frames` with it in front re-makes its pans in their staging on that fit.
+  A document whose pan with the decay is past the 80 % check (§7.12, §8.9) is not staged, said, as any pan the check
+  refuses, and the phone draws its notches; no plain pan stands in for it. Main's
   version-1 picture pans at stage 5 (None, Depth, Slide, Fall, Flip's height turn) play as they are, and the press and
-  the wheel's drum take none; nor does a document's pan on text rows (§7.11 "A document"): its track is drawn over
-  level 0 (`ScrollEffects.docPan`) and its fit holds no decay term. As built: the row in the Scroll tier's sub menu and on the PC's page (`scrollTrails`,
+  the wheel's drum take none. As built: the row in the Scroll tier's sub menu and on the PC's page (`scrollTrails`,
   off), (10, 1) (`ScrollEffects.TRAILS`).
 - **Split-flap, Shimmer, the Dust scroll and Drum** are `ScrollEffect` entries (Global and each app's row, one effect an
   app, never random), offered on text rows only — their bit reported, stage 6 or above, Global `Cached text` on (§8.9).
@@ -4910,6 +4914,7 @@ role 1). Each vector below is played at every step; the decay's as a `"pair"` to
 | `v7-decay` | a ROWS pan and a DRAW strip pan (opt bit 4) with 0x22 at every step on the engine's refresh: each step's unpainted pixels D(the last step's); (f, s) = (10, 1), (15, 0), (1, 15); odd area edges; a per-lens track; step T and END equal to the same program with a level-0 backdrop (the runner compares the CRCs); a played program (its END a level-0 fill) and a bound fire with its COMMIT and a DISCARD; a none-backdrop track inside it; a done instance's last pose under the area, closed by the PLAY or the fire |
 | `v7-decay-order`, `v7-decay-budget` | 0x22's refusals in §14.8's order on builds with and without bit 20, and its 3·A term at the cap and one unit over (12) — this stage's own files; `v7-rows-order` and `-budget` keep the other bits' cases |
 | `v7-decay-fold` | the same program on two wake schedules, every step and with steps folded (each schedule's pixels pinned); a phone frame mid-notch (its step a level-0 fill, the next refresh's trail from it); a step drawn again on the direct path; a phone message's present that lost the claim, where the host can make one fail (the next refresh decays the shadow's picture); a RETARGET of a DRAW-only program mid-motion; equal at T on every schedule |
+| `v7-decay-doc-page-352`, `v7-decay-doc-pane-480` | a scrolled document's bound pans with Trails (§7.11 "A document"): one ROWS track over the body with 0x22 (10, 1), kind 3 P0, ±5 lines — a page at 352 (a notch committed while it draws, a burst of two, a COMMIT at the HOLD) and a pane at 480 (five notches, each committed while it draws; its wakes are one period apart, so no step is passed over); every step on the engine's refresh, END and every COMMIT the window's own paint. Inputs from the shell's own `docPan` programs (`DocDecayVectorsTest`'s writer), features `0x11fdff` |
 | `v7-rows-flap` | role 1 over role 2 at one area with `flap`, N 0, 1, an even and an odd N ≥ 3, every step 0..n, with and without `box`, Lt 0 and 9; pens equal and different; a kerned pair and adv ≤ 0 (no tile); code 32 in a row and a noise code 32 (the tile by phase); a glyph with no partner each way; band heights odd and even (the hinge row); a row partly outside the area; lvl eased; step n equal to the pair without `flap`; n − N = 2 taken, 1 refused (12) |
 | `v7-rows-sparkle` | k 1 and 8, z 1 and 4, ℓ0 0 and 15; dots at the box's edges clipped; over a lit glyph (max); with `box`; adv ≤ 0 (no dots); a code 32 in a row, and a place whose other row has code 32 (no dots from the row with the space); N 0; the alphabet's off4 0xFFFF and outside the cache (taken); step n equal to the pair without sparkle |
 | `v7-rows-sparks` | ρ 0, 128 and 255; life 1 and n − 1; dx and dy at −128, 0 and 127; z 1 and 4; a spark across the area's edge; a row culled only when its grown band misses the area, and one kept by it; RING and plain tables; opt bit 7 with a tag; no spark at step n; n − life = 0 (12) |
