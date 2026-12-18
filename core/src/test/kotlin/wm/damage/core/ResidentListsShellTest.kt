@@ -15,6 +15,7 @@ import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.composeContent
 import wm.damage.core.text.TextRasterizer
 import wm.damage.core.transport.Arm
 import wm.damage.core.transport.Transport
