@@ -4173,6 +4173,11 @@ class Shell(
      *  owed. */
     internal var canvasFillOwed = false
 
+    /** A document's picture lines composed coarse ([coarseDoc]) whose full picture is still owed; [docFull] while the
+     *  compose that brings it runs. */
+    internal var docFillOwed = false
+    internal var docFull = false
+
     /** The notice box's plane in the map [updatePlanes] last set (null: none) — what Encode's cells leave out. */
     internal var noticePlane: Compositor.PlaneRegion? = null
     /** Tests only (on the loop): the notice box's region in the plane map. */

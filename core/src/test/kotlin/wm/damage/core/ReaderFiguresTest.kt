@@ -358,7 +358,7 @@ class ReaderFiguresTest {
         rig.settle("before the notch")
         val f = rig.notch()
         assertTrue(f.size >= 2 && moves(f[0]), "a translation and more: ${shape(f)}")
-        assertTrue(pixels(f[0]) < 400, "the first flush is the copy and a blank strip: ${shape(f)}")
+        assertTrue(pixels(f[0]) >= 400 && pixels(f[0]) * 4 < pixels(f[1]), "the first flush is the copy and the strip with the picture coarse (4×4 blocks), not blank: ${shape(f)}")
         assertTrue(pixels(f[1]) > 4_000, "the strip's pixels follow in the next: ${shape(f)}")
         rig.assertGlassMatchesBelief("after the notch into a picture")
         // Slide fill = whole: his word that no strip is sent blank holds for a picture too

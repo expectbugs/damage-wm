@@ -228,6 +228,79 @@ class DocumentFiguresShellTest {
         } finally { r.close() }
     }
 
+    /** The coarse form the contract names: each 4×4 block of [r] on the grid from ([ox], [oy]) the mean of its pixels on a
+     *  level (written here again, as the test's own statement of it). */
+    private fun coarse(g: Gray8, r: Rect, ox: Int, oy: Int) {
+        var by = oy + Math.floorDiv(r.y - oy, 4) * 4
+        while (by < r.bottom) {
+            var bx = ox + Math.floorDiv(r.x - ox, 4) * 4
+            while (bx < r.right) {
+                val ys = maxOf(by, r.y) until minOf(by + 4, r.bottom); val xs = maxOf(bx, r.x) until minOf(bx + 4, r.right)
+                val v = ((ys.sumOf { y -> xs.sumOf { x -> g[x, y] } } / (ys.count() * xs.count()) + 8) / 17).coerceAtMost(15) * 17
+                for (y in ys) for (x in xs) g[x, y] = v
+                bx += 4
+            }
+            by += 4
+        }
+    }
+
+    /** The levels of [rects] on RIGHT's panel. */
+    private fun levels(g: Gray8, rects: List<Rect>): List<Int> = rects.flatMap { a -> (a.y until a.bottom).flatMap { y -> (a.x until a.right).map { x -> Pack.level(g[x, y]) } } }
+
+    /** What RIGHT showed over [rects] before each image it took from now (onImage runs before the model applies it),
+     *  as distinct states in order, then its final state after [act] settled. */
+    private suspend fun shown(r: WindowListShellTest.Rig, rects: List<Rect>, what: String, panels: MutableList<Gray8>? = null,
+                              act: suspend () -> Unit): List<List<Int>> {
+        val states = java.util.concurrent.CopyOnWriteArrayList<List<Int>>()
+        fun look() { levels(r.panel(false), rects).let { if (states.lastOrNull() != it) { states += it; panels?.add(r.panel(false).copy()) } } }
+        r.onImage = { _ -> look() }
+        try { act(); r.settle(what) } finally { r.onImage = null }
+        look()
+        return states.toList()
+    }
+
+    /** RIGHT's panel as a PNG at 1× (one pixel a panel pixel, its grey level as drawn). */
+    private fun png(g: Gray8, f: java.io.File) {
+        val img = java.awt.image.BufferedImage(g.w, g.h, java.awt.image.BufferedImage.TYPE_BYTE_GRAY)
+        for (y in 0 until g.h) for (x in 0 until g.w) img.raster.setSample(x, y, 0, g[x, y])
+        check(javax.imageio.ImageIO.write(img, "png", f)) { "no PNG writer for $f" }
+    }
+
+    /** The coarse form of the final screen's picture lines ([rects], each a line). */
+    private fun coarseOf(r: WindowListShellTest.Rig, rects: List<Rect>): List<Int> =
+        levels(r.panel(false).copy().also { g -> for (a in rects) coarse(g, a, a.x, a.y) }, rects)
+
+    /** Pin: a whole compose with a figure in view (a jump; unbound, depth 0) sends the picture lines coarse and the full
+     *  picture in the next flush; a compose of the same place after it makes nothing coarse. Unfixed: the full picture at once. */
+    @Test
+    fun aComposeWithAFigureInViewSendsItCoarseThenWhole_S3(): Unit = virtualTest {
+        val win = FigWin(200, pics = (30..34).toSet(), local = false)
+        val r = rig(win) { it.copy(depth = 0) }
+        try {
+            r.up()
+            r.open("doc")
+            r.settle("open")
+            val body = r.onLoop { r.shell.docRegion(win.view() as WindowView.DocView) }
+            val rects = (2..6).map { Rect(body.x, body.y + it * 30, body.w, 30) }          // lines 30..34 at top 28
+            val at = r.right.size
+            val panels = ArrayList<Gray8>()
+            val states = shown(r, rects, "the jump", panels) { r.onLoop { win.model.topLine = 28; r.shell.composeContent() } }
+            val full = states.last()
+            val i = states.indexOf(coarseOf(r, rects))
+            assertTrue(i in 1 until states.size - 1, "the coarse picture first: ${states.size} states, coarse at $i")
+            assertEquals(full, states[i + 1], "the next state the full picture")
+            // DAMAGE_S3_PNG names a directory: RIGHT's panel with the figure coarse, then whole, at 1× (640×480)
+            System.getenv("DAMAGE_S3_PNG")?.let { dir ->
+                val d = java.io.File(dir).also { it.mkdirs() }
+                png(panels[i], java.io.File(d, "figure-coarse.png")); png(panels.last(), java.io.File(d, "figure-full.png"))
+                println("S3 wrote ${d.absolutePath}/figure-coarse.png and figure-full.png (${panels.last().w}×${panels.last().h}, simulator)")
+            }
+            println("S3 a compose with a figure in view at 352 (simulator, measured, DocumentFiguresShellTest): ${r.right.drop(at).map { it.size }} B")
+            val again = shown(r, rects, "the same place again") { r.onLoop { r.shell.composeContent() } }
+            assertEquals(listOf(full), again, "nothing coarse where the glasses show the picture")
+        } finally { r.close() }
+    }
+
     /** Pin (at the staging's door — within the document's space no pan reaches the check, `ENVELOPE.md` item 6): a
      *  document of picture lines at 480, Reader's line and notch, staged plain at the widest band its pans pass 80 % of
      *  the cap at every cursor (the whole cache as its space); `Trails` asked of it is a re-make the check refuses — an
