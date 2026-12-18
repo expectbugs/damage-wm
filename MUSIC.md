@@ -506,9 +506,10 @@ every boot. With that server retired the refresh is ours — own code from the f
   as DELTAS — the only state in which ink outside a declared rect shows) and repeats the window
   set at **130 %** and at the tallest face, the per-lens truth oracle on every settle.
 - **`--music-check`**: a pass against the real Postgres/Qdrant/cache, read-only bar the additive
-  schema migration (counts, a sample query per lane, the cache-key mapping for 20 random tracks,
-  one viz blob); not part of `:core:test`. It builds its catalog through the LIBRARY, not
-  `MusicDb.catalog` — the bare call's default art predicate answers false for every track.
+  schema migration (counts, a sample query per lane, how many of the library's tracks map to a
+  file of the legacy cache, one viz blob); not part of `:core:test`. It builds its catalog
+  through the LIBRARY, not `MusicDb.catalog` — the bare call's default art predicate answers
+  false for every track.
 - **Gates**: `:core:test` · `:desktop:test` · `--selfcheck` · `--snapshot` (look at every scene at
   1×) · `--epub-check` · `--music-check` · `tools/lint.py` · `:phone:assembleDebug` ·
   `:phone:stageApk` · `:desktop:stageJar`.

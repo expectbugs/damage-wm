@@ -7,7 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * `--music-check`'s legacy cache line: a count over the whole library, not a draw. Made-up cache names against a
+ * `--music-check`'s legacy cache line: a count over the whole library. Made-up cache names against a
  * temporary directory of made-up files; nothing reads his library, his database or the real cache.
  */
 class MusicCheckTest {
@@ -19,7 +19,7 @@ class MusicCheckTest {
             for (n in listOf("1-1700000000000-0a1b2c3d.opus", "7-1700000000001-deadbeef.opus", "a-file-no-track-names.opus"))
                 Files.writeString(dir.resolve(n), "x")
             Files.createDirectories(dir.resolve("a-subdirectory"))
-            // one in four maps: under the old draw's bar of three in four, and a pass here
+            // one in four maps: any share above none is a pass
             val c = MusicCheck.legacyCacheCount(listOf("1-1700000000000-0a1b2c3d.opus", "2-1700000000000-11111111.opus",
                 "3-1700000000000-22222222.opus", "4-1700000000000-33333333.opus"), dir)
             assertEquals(1, c.mapped)
