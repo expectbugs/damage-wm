@@ -21,6 +21,13 @@ import kotlinx.coroutines.selects.select
  *
  * Each ask has its own answer: one that comes late, after its wait has ended, completes a deferred nobody waits on —
  * it ends no later wait and touches no later link.
+ *
+ * What does NOT end a wait: the library also clears its queue while the link stays up, with no answer to the queued
+ * requests and no link-down report, in three places, each just after `onServicesInvalidated()`
+ * (`BleManagerHandler$4.onServiceChanged` @45; `BleManagerHandler$4.onCharacteristicChanged` on the Service Changed
+ * characteristic, API 30 and below, @64; `BleManagerHandler.lambda$nextRequest$147` @47, after a device-cache refresh,
+ * which this app never asks for), so a request queued at that moment leaves its wait open; a service change on an up
+ * link has not been seen in his phone's logs.
  */
 class RadioWait {
     enum class End {

@@ -189,23 +189,28 @@ class BleTransport(
                 override fun onDeviceReady(device: BluetoothDevice) {}
                 override fun onDeviceDisconnecting(device: BluetoothDevice) {}
                 override fun onDeviceDisconnected(device: BluetoothDevice, reason: Int) {
-                    // every report ends this arm's waits, in use or not: the library clears a request queued
-                    // behind the one in progress without answering it
-                    radio.linkDown()
-                    if (!linkUp) {
-                        Log.i("ble", "$arm disconnect report for a connection not in use (${reasonName(reason)})")
-                        return
+                    // every report ends this arm's waits, in use or not (the library clears a request queued
+                    // behind the one in progress without answering it), and LAST, on every path, a throw
+                    // included: a lane write woken before onLinkDown has marked the session ended would be
+                    // judged against a link still marked up, and its failure counted as a failed flush
+                    try {
+                        if (!linkUp) {
+                            Log.i("ble", "$arm disconnect report for a connection not in use (${reasonName(reason)})")
+                            return
+                        }
+                        linkUp = false
+                        // the record first, running or not: the other arm's end has already stopped the
+                        // session, and THIS arm's reason may be the one that names a lens reboot — the
+                        // atlas carry decision reads it
+                        noteArmLinkEnd("$arm disconnected: ${reasonName(reason)}")
+                        if (!running) return
+                        // an unexpected end of the link: the base clears the session
+                        // (pending acks, window permits, queues) and the keeper
+                        // starts a new one
+                        onLinkDown("$arm disconnected: ${reasonName(reason)}")
+                    } finally {
+                        radio.linkDown()
                     }
-                    linkUp = false
-                    // the record first, running or not: the other arm's end has already stopped the
-                    // session, and THIS arm's reason may be the one that names a lens reboot — the
-                    // atlas carry decision reads it
-                    noteArmLinkEnd("$arm disconnected: ${reasonName(reason)}")
-                    if (!running) return
-                    // an unexpected end of the link: the base clears the session
-                    // (pending acks, window permits, queues) and the keeper
-                    // starts a new one
-                    onLinkDown("$arm disconnected: ${reasonName(reason)}")
                 }
             })
         }
@@ -583,8 +588,11 @@ class BleTransport(
 
     /** End this arm's link, or its connect attempt, and wait until the request is answered or the arm's link is
      *  reported down, whichever comes first ([RadioWait]): a link that drops by itself while the request sits queued
-     *  behind another one leaves it unanswered. An arm the library holds no link to is not asked; it is closed instead
-     *  (no request, no wait), which releases the client a link that ended by itself leaves open. */
+     *  behind another one leaves it unanswered. An arm the library holds no link to is not asked (no request, no
+     *  wait), and nothing is left to close: the library never opened a client, or closed it itself when that link or
+     *  attempt ended, as it does at every end of a connect made without auto-connect (Nordic 2.7.5 bytecode:
+     *  `internalConnect` @398–415 sets `userDisconnected` for it; `notifyDeviceDisconnected` closes @157, or @90 for a
+     *  link that never came up; only a bond removal in progress, which this app never asks, skips the close). */
     private suspend fun endLink(arm: Arm, m: ArmManager) {
         try {
             val end = m.radio.ask({ m.down }) { answer ->
@@ -597,7 +605,7 @@ class BleTransport(
             when (end) {
                 RadioWait.End.ANSWERED -> {}
                 RadioWait.End.LINK_DOWN -> Log.i("ble", "$arm disconnect: the link was reported down before the request was answered")
-                RadioWait.End.NOT_ASKED -> { m.close(); Log.i("ble", "$arm disconnect: no link up — not asked, closed") }
+                RadioWait.End.NOT_ASKED -> Log.i("ble", "$arm disconnect: no link up — not asked")
             }
         } catch (e: CancellationException) {
             throw e
