@@ -101,6 +101,8 @@ class OracleWalkTest {
         /** C3 X5T: RIGHT's 114 bodies as the transport handed them (stage 5 only), when, and the wake loop's gaps past
          *  [WAKE_GAP_MS] — what [notWholeReport] sets beside an act that did not run whole. */
         val bodies = ArrayList<Pair<Long, TransportEvent.LocalBody>>()
+        /** The transport's `keeper` notes (the ladder's arming, its hold-backs), stamped — read by [restartReport] only. */
+        val keeper = ArrayList<String>()
         val wakeGaps = ArrayList<Pair<Long, Long>>()
         private val marks = ArrayList<Pair<Long, String>>()
         /** The walk's own input, stamped (stage 5): which step an act came from, and whether input arrived inside it. */
@@ -145,6 +147,7 @@ class OracleWalkTest {
                         is TransportEvent.Fault ->
                             if (e.what != "warmup") synchronized(faults) { faults.add("${e.what}: ${e.detail}") }
                         is TransportEvent.LocalBody -> if (stage5) synchronized(bodies) { bodies += vt.millis() to e }
+                        is TransportEvent.Note -> if (e.kind == "keeper") synchronized(keeper) { keeper += "${vt.millis()}: ${e.detail}" }
                         else -> {}
                     }
                 }
@@ -211,6 +214,16 @@ class OracleWalkTest {
                 "wheel notes ${notes("wheel", 4)}; stage notes ${notes("stage", 3)}"
         }
 
+        /** Why a restart's wait for its stage-5 session did not end ([windowListWalk]): each term it reads — the shell's
+         *  stage clears against [clearsBefore], the transport's EFFECTS and the state it is read from — the faults, the last
+         *  keeper notes, the lanes and the threads. Diagnostic only. */
+        fun restartReport(clearsBefore: Int): String {
+            val st = transport.state.value
+            return "stage clears $clearsBefore before the stop, ${shell.stageClears} now; session effects ${st.effects} (flags in force " +
+                "0x${st.flagsInForce.toString(16)}, features 0x${st.damageFeatures.toString(16)}, draw2 ${st.draw2}, lease held ${st.leaseHeld}, " +
+                "started ${st.started}); faults ${synchronized(faults) { faults.toList() }}; keeper notes at ${vt.millis()}: " +
+                "${synchronized(keeper) { keeper.takeLast(10) }}; ${runCatching { laneReport() }.getOrElse { "lanes: $it" }}\n${busyThreads()}"
+        }
         /** K1-2 stage 4c: who holds slot 0 ("main", "window", C3 DW-2's "wheel", or null), the list it offers when that list's two notch
          *  entries are held on RIGHT (null otherwise), and its row — one evaluation on the loop, the entries read under the
          *  model's lock. A holder whose list is not held yet is asked again for up to 5 s (Main's lane has no door that says
@@ -1284,12 +1297,18 @@ class OracleWalkTest {
         while (!posted) {
             if (++c.startTries > START_TRIES) throw AssertionError("$tag: the block was counted before the first turn after the start, $START_TRIES start(s) running")
             val clears = rig.shell.stageClears
+            val down0 = rig.vt.millis()
             rig.shell.stop()
             rig.shell.start()
             val up0 = rig.vt.millis()
             var verdict = "wait"
+            var reads = 0; var slowest = 0L
             while (verdict == "wait") {
-                if (rig.vt.millis() - up0 > 60_000) throw AssertionError("$tag: no new stage-5 session after 60 s")
+                // a failure's bound: what it waits for comes in milliseconds (the walk prints it below); the message
+                // names each term, so a red says which one stayed false
+                if (rig.vt.millis() - up0 > 60_000) throw AssertionError("$tag: no new stage-5 session after 60 s — " +
+                    "$reads read(s) on the loop, the slowest answered in $slowest ms; ${rig.restartReport(clears)}")
+                val r0 = rig.vt.millis()
                 verdict = rig.onLoop {
                     when {
                         !(rig.shell.stageClears > clears && rig.transport.state.value.effects) -> "wait"
@@ -1298,8 +1317,11 @@ class OracleWalkTest {
                         else -> { chord(rig); "posted" }
                     }
                 }
+                reads++; slowest = maxOf(slowest, rig.vt.millis() - r0)
                 if (verdict == "wait") delay(5)
             }
+            println("$tag: start ${c.startTries}: the stop and start took ${up0 - down0} ms, the stage-5 session was in force " +
+                "${rig.vt.millis() - up0} ms after ($reads read(s) on the loop, the slowest $slowest ms) — $verdict")
             posted = verdict == "posted"
         }
         assertTrue(rig.onLoop { rig.shell.switcherIsOpen }, "$tag: the chord right after the start opens the switcher")
