@@ -807,9 +807,12 @@ object Transitions {
      * (nothing moves, nothing is vacated), linear, the bands staggered by [shatterStagger] of its steps, the crack level
      * held ([SHATTER_OUT_CRACK] steps) — the cracks light band by band from the bottom up and hold. In half (OWN + LAND):
      * f 0 → 4096 on a gravity table over n′ = steps − stagger, the band falls the area's height and its pieces drift from
-     * the area's centre by [SHATTER_DRIFT], the edges at the crack level for [SHATTER_IN_CRACK] steps of each band's move,
-     * the vacated part the new screen at rest coming up from black over [RAMP_STEPS] steps (0x10) — band by band from the
-     * bottom the shards flash as they break off, drift apart and fall away. Back and leaving the clock play this form.
+     * the area's centre by [SHATTER_DRIFT], the vacated part the new screen at rest coming up from black over [RAMP_STEPS]
+     * steps (0x10). On layer old a band's edges are drawn while t_j ≥ 1, at the crack level while t_j < m (§12.7), so m =
+     * [SHATTER_IN_CRACK] = 2 is one step at the crack level, the band's first moving step, then the edge level: band by
+     * band from the bottom the shards break off — the cracks already at the crack level from the out half, each band's
+     * edges at it on its first moving step and at the edge level from the next (modeled) — drift apart and fall away.
+     * Back and leaving the clock play this form.
      */
     private fun shatter(effects: Motion.Effects, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int): Built {
         val n0 = timing.outSteps; val n1 = timing.steps
@@ -943,7 +946,8 @@ object Transitions {
 
     /** Shatter (§12.12): the grid 8 × 6; A 96 (≤ ± 0.37 px a row); B 24 px; the crack and edge levels; the in half's
      *  drift gain (the edge pieces drift out by about 70 px); the bands' stagger, 4 of 6 out and 10 of 22 in; m, the crack
-     *  steps: the out half's whole (31), 2 of each band's move in the in half. */
+     *  steps: the out half's whole (31), and 2 in the in half — on layer old the crack level holds while 1 ≤ t_j < m
+     *  (§12.7), so m = 2 is one step at the crack level, each band's first moving step, then the edge level. */
     const val SHATTER_GW = 8
     const val SHATTER_GH = 6
     const val SHATTER_SLANT = 96

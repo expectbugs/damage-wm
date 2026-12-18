@@ -1149,11 +1149,13 @@ class TransitionsTest {
 
     /** §12.11, at every height, length and frame count the rows reach: no out half names `new` (its vacated part and
      *  Fire's below a level — the arriving frame is still going in), only the in half LANDs, Back and leaving the clock
-     *  play the forward form byte for byte, and both halves fit the act's 2 KiB slot and keep each under 80 % of the step
-     *  budget's cap (the share Encode and Matrix are held to at the act). */
+     *  play the forward form byte for byte, both halves are taken by the model of a build reporting every §12 bit
+     *  (0x13fdff), and both fit the act's 2 KiB slot and keep each under 80 % of the step budget's cap (the share Encode
+     *  and Matrix are held to at the act). */
     @Test
     fun noOutHalfNamesNewBackIsTheForwardFormAndEachHalfKeepsItsShare_AK1b2() {
         var worst = 0L
+        val refused = ArrayList<String>()
         for (e in twelve) for (h in heights) for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
             val area = Rect(0, 0, Geometry.PANEL_W, h)
             val t = Transitions.timingFor(e, len, f, area)
@@ -1169,8 +1171,11 @@ class TransitionsTest {
             assertTrue(rev.blob.contentEquals(b.blob) && rev.out.bytes.contentEquals(b.out.bytes) && rev.inn.bytes.contentEquals(b.inn.bytes), "$at: Back is not the forward form")
             assertTrue(b.blob.size <= wm.damage.core.wire.CfwModes.TRANSITION_SLOT, "$at: ${b.blob.size} B")
             assertTrue(b.withinShare, "$at: ${b.outCost} / ${b.inCost} u past 80 % of the cap")
+            for ((name, p) in listOf("out" to b.out, "in" to b.inn))
+                walk(p, b, TransitionRehearsal.C5F_FEATURES).let { if (it !is MotionSim.Prog) refused += "$at: the $name half refused ($it) at 0x13fdff" }
             worst = maxOf(worst, b.outCost, b.inCost)
         }
+        assertTrue(refused.isEmpty(), "${refused.size} halves refused by the model:\n" + refused.joinToString("\n"))
         println("AK1b-2: the largest half's C over every height, length and frame count: ${"%.2f".format(worst / 1e6)} M u of the ${Motion.BUDGET_CAP / 1_000_000} M cap (modeled)")
     }
 

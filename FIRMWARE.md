@@ -3977,8 +3977,10 @@ edge level 5, one seed for both halves (the same cuts). *Out half* (6 frames): P
 move), stagger 4 over n' = 2 (linear), m = 31, `src` level 0: the cracks light band by band from the bottom up and hold;
 nothing moves, so nothing is vacated — the cracked screen is what shows before the frame is in. *In half* (22 frames):
 model 3, f0 = 0 → f1 = 4,096, dy = 352, dxL = 1,024, x = 320 (the edge pieces drift out by about 70 px), stagger 10 over
-n' = 12 (a gravity table), m = 2, `src` 0x10 with r = 4: band by band from the bottom the shards flash as they break off,
-drift apart and fall away, the new screen coming up behind them; LAND. Trapezoid shards, no tumbling (D28).
+n' = 12 (a gravity table), m = 2 (on layer old one step at the crack level, §12.7), `src` 0x10 with r = 4: band by band
+from the bottom the shards break off, drift apart and fall away, the new screen coming up behind them — the cracks are
+already at 15 from the out half, each band's edges stay at 15 on its first moving step and are at 5 from the next
+(modeled); LAND. Trapezoid shards, no tumbling (D28).
 
 **Squeeze-pop whole** (Select, Back, Lock; D22, `ANIM-A-spec.md` §2.3 (a)–(d)). A bell profile over the rows (n = 9: 0,
 600, 1,500, 2,200, 2,458, 2,200, 1,500, 600, 0), anchor left. *Out half* (8 frames): OWN, SHRINK width, opt bit 1, w0 = 640
