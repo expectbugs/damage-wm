@@ -29853,5 +29853,103 @@
   ],
   "note": "SC19: a held alert that a changed answer or its own repeat reaches after quiet hours end is posted without \"since\"",
   "from": "SC19"
+ },
+ {
+  "id": "KPR1-report-ends-no-wait",
+  "file": "transport/RadioWait.kt",
+  "edits": [
+   [
+    "                down.onAwait { End.LINK_DOWN }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RadioWaitTest*",
+   "*ShellKeeperTest.aStopEndedBy*"
+  ],
+  "expect": [
+   "aRequestThatIsNeverAnsweredEndsOnTheLinkDownReport",
+   "aReportThatLandsBeforeTheRequestIsMadeIsNotLost",
+   "aStopEndedByTheLinkDownReportLetsTheKeeperConnectAgain"
+  ],
+  "note": "KPR-1: a radio request's wait ends on its answer only (the unfixed form): a request the library cleared unanswered at a link's end leaves the stop, and the keeper, waiting",
+  "from": "KPR-1"
+ },
+ {
+  "id": "KPR1-asks-when-down",
+  "file": "transport/RadioWait.kt",
+  "edits": [
+   [
+    "if (isDown()) return End.NOT_ASKED",
+    "isDown()"
+   ]
+  ],
+  "tests": [
+   "*RadioWaitTest*",
+   "*ShellKeeperTest.aStopEndedBy*"
+  ],
+  "expect": [
+   "anArmWhoseLinkIsDownIsNotAsked",
+   "aStopEndedByTheLinkDownReportLetsTheKeeperConnectAgain"
+  ],
+  "note": "KPR-1: an arm whose link is already down is asked all the same (its report has come, so nothing ends a request that goes unanswered)",
+  "from": "KPR-1"
+ },
+ {
+  "id": "KPR1-registered-after-read",
+  "file": "transport/RadioWait.kt",
+  "edits": [
+   [
+    "        synchronized(waits) { waits.add(down) }\n        try {\n            if (isDown()) return End.NOT_ASKED\n",
+    "        try {\n            if (isDown()) return End.NOT_ASKED\n            synchronized(waits) { waits.add(down) }\n"
+   ]
+  ],
+  "tests": [
+   "*RadioWaitTest*",
+   "*ShellKeeperTest.aStopEndedBy*"
+  ],
+  "expect": [
+   "aReportThatLandsBeforeTheRequestIsMadeIsNotLost"
+  ],
+  "note": "KPR-1: the wait is registered after the link's state is read: a report landing between the read and the ask is lost",
+  "from": "KPR-1"
+ },
+ {
+  "id": "KPR1-answer-ignored",
+  "file": "transport/RadioWait.kt",
+  "edits": [
+   [
+    "                answer.onAwait { End.ANSWERED }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RadioWaitTest*",
+   "*ShellKeeperTest.aStopEndedBy*"
+  ],
+  "expect": [
+   "aRequestThatIsAnsweredEndsOnItsAnswer"
+  ],
+  "note": "KPR-1: the request's answer does not end its wait (only a link-down report would): a stop with the link up never returns",
+  "from": "KPR-1"
+ },
+ {
+  "id": "KPR1-ended-wait-kept",
+  "file": "transport/RadioWait.kt",
+  "edits": [
+   [
+    "            synchronized(waits) { waits.remove(down) }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RadioWaitTest*",
+   "*ShellKeeperTest.aStopEndedBy*"
+  ],
+  "expect": [
+   "aRequestThatIsAnsweredEndsOnItsAnswer"
+  ],
+  "note": "KPR-1: a wait that ended on its answer stays in the arm's set of waits (its own `finally` removes nothing): one entry is kept a packet until that arm's next link end",
+  "from": "KPR-1"
  }
 ]
