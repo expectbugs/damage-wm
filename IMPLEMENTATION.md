@@ -1163,8 +1163,8 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–17 are modeled; Melt, Wobble, Fire and Squeeze-pop send their programs only where
-the session reports their bits (`FIRMWARE.md` §12.11), and nothing sends the fall (bit 17). C2's guards are under
+C3, 12–13 C4); §12's bits 14–17 are modeled; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
+where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17, which no build reports yet). C2's guards are under
 "Review hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
@@ -1261,7 +1261,7 @@ the session reports their bits (`FIRMWARE.md` §12.11), and nothing sends the fa
   (Select's effects reversed in time) and Lock Screen (the silent clock entered and left); Select and Close / Back offer
   Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT off/on, Lock Screen Fade · Build ·
   Matrix · Encode · Glitch · Explode · The Batman · CRT off/on (`Transitions.effectsOf`), and every tier Melt · Wobble ·
-  Fire · Squeeze-pop where the glasses report their DamageCaps bits (14; 14 and 16; 14 and 15 — `Transitions.offered`,
+  Fire · Squeeze-pop · Shatter where the glasses report their DamageCaps bits (14; 14 and 16; 14 and 15; 14 and 17 — `Transitions.offered`,
   the rows' and the pick's one gate), one picked at random among those checked at each act. **Melt, Wobble and Fire**
   (`Transitions.melt`, `wobble`, `fire`; `FIRMWARE.md` §12.12's examples): FLOW and BURN programs whose in half carries the out half's
   motion on (one curve split between the halves' tables, one profile or ragged edge per act from its seed), the out
@@ -1271,7 +1271,12 @@ the session reports their bits (`FIRMWARE.md` §12.11), and nothing sends the fa
   the in half carries on (a slowing ease, a hold with the quiver, the launch to 0 with the new screen attached) while a
   second track waits out the move and draws the 40 × 40 pop-burst from the emblem block, growing and fading; it is
   resident as the Batman is (the block, ONE layout — the emblem, then the burst — written whole when either is
-  checked and offered; each act leaves it out, saying why, until the write is counted). Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
+  checked and offered; each act leaves it out, saying why, until the write is counted). **Shatter**
+  (`Transitions.shatter`, §12.12): PIECES model 3 on layer old, an 8 × 6 grid of slanted, offset cuts with their edges
+  — the out half lights the cracks band by band from the bottom and holds, nothing moving; the in half drops the bands
+  from the bottom on a gravity table, the pieces drifting apart, the edges flashing as they break off, the new screen
+  coming up behind (one seed both halves: the same cuts); its stagger the same fractions of each half at every count
+  (modeled). Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
   in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
   (slot 3, `after` 2; OWN + LAND, drawn from the shadow). Every flush from the out PLAY to the end is held by both
   owners, so it plays in full. **The end rule** (TR1, 0.84): RIGHT's in-half body ends it; else the phone CLOSEs both
@@ -1386,8 +1391,8 @@ the session reports their bits (`FIRMWARE.md` §12.11), and nothing sends the fa
   and the later track that waits out a move (§12.8) — bit 14; SHRINK's carry, row profile and quiver — bit 15; BURN
   (verb 8: a fire front rising from the bottom) — bit 16; 15 and 16 each with 14 (`GlassFirmwareSim.FEATURE_FLOW`,
   `FEATURE_SQUEEZE`, `FEATURE_BURN`); PIECES model 3 (the fall, bit 17: `EffectsSim.Fall`, the DSL's model-3 fields,
-  `FEATURE_FALL`), which nothing offers; its seven v7 inputs wait for the fork's fill. Melt, Wobble, Fire and
-  Squeeze-pop (the transitions, below) name them, only where the session reports their bits (`FIRMWARE.md` §12.11);
+  `FEATURE_FALL`); its seven v7 inputs wait for the fork's fill. Melt, Wobble, Fire, Squeeze-pop and Shatter (the
+  transitions, below) name them, only where the session reports their bits (`FIRMWARE.md` §12.11);
   no scroll effect names these pieces.
   The v7 set (40 files: vacate, profile, flow old and new, after, shrink path and profile, burn, order, budget,
   table-close, the sixteen acts (`V7ActsVectorsTest`) and their fold pairs; filled by the fork) pins the model

@@ -3596,7 +3596,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
-## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble, Fire and Squeeze-pop; bit 17 modeled on the phone, not built in the fork)
+## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble, Fire and Squeeze-pop; bit 17 modeled on the phone and played there as Shatter, not built in the fork)
 
 §12 is the contract for the first engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B1-spec.md` §1–§2.5 and `ANIM-A-spec.md` §2.3): Melt, Wobble, Fire,
@@ -4031,7 +4031,7 @@ every step and, where it is in place, as a `"pair"` (two wake schedules, the sam
 | `v7-order` | one refusal per reason in §12.9's order, each new check at its place; verbs 7 and 8 and model 3 on builds without their bits (5); each unused field of FLOW and BURN (5) |
 | `v7-budget` | for each new term (FLOW old, FLOW new, BURN, SHRINK with a profile, model 3 with and without edges) a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (two sizes are refused 2, §5.5, before the budget is judged) |
 | `v7-table-close` | §5.4's table rule after substitution and §5.6's entry-by-entry close: a BURN and a PIECES (layer new, stagger 0) whose steps a parameter sets, each against a table of 4 — P0 = 4 taken, 0, 256 and 3 refused (5); one cache write closing two drawing instances entry by entry (within an entry the slots ascending), the entries both ways round, then one entry over both — RIGHT's two notify bodies numbered in the entries' order and sent lowest slot first (§5.6, §5.8) |
-| `v7-acts` | §12.12's four built effects (Melt, Wobble, Fire, Squeeze-pop; Shatter's stage adds the fifth), both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
+| `v7-acts` | §12.12's built effects (Melt, Wobble, Fire, Squeeze-pop; Shatter's four, which list `0x13fdff` alone, wait for the fork's fill of bit 17), both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
 
 The host differential compares the column map with the pixel-at-a-time writer on §7.5's inputs (§12.5); the differential fuzz
 (`firmware/fuzz_vectors.py --c3`) gains FLOW, BURN, the vacate, SHRINK's profile, carry and quiver, model 3 and §12.8's
