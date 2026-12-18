@@ -6163,7 +6163,7 @@ def vectors_v7(kf, v5):
            (own(track((OA, rect(117, 60, 300, 200)), BD_NONE, bn(8, rag, dy=100, **fire))), 12),                 # on RIGHT alone
            (one(bn(4, rag, dy=60, **fire), bn(4, rag, y=60, dy=60, **fire)), 2),                                 # two BURNs over the panel
            (one(bn(4, rag, dy=60, **fire), r2(4, 0, K_LEVEL, 100, 60, src=5, w=300, h=200)), 2)]                 # a BURN and a REVEAL
-    ms = [play(0, P, b, 0x74C0 + i) for i, (b, _) in enumerate(bad)] + [bind_set(0, RING, TAP, 0, 0, 0, P, good[0][0])]   # in a SET (5)
+    ms = [play(0, P, b, 0x74C0 + i) for i, (b, _) in enumerate(bad)] + [bind_set(0, RING, TAP, 0, 0, 0, P, bad[1][0])]   # BURN in a SET, by a program that is not OWN (5)
     s2, t = refused(ok, ms, t, codes=[k for _, k in bad] + [5])
     vec("v7-burn", [arm(c)] + st + s2, feats=V7_BURN_SETS)
     def b_burn():
