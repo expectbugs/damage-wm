@@ -76,7 +76,8 @@ class ShellKeeperTest {
             for (arm in listOf(Arm.LEFT, Arm.RIGHT)) {
                 radio.getValue(arm).ask({ up[arm] != true }) { answer ->
                     asked += arm
-                    if (answering) { up[arm] = false; answer.complete(Unit) }
+                    // a disconnect that goes through gives both: the answer, then the arm's own report
+                    if (answering) { answer.complete(Unit); drop(arm) }
                     else {
                         unanswered += answer
                         if (arm == Arm.RIGHT && rightDropsWhenAsked) scope.launch { delay(10); drop(Arm.RIGHT) }
