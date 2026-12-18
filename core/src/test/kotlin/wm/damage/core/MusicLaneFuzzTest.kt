@@ -325,7 +325,7 @@ class MusicLaneFuzzTest {
             joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR || t == Timing.MIRRORBAR || t == Timing.WIPEBARS || t == Timing.METERBAR || t == Timing.METERWIPE ||
                 t == Timing.PULSEBAR || t == Timing.PULSEWIPE,
             wipe = t == Timing.WIPE || t == Timing.WIPEBAR || t == Timing.WIPEBARS || t == Timing.METERWIPE || t == Timing.PULSEWIPE,
-            bars = when (t) { Timing.BARS, Timing.WIPEBARS -> "Bars"; Timing.MIRRORBAR -> "Mirror"; Timing.METERBAR, Timing.METERWIPE -> "Meter"
+            bars = when (t) { Timing.BARS, Timing.WIPEBARS -> "Bars"; Timing.MIRRORBAR -> "Mirror bars"; Timing.METERBAR, Timing.METERWIPE -> "Meter"
                 Timing.PULSEBAR, Timing.PULSEWIPE -> "Pulse"; else -> null })
         val fails = ArrayList<String>()
         val len = lenMs(t)
