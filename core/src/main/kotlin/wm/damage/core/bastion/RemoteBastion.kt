@@ -43,9 +43,10 @@ import wm.damage.core.util.Log
  *   "Said" means delivered (or adopted) for (epoch, id, episode). Every change is handled on ONE coroutine, which
  *   checks and sets the mark in one step and then writes the file (a temp file moved into place). A failed write is
  *   said once per run of failures, kept in memory and written again with the next change.
- * - Quiet hours: a NORMAL raise or repeat inside the window is held ([Seen.heldSince]); at every tick and
- *   after every answer, outside the window, an alert still raised with the same episode is delivered once ("since
- *   HH:MM") and the mark dropped; an acknowledged, cleared or vanished alert drops it silently.
+ * - Quiet hours: a NORMAL raise or repeat inside the window is held ([Seen.heldSince]); outside the window, an alert
+ *   still raised with the same episode is delivered once ("since HH:MM") and the mark dropped — at every tick and
+ *   after every answer, or before them when a changed answer or its own repeat reaches it first; an acknowledged,
+ *   cleared or vanished alert drops it silently.
  *
  * - Every `table` ask carries [place]'s report (`presence {word, fixAgeMs?}`: the
  *   word and the fix's age, never a position), and every answer's `bus` flag goes back to [place] (false while the
@@ -523,8 +524,11 @@ class RemoteBastion(
         return s
     }
 
-    /** Deliver a raise or a repeat, or hold it: the said mark is checked by the caller and set here, in one step. */
-    private fun say(id: String, s: Seen, kind: AlertDelivery.Kind) {
+    /** Deliver a raise or a repeat, or hold it: the said mark is checked by the caller and set here, in one step. A
+     *  held alert reached here once quiet hours have ended is said as its release ("since HH:MM"), as [release] says
+     *  it, whichever comes first. */
+    private fun say(id: String, s: Seen, change: AlertDelivery.Kind) {
+        val kind = if (s.heldSince != null && !delivery.quietNow()) AlertDelivery.Kind.RELEASE else change
         when (delivery.alert(s.record(id), kind, offered = chanUp)) {      // the phone alone offers no action (`CONTRACT.md` §7.4)
             AlertDelivery.Outcome.HELD -> if (s.heldSince == null) s.heldSince = s.raisedAt
             AlertDelivery.Outcome.DELIVERED -> { s.saidEpisode = s.episode; s.saidRepeat = s.repeatNo; s.heldSince = null }
