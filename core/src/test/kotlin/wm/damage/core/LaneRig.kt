@@ -101,7 +101,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     private val wipeBars by lazy { stripSet(true) }
     /** The strip's set as the window makes it: the meter's (MUS-V1b), Pulse's (MUS-V1c), or the bars' with the count the card's bar and [wipe] give. */
     private fun stripSet(wipe: Boolean): MusicMotion.StripSet? = bars?.let { w ->
-        MusicMotion.stripSet(w, STRIP, when (w) { "Meter" -> viz; "Pulse" -> pulseViz; else -> bands }, joined, wipe)
+        MusicMotion.stripSet(w, STRIP, when (w) { "Meter" -> viz; "Pulse", "Rain in tempo" -> pulseViz; else -> bands }, joined, wipe)
             ?: throw IllegalArgumentException("the rig has no strip set for \"$w\"") }
 
     /** Stage W: ten minutes of lines 0.3–9 s long, one in eight empty; each row's right part a seeded noise (weight 0: none). */

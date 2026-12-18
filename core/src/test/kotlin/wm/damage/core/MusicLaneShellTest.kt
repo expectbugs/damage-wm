@@ -1800,6 +1800,60 @@ class MusicLaneShellTest {
             }
         } finally { r.stop() }
     }
+
+    /** Rulings 2 and 8: Rain in tempo in Music Mode at stage 5 is the glasses' own — its strip held beside the card's
+     *  bar and alone, RIGHT's strip moving while the phone writes nothing into it, every pixel beside the held rects the truth, each
+     *  chain's stretches of their own lengths (each ending where the rain is drained); a pause ends it and RIGHT's strip is the
+     *  phone's streaks at the paused place (the window's truth, ruling 8's look). Below stage 5 the streaks are the phone's frames. */
+    @Test
+    fun rainIsTheGlassesOwnInMusicModeAndThePhonesStreaksBelowStage5(): Unit = virtualTest {
+        val rain = wm.damage.core.windows.music.RainViz
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { PULSE_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Rain in tempo", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            fun strip(): Rect? = r.onLoop { r.shell.comp.laneHold.map { it.second }.firstOrNull { it.h == 64 } }
+            r.until("the rain's chain beside the card's bar", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && r.holds() == 2 && strip() != null && r.laneTagIn(Arm.RIGHT) != null }
+            val a = strip()!!
+            val miss = ArrayList<String>()
+            suspend fun look(what: String) {
+                val sh0 = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }
+                r.changes(a, 1_500).let { if (it < 10) miss += "$what: RIGHT's strip moved $it time(s) in 1.5 s" }
+                if (!sh0.contentEquals(synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) })) miss += "$what: the phone wrote into the strip while its chain ran"
+                miss += besideTheLanes(r, what)
+            }
+            look("the rain beside the card's bar")
+            r.setRow("Music Mode · card", "off")
+            r.until("card off: the rain alone", 5_000) { r.shell.isQuiescent() && r.holds() == 1 && strip() == a && r.laneTagIn(Arm.RIGHT) != null }
+            look("the rain alone")
+            delay(9_000)
+            val steps = Regex("a chain starts: .*?, ([0-9]+) steps").let { re -> r.notes("lane").mapNotNull { re.find(it)?.groupValues?.get(1)?.toInt() } }
+            println("MusicLaneShellTest: the rain's chains start with stretches of ${steps.distinct()} steps; lane notes: ${r.notes("lane").takeLast(3)}")
+            r.pauseShowsTheTruth(PULSE_DATA, a, "the rain paused", viz = rain)
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+        val r4 = Rig(stage = 4)
+        try {
+            r4.lib.vizFor = { PULSE_DATA }
+            r4.up()
+            r4.onLoop { for ((row, v) in listOf("Visualizer" to "Rain in tempo", "Music Mode · visualizer" to "on")) r4.win.appSettings().first { it.name == row }.apply(v) }
+            r4.menuPick("Music Mode")
+            r4.until("Music Mode", 5_000) { r4.shell.exclusiveMode && r4.shell.isQuiescent() }
+            delay(500)
+            val strip = r4.onLoop { r4.win.mmStrip }!!
+            assertFalse(r4.onLoop { r4.shell.services.lanesInForce() }, "stage 4: no lanes")
+            val miss = ArrayList<String>()
+            repeat(8) { k ->
+                val (pic, pos) = r4.onLoop { synchronized(r4.sim) { cut(r4.sim.right.shadow.copyOf(), strip) } to r4.player.positionMs() }
+                if (scopePlaces(pic, strip, PULSE_DATA, pos - 1_500, pos + 100, rain).isEmpty())
+                    miss += "picture ${k + 1} of RIGHT's strip at $pos ms is the rain's streaks at no place within 1.5 s"
+                delay(130)
+            }
+            assertEquals(emptyList(), miss)
+        } finally { r4.stop() }
+    }
 }
 
 /** MUS-V1b ruling 5: a start rig whose stage lane refuses its writes once [refuse] is set (as `StagingTest`'s spy refuses them). */

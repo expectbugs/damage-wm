@@ -199,7 +199,7 @@ object ScopeRehearsal {
             if (seen == k to step) continue                     // a wake inside a step: its picture was checked
             seen = k to step
             check("stretch ${k + 1} step $step", start + (step - 1).toLong() * p)     // the place at the step's own tick
-            if (step % every == 1 || step == lens[k]) frames += Frame("${k + 1}/$step", now, sim.snapshot(Arm.LEFT), sim.snapshot(Arm.RIGHT))
+            if ((step - 1) % every == 0 || step == lens[k]) frames += Frame("${k + 1}/$step", now, sim.snapshot(Arm.LEFT), sim.snapshot(Arm.RIGHT))
             // the next stretch with half of this one left (the lane's cadence; the Wipe's chains: early); none after the last
             if (!sentNext && k + 1 < stretches && step >= (if (spec.ahead) Math.round(WindowLanes.AHEAD_MS * 1.024 / p).toInt() + 1 else lens[k] / 2)) {
                 val next = start + lens[k].toLong() * p

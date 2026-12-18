@@ -110,7 +110,10 @@ class ConformanceVectorTest {
         // (the same, at its postfill; written again at V1cG and V1cH, the same at its second and third postfills) and
         // stage POP-P7w's for the ten ship acts its `Popover width` rows moved (the same, at its postfill) — are gone: every unfilled file
         // in the repo fails like any other (stage AK1b-1's, for BURN's six inputs, ended with their fill).
-        for (n in out.notFilled)
+        // Music stage V2c's exception for its two lane files (Rain in tempo alone and beside the Wipe), inputs written before the
+        // fork's runner fills them (ends with that fill: the stage's postfill takes these lines out)
+        val musV2c = setOf("v5-mml-rain", "v5-mml-rain-wipe")
+        for (n in out.notFilled) if (n.substringBefore(" (") !in musV2c)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
 
