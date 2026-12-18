@@ -1,7 +1,12 @@
 package wm.damage.core
 
+import java.net.ServerSocket
 import java.nio.file.Files
+import java.nio.file.Path
 import java.time.ZoneOffset
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,10 +16,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import wm.damage.core.bastion.AlertDelivery
+import wm.damage.core.bastion.AlertEvent
 import wm.damage.core.bastion.AlertStore
+import wm.damage.core.bastion.BastionService
+import wm.damage.core.bastion.EventKind
 import wm.damage.core.bastion.RemoteBastion
 import wm.damage.core.bastion.Severity
+import wm.damage.core.content.ContentHostServer
+import wm.damage.core.content.LocalContent
+import wm.damage.core.net.WinService
 import wm.damage.core.shell.Notifications
 import wm.damage.core.shell.ShellSettings
 
@@ -38,6 +52,40 @@ class QuietHoldTest {
         val cs = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val rb = remote(port, cs, cache, d.delivery, pingMs = 50)
         try { body(rb) } finally { rb.close(); cs.cancel() }
+    }
+
+    /** The PC's side with the real service behind it, which keeps its first `table` ask unanswered until
+     *  [answerHeld] when [holdFirstTable], and sends an `event` push of the test's own ([push]). */
+    private class HoldingHost(dir: Path, store: AlertStore, holdFirstTable: Boolean) : AutoCloseable {
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        @Volatile var line = "1 rule(s) · hub answered 12:00"
+        private val service = BastionService(store, { line }, scope)
+        private val hold = AtomicBoolean(holdFirstTable)
+        private val gate = CountDownLatch(1)
+        val taken = AtomicBoolean(false)
+        private val pushers = CopyOnWriteArrayList<WinService.Push>()
+        private val win = object : WinService {
+            override fun request(op: String, args: JsonObject): WinService.Answer {
+                if (op == BastionService.OP_TABLE && hold.compareAndSet(true, false)) { taken.set(true); gate.await() }
+                return service.request(op, args)
+            }
+            override fun attached(push: WinService.Push) { pushers += push; service.attached(push) }
+            override fun detached(push: WinService.Push) { pushers -= push; service.detached(push) }
+        }
+        val port = ServerSocket(0).use { it.localPort }
+        private val host = ContentHostServer(LocalContent(dir.resolve("books")), port, "tok",
+            win = mapOf(BastionService.WIN_ID to win))
+
+        init { host.start() }
+
+        fun answerHeld() = gate.countDown()
+
+        fun push(epoch: Long, ev: AlertEvent) {
+            val args = buildJsonObject { put("epoch", epoch); put("event", ev.toJson()) }
+            for (p in pushers) p.send(BastionService.OP_EVENT, args)
+        }
+
+        override fun close() { gate.countDown(); host.close(); service.close(); scope.cancel() }
     }
 
     @Test
@@ -210,6 +258,111 @@ class QuietHoldTest {
                 ticks(rb, 6)
                 assertEquals(listOf("fresh_full"), d.glasses.map { it.thread }, "only the held one, once")
                 assertEquals(listOf("fresh_full"), d.phone.loud().map { it.id })
+            }
+        }
+    }
+
+    /** A held alert that a changed answer reaches after the window's end is said as its release, once. The client's
+     *  first ask after a start is kept at the PC from before the raise, so its answer is a changed one; until an
+     *  answer is applied no tick releases (the copy is not yet fresh), so that answer is the first work to reach the
+     *  held alert: the order is held by it, not by timing. [inside]: the answer is handled inside the window, and the
+     *  first tick after the window's end releases. */
+    private fun keptAskAnswered(inside: Boolean) {
+        val store = AlertStore(dir.resolve("alerts.json"), pcClock::get)
+        val d = rig()
+        BastionHost(dir, store).use { h -> client(h.port, d) { rb -> synced(rb, store) } }   // delivery.json: the epoch
+        HoldingHost(dir, store, holdFirstTable = true).use { h ->
+            client(h.port, d) { rb ->
+                waitUntil(10_000, 5, { "the first table ask kept at the PC" }) { h.taken.get() }
+                store.raise("fresh_full", Severity.NORMAL, "Fresh tank nearly full", "91")
+                synced(rb, store)
+                assertEquals(setOf("fresh_full"), rb.held(), "held by its push")
+                h.line = "the kept answer"
+                if (inside) {
+                    h.answerHeld()
+                    waitUntil(10_000, 5, { "the kept answer handled (${rb.watcherLine()})" }) {
+                        rb.watcherLine() == "the kept answer" }
+                    ticks(rb, 2)
+                    assertEquals(setOf("fresh_full"), rb.held(), "still held after the answer")
+                    d.zone = ZoneOffset.ofHours(10)                          // 09:00 there: the window has ended
+                } else {
+                    d.zone = ZoneOffset.ofHours(10)
+                    ticks(rb, 3)
+                    assertEquals(emptyList(), d.glasses, "no tick releases before an answer")
+                    h.answerHeld()
+                }
+                waitUntil(10_000, 5, { "said (${d.glasses})" }) { d.glasses.isNotEmpty() }
+                ticks(rb, 6)
+                assertEquals(listOf("Fresh tank nearly full · 91 · since 09:00"), d.glasses.map { it.body },
+                    "said once, as the release")
+                assertEquals(emptySet(), rb.held())
+            }
+        }
+    }
+
+    @Test
+    fun aChangedAnswerAfterTheEndSaysTheRelease() = keptAskAnswered(inside = false)
+
+    @Test
+    fun aChangedAnswerInsideKeepsTheHoldForTheRelease() = keptAskAnswered(inside = true)
+
+    /** A held alert's own repeat that reaches the client after the window's end is said as its release, once. The
+     *  client's first answer after a start is kept at the PC until after the repeat, so no tick releases first. */
+    @Test
+    fun itsOwnRepeatAfterTheEndSaysTheRelease() {
+        val store = AlertStore(dir.resolve("alerts.json"), pcClock::get)
+        val d = rig()
+        BastionHost(dir, store).use { h ->
+            client(h.port, d) { rb ->
+                synced(rb, store)
+                store.raise("fresh_full", Severity.NORMAL, "Fresh tank nearly full", "91")
+                synced(rb, store)
+                assertEquals(setOf("fresh_full"), rb.held(), "held")
+            }
+        }
+        HoldingHost(dir, store, holdFirstTable = true).use { h ->
+            client(h.port, d) { rb ->
+                waitUntil(10_000, 5, { "the first table ask kept at the PC" }) { h.taken.get() }
+                assertEquals(setOf("fresh_full"), rb.held(), "the mark is in delivery.json")
+                d.zone = ZoneOffset.ofHours(10)                              // 09:00 there: the window has ended
+                ticks(rb, 3)
+                assertEquals(emptyList(), d.glasses, "no tick releases before an answer")
+                pcClock.addAndGet(600_000)
+                store.dueRepeats(pcClock.get(), mapOf("fresh_full" to 600_000L))
+                synced(rb, store)
+                h.line = "the kept answer"
+                h.answerHeld()
+                waitUntil(10_000, 5, { "the kept answer handled (${rb.watcherLine()})" }) {
+                    rb.watcherLine() == "the kept answer" }
+                ticks(rb, 6)
+                assertEquals(listOf("Fresh tank nearly full · 91 · since 09:00"), d.glasses.map { it.body },
+                    "said once, as the release")
+                assertEquals(emptySet(), rb.held())
+            }
+        }
+    }
+
+    /** A held NORMAL alert whose own episode turns URGENT inside the window is posted at once, as the urgent it is
+     *  (no "since"), and the window's end says nothing more. The PC's store writes a severity only at a raise from
+     *  CLEAR (a new episode), so the test's PC sends that repeat itself. */
+    @Test
+    fun aHeldAlertTurnedUrgentInsideIsPostedAtOnce() {
+        val store = AlertStore(dir.resolve("alerts.json"), pcClock::get)
+        val d = rig()
+        HoldingHost(dir, store, holdFirstTable = false).use { h ->
+            client(h.port, d) { rb ->
+                synced(rb, store)
+                val raised = requireNotNull(store.raise("fresh_full", Severity.NORMAL, "Fresh tank nearly full", "91"))
+                synced(rb, store)
+                assertEquals(setOf("fresh_full"), rb.held(), "held")
+                h.push(store.epoch, raised.copy(seq = raised.seq + 1, kind = EventKind.REPEAT, severity = Severity.URGENT,
+                    at = night + 600_000, repeatNo = 1))
+                waitUntil(10_000, 5, { "posted (${d.glasses})" }) { d.glasses.isNotEmpty() }
+                assertEquals(listOf("urgent · Fresh tank nearly full · 91 · 23:00"), d.glasses.map { it.body })
+                waitUntil(10_000, 5, { "said: the hold dropped (${rb.held()})" }) { rb.held().isEmpty() }   // published after the post
+                d.zone = ZoneOffset.ofHours(10)                              // 09:00 there: the window has ended
+                ticks(rb, 6)
+                assertEquals(1, d.glasses.size, "nothing released at the end")
             }
         }
     }
