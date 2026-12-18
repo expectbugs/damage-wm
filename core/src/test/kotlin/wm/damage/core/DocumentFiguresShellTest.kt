@@ -49,7 +49,9 @@ class DocumentFiguresShellTest {
      *  pixels — a band of noise [picW] px wide, which the glasses may stage — and, until [landed], [later] lines painted as a
      *  frame (a figure not decoded yet: no picture, not staged); landed, those are pictures too. [hook]: an end hook. */
     internal class FigWin(@Volatile var n: Int, private val pics: Set<Int> = emptySet(), private val later: Set<Int> = emptySet(),
-                          private val picW: Int = 200, private val hook: Boolean = false, @Volatile var local: Boolean = true) :
+                          private val picW: Int = 200, private val hook: Boolean = false, @Volatile var local: Boolean = true,
+                          /** A picture's level × 17 at (x, y) of line [i]'s band, in place of the noise. */
+                          private val art: ((x: Int, y: Int, i: Int) -> Int)? = null) :
         DamageWindow("doc", "Book", IconKind.FILES) {
         lateinit var tx: TextRasterizer
         @Volatile var model = DocModel()
@@ -61,7 +63,7 @@ class DocumentFiguresShellTest {
             onPastEnd = if (hook) { {} } else null, picture = { picture(it) }, local = local,
             textLine = { it !in later || landed })
         private fun paint(g: Gray8, i: Int, r: Rect) {
-            if (picture(i)) { for (y in r.y until r.bottom) for (x in r.x + 32 until r.x + 32 + picW) g[x, y] = noise(x, y - r.y, i); return }
+            if (picture(i)) { for (y in r.y until r.bottom) for (x in r.x + 32 until r.x + 32 + picW) g[x, y] = art?.invoke(x - r.x - 32, y - r.y, i) ?: noise(x, y - r.y, i); return }
             if (i in later) { g.fillRect(r.x + 32, r.y, 2, r.h, Level.FAINT); g.fillRect(r.x + 30 + picW, r.y, 2, r.h, Level.FAINT); return }
             val off = ((r.h - tx.metrics(face).let { it.ascent + it.descent }) / 2).coerceAtLeast(0)
             tx.draw(g, r.x + 16, r.y + off, "${DocumentRowsShellTest.ASCII[i % DocumentRowsShellTest.ASCII.size]} $i", face, Level.BODY)
@@ -74,6 +76,24 @@ class DocumentFiguresShellTest {
     companion object {
         /** A level 1..15 a pixel of line [i], no two lines alike (a figure's strips share no PIECE): about 1 B a pixel of RLE. */
         fun noise(x: Int, y: Int, i: Int): Int = (((x * 73856093) xor (y * 19349663) xor (i * 83492791)).ushr(11) % 15 + 1) * 17
+
+        /** A made-up drawing 400 × 150 px over lines 30..34 (30 px each): a disc, a block and a triangle at three levels,
+         *  a ramp of the 15 lit levels, and 1-px strokes (a frame line, a ring, a diagonal, a post) — the level × 17. */
+        fun drawing(x: Int, y: Int, i: Int): Int {
+            val fy = (i - 30) * 30 + y
+            val lv = when {
+                fy == 6 && x in 10..390 -> 6                                                         // a 1-px rule
+                (x - 70) * (x - 70) + (fy - 75) * (fy - 75) in 3_481..3_600 -> 5                     // a 1-px ring, r 60
+                (x - 70) * (x - 70) + (fy - 75) * (fy - 75) <= 2_025 -> 15                           // a disc, r 45
+                x == 240 && fy in 20..118 -> 4                                                       // a 1-px post
+                x in 140..230 && fy in 30..110 && kotlin.math.abs((x - 140) * 80 - (fy - 30) * 90) < 90 -> 15  // a 1-px diagonal
+                x in 140..230 && fy in 30..110 -> 8                                                  // a block
+                fy in 20..118 && x in 255..385 && kotlin.math.abs(x - 320) * 98 <= (fy - 20) * 65 -> 11   // a triangle
+                fy in 126..145 && x in 10..389 -> 1 + (x - 10) * 15 / 380                            // a ramp, 1..15
+                else -> 0
+            }
+            return lv * 17
+        }
     }
 
     private fun rig(win: FigWin, tweak: (ShellSettings) -> ShellSettings = { it }) =
@@ -192,40 +212,76 @@ class DocumentFiguresShellTest {
         } finally { r.onImage = null; r.close() }
     }
 
-    /** Pin: a document whose window of 64 and of 32 lines does not fit the space (a 28-line figure, Reader's tallest fit,
-     *  at about 5.5 KB a line) is staged at 16, each step said; the top line stands where a notch down lands inside the
-     *  window, and the glasses draw it. A document with an end hook (Tmux's history's form) keeps its count, its lines
-     *  less the last, at every rung. Unfixed: 48, then 32, then not bound. */
+    /** Pin: a document whose window of 64 lines does not fit the space (two figures 360 px wide, about 10.8 KB a line of
+     *  RLE) steps down the long list's sizes, 48 then 32, each said, its count (an end hook's: its lines less the last)
+     *  the same at every one, and is bound at 32 round the top line; the window's move onto the lower figure is a new
+     *  staging, said ("a full staging is owed"), never a write in place ("window moved"), of the size reached. A
+     *  document whose figure fits none of them is not bound, said once; the phone draws the notch onto the figure at one
+     *  frame, coarse and then whole, and the glass equals the phone's paint at the end. Unfixed: 32 then 16 (no 48), bound
+     *  at 16. */
     @Test
-    fun aDocumentsWindowGoesPast32To16AndItsHookedCountHolds_S3(): Unit = virtualTest {
-        val win = FigWin(200, pics = (60..87).toSet(), hook = true).also { it.model.topLine = 58 }
+    fun aDocumentsWindowStepsDownTo32AndPastItThePhoneDrawsTheFigure_S3(): Unit = virtualTest {
+        val win = FigWin(200, pics = (30..37).toSet() + (70..73).toSet(), picW = 360, hook = true).also { it.model.topLine = 50 }
         val r = rig(win)
         try {
             r.up()
             r.open("doc")
-            r.windowBound("the document at the tall figure")
+            r.windowBound("the document between two figures")
             val ms = staging(r)
             val w = assertNotNull(ms.window)
             val tried = r.notes("liststage").filter { "is tried" in it }
-            println("S3 the ladder at 352 (simulator, measured, DocumentFiguresShellTest): ${tried.map { it.substringAfterLast("— ") }}; bound at ${w.size} lines, ${ms.bytes} B")
-            assertTrue(tried.any { "a window of 32 is tried" in it } && tried.any { "a window of 16 is tried" in it }, "each rung said: $tried")
-            assertTrue(tried.all { "of its 199 rows" in it }, "the hooked count, its lines less the last, at every rung: $tried")
-            assertEquals(199, w.total, "the hooked count at the staged rung")
-            assertTrue(w.size <= 16, "a window past 32: ${w.size}")
-            assertEquals(58, w.rowAt(r.row()), "the top line")
-            assertTrue(r.row() + 5 < ms.count, "a notch down lands inside the window (cursor ${r.row()} of ${ms.count})")
-            // a window of 16 is due after one notch (its margin is the notch): the glasses draw it, then the window moves
-            r.done("before the notch")
-            val at = r.right.size
-            val s = r.fire(CfwModes.EV_UPROLL)
-            r.until("the top line moved from 58") { r.onLoop { win.model.topLine } != 58 }
-            delay(1_500)
-            r.done("after the notch")
-            assertEquals(63, r.onLoop { win.model.topLine })
-            assertTrue(r.since(at).any { ss -> ss.any { r.isCommit(it, s) } }, "a notch down onto the figure, drawn by the glasses: a COMMIT of its S")
-            val c = r.row()
-            assertEquals(63, r.onLoop { r.shell.windowListBinding.staging?.window?.rowAt(c) }, "the window round the top line after it")
+            println("S3 the sizes at 352 (simulator, measured, DocumentFiguresShellTest): ${tried.map { it.substringAfterLast("— ") }}; bound at ${w.size} lines, ${ms.bytes} B")
+            assertEquals(listOf("a window of 48 is tried", "a window of 32 is tried"), tried.map { it.substringAfterLast("— ") }, "each size said: $tried")
+            assertTrue(tried.all { "of its 199 rows" in it }, "the hooked count, its lines less the last, at every size: $tried")
+            assertEquals(199 to 32, w.total to w.size, "the hooked count at 32")
+            assertEquals(50, w.rowAt(r.row()), "the top line")
+            assertTrue((30..37).none { w.slotOf(it) != null } && (70..73).none { w.slotOf(it) != null }, "no figure line in ${w.first}..${w.first + w.size - 1}")
+            lists.notch(r, CfwModes.EV_UPROLL, "a notch down, drawn by the glasses")
+            // the next notch brings the top line within the margin (6) of the window's inner end: the window round line 60
+            // holds the lower figure's lines, whose pictures no text line's room takes
+            val staged = r.notes("liststage").count { it.startsWith("staged") }
+            val moved = r.notes("liststage").count { it.startsWith("window moved") }
+            r.fire(CfwModes.EV_UPROLL)
+            r.until("a staging round line 60 holds the lower figure") {
+                r.onLoop { r.shell.windowListBinding.staging }?.window?.let { it.slotOf(60) != null && (70..73).all { i -> it.slotOf(i) != null } } == true }
+            r.windowBound("the window round line 60")
+            val ms2 = staging(r)
+            val drop = r.notes("liststage").filter { it.startsWith("dropped — a full staging is owed") }
+            println("S3 a window move onto a figure at 32 (simulator, measured, DocumentFiguresShellTest): ${drop.lastOrNull()}; a new staging of ${ms2.window!!.size} lines, ${ms2.bytes} B")
+            assertEquals(1, drop.size, "the move is a new staging, said: ${r.notes("liststage").takeLast(5)}")
+            assertEquals(moved, r.notes("liststage").count { it.startsWith("window moved") }, "never a write in place")
+            assertEquals(staged + 1, r.notes("liststage").count { it.startsWith("staged") }, "one new staging")
+            assertEquals(32, ms2.window!!.size, "the size reached is kept")
+            assertEquals(60, r.onLoop { win.model.topLine })
         } finally { r.close() }
+
+        // a 28-line figure 200 px wide round the top line: 64, 48 and 32 lines do not fit — not bound, said once
+        val tall = FigWin(200, pics = (60..87).toSet(), hook = true).also { it.model.topLine = 58 }
+        val r2 = rig(tall) { it.copy(depth = 0, slideFrames = "off", pageStaging = "off") }
+        try {
+            r2.up()
+            r2.open("doc")
+            r2.until("the document refused") { r2.notes("liststage").any { "rows cannot be staged" in it } }
+            r2.done("refused")
+            val tried = r2.notes("liststage").filter { "is tried" in it }
+            assertEquals(listOf("a window of 48 is tried", "a window of 32 is tried"), tried.map { it.substringAfterLast("— ") }, "each size said: $tried")
+            assertTrue(tried.all { "of its 199 rows" in it }, "the hooked count at every size: $tried")
+            assertEquals(null, r2.onLoop { r2.shell.windowBoundForTest().first }, "not bound")
+            val body = r2.onLoop { r2.shell.docRegion(tall.view() as WindowView.DocView) }
+            val rects = (3..7).map { Rect(body.x, body.y + it * 30, body.w, 30) }          // lines 66..70 at top 63: the strip
+            val states = shown(r2, rects, "the phone's notch onto the figure") {
+                r2.fire(CfwModes.EV_UPROLL)
+                r2.until("the phone's notch") { r2.onLoop { tall.model.topLine } == 63 }
+            }
+            r2.done("after the notch")
+            val i = states.indexOf(coarseOf(r2, rects))
+            println("S3 a notch onto a figure that fits no window, one frame (simulator, measured, DocumentFiguresShellTest): ${states.size} states, coarse at $i")
+            assertTrue(i in 1 until states.size - 1, "the entering figure coarse first: ${states.size} states, coarse at $i")
+            assertEquals(states.last(), states[i + 1], "then whole")
+            assertEquals(1, r2.notes("liststage").count { "rows cannot be staged" in it }, "said once: ${r2.notes("liststage").takeLast(4)}")
+            assertEquals(levels(r2.onLoop { r2.shell.comp.composed.copy() }, rects), levels(r2.panel(false), rects), "the glass is the phone's paint")
+            r2.assertOracle("the phone's notch onto the figure")
+        } finally { r2.close() }
     }
 
     /** The coarse form the contract names: each 4×4 block of [r] on the grid from ([ox], [oy]) the mean of its pixels on a
@@ -289,15 +345,58 @@ class DocumentFiguresShellTest {
             val i = states.indexOf(coarseOf(r, rects))
             assertTrue(i in 1 until states.size - 1, "the coarse picture first: ${states.size} states, coarse at $i")
             assertEquals(full, states[i + 1], "the next state the full picture")
-            // DAMAGE_S3_PNG names a directory: RIGHT's panel with the figure coarse, then whole, at 1× (640×480)
+            // DAMAGE_S3_PNG names a directory: RIGHT's panel with the figure coarse, then whole, at 1× (640×480) — the noise,
+            // then a made-up drawing ([drawing]) in its place, which shows how a coarse picture reads
             System.getenv("DAMAGE_S3_PNG")?.let { dir ->
                 val d = java.io.File(dir).also { it.mkdirs() }
                 png(panels[i], java.io.File(d, "figure-coarse.png")); png(panels.last(), java.io.File(d, "figure-full.png"))
-                println("S3 wrote ${d.absolutePath}/figure-coarse.png and figure-full.png (${panels.last().w}×${panels.last().h}, simulator)")
+                val art = FigWin(200, pics = (30..34).toSet(), picW = 400, local = false, art = { x, y, i -> drawing(x, y, i) })
+                val ra = rig(art) { it.copy(depth = 0) }
+                try {
+                    ra.up(); ra.open("doc"); ra.settle("open")
+                    val pa = ArrayList<Gray8>()
+                    val sa = shown(ra, rects, "the jump", pa) { ra.onLoop { art.model.topLine = 28; ra.shell.composeContent() } }
+                    val ia = sa.indexOf(coarseOf(ra, rects))
+                    assertTrue(ia in 1 until sa.size - 1, "the drawing coarse first: ${sa.size} states, coarse at $ia")
+                    png(pa[ia], java.io.File(d, "figure2-coarse.png")); png(pa.last(), java.io.File(d, "figure2-full.png"))
+                } finally { ra.close() }
+                println("S3 wrote ${d.absolutePath}/figure-coarse.png, figure-full.png, figure2-coarse.png and figure2-full.png (${panels.last().w}×${panels.last().h}, simulator)")
             }
             println("S3 a compose with a figure in view at 352 (simulator, measured, DocumentFiguresShellTest): ${r.right.drop(at).map { it.size }} B")
             val again = shown(r, rects, "the same place again") { r.onLoop { r.shell.composeContent() } }
             assertEquals(listOf(full), again, "nothing coarse where the glasses show the picture")
+        } finally { r.close() }
+    }
+
+    /** A figure filling the view of a bound document, then another window's list (the document's staging parked) and
+     *  back: the return's compose sends the figure coarse (the glasses show the other list) and owes the fill; the parked
+     *  staging is taken back, no line is marked changed and nothing is staged again. A compose that owes the fill does not
+     *  compare the document's staged lines (`FIRMWARE.md` §7.11); on this path the return's compose compares none
+     *  either way (its staged front comes back with the poll), so the unfixed tree passes it too. */
+    @Test
+    fun aReturnToAFigureFillingTheViewKeepsItsParkedStaging_S3(): Unit = virtualTest {
+        val win = FigWin(200, pics = (20..31).toSet(), picW = 100).also { it.model.topLine = 22 }
+        val lw = WindowListShellTest.Win("lw", "Listy", n = 12, list = true)
+        val r = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = CodeFace(), extra = listOf(win, lw),
+            tweak = { it.copy(pageStaging = "off") }).also { win.tx = it.ct }
+        try {
+            r.up()
+            r.open("doc")
+            r.windowBound("the figure filling the view")
+            val ms = staging(r)
+            assertTrue((22..29).all { ms.window!!.slotOf(it) != null }, "the visible lines are the figure's, staged")
+            r.open("lw")
+            r.windowBound("the other window's list")
+            val staged = r.notes("liststage").count { it.startsWith("staged") }
+            val marks = r.onLoop { r.shell.windowListBinding.composeMarks }
+            assertTrue(r.onLoop { r.shell.services.openWindow("doc", null); r.shell.docFillOwed }, "the return's compose sent the figure coarse, the fill owed")
+            r.until("doc in front") { r.onLoop { r.shell.currentWindowId() } == "doc" }
+            r.windowBound("back at the figure")
+            r.done("back")
+            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the parked staging taken back: ${r.notes("liststage").takeLast(5)}")
+            assertEquals(marks, r.onLoop { r.shell.windowListBinding.composeMarks }, "no line marked changed")
+            assertEquals(staged, r.notes("liststage").count { it.startsWith("staged") }, "nothing staged again")
+            lists.notch(r, CfwModes.EV_UPROLL, "a notch in the figure after the return")
         } finally { r.close() }
     }
 

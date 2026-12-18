@@ -2903,6 +2903,8 @@ class Shell(
             val ms = listBind.staging
             val f = (if (ms != null) stagedFront() else windowFront()) ?: return
             if (contentWindow() !== f.w) return
+            // a document's picture lines this compose sent coarse are compared by the fill's compose, which owes nothing
+            if (f.doc != null && docFillOwed) return
             val l = layout
             val rr = refusedRows?.takeIf { ms == null && it.second == f.id && it.third == l && it.first.size == f.v.rowCount() }
             val ref: Any = (if (ms != null && ms.layout == l) ms else rr?.first) ?: run { bandSeen = null; return }
@@ -3552,9 +3554,7 @@ class Shell(
             return true
         } catch (e: wm.damage.core.geom.LintError) {
             // §8.9 "A long list": the space alone asks for a window of fewer rows, of a list of 33 to 64 rows too; any other refusal ends it
-            // a document's: 32, 16, then the visible lines + a notch (§8.9 "A document on text rows")
-            val fewer = if (form == wm.damage.core.motion.ListForm.MAIN_BANDS || e !is ListStaging.DoesNotFit) null
-                else if (docW != null) RowWindow.docSmaller(n, docW.shape.visible + docW.shape.step) else RowWindow.smaller(n)
+            val fewer = if (form != wm.damage.core.motion.ListForm.MAIN_BANDS && e is ListStaging.DoesNotFit) RowWindow.smaller(n) else null
             if (fewer != null) {
                 note((if (win == null) "its $total rows do not fit" else "a window of $n of its $total rows does not fit") + ": ${e.message} — a window of $fewer is tried")
                 longFor = longOf; longSize = fewer

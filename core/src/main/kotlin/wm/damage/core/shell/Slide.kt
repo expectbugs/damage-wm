@@ -205,8 +205,7 @@ class Slide(
          *  (16 px) stays under it; a document's or a terminal's strip does not. */
         const val SPLIT_FILL_PX = 12_000
 
-        /** [r] of [g] made coarse in place (`FIRMWARE.md` §7.11 "A figure's coarse picture"; the sizing read's 4×4 blocks
-         *  of 16 levels): each block of the 4-px grid from ([ox], [oy]), cut to [r], the mean of its pixels on a level. */
+        /** [r] of [g] made coarse in place (`FIRMWARE.md` §7.11 "A figure's coarse picture": 4×4 blocks of 16 levels): each block of the 4-px grid from ([ox], [oy]), cut to [r], the mean of its pixels on a level. */
         fun coarsen(g: Gray8, r: Rect, ox: Int, oy: Int) {
             var by = oy + Math.floorDiv(r.y - oy, 4) * 4
             while (by < r.bottom) {

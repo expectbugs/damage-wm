@@ -2592,9 +2592,13 @@ one-period wait; with this it is drawn a few ms late.
   draws a notch or composes the body and a line it paints as a picture enters that the glasses do not already show and
   no staged record holds — a strip of 12,000 px or more, as the split of `Slide fill` — the first flush carries that
   line coarse (each 4×4 block, anchored at the line's corner, the mean of its pixels at 16 levels) and the next flush
-  the full picture. Never staged on the glasses, never while the document is bound (the glasses draw its notches from
-  its records), never with `Slide fill` = whole or a surface floating on the content; a figure not yet decoded keeps
-  its frame.
+  the full picture. At `Slide frames` = off a notch is one flush, the translation with the entering figure coarse, and
+  the next flush the full picture (824 B, then 10,202 B: a 7-line figure 200 px wide at 352, simulator, measured); at
+  more frames each frame's strip goes out coarse and the next frame fills it. Never staged on the glasses, and never sent where the glasses draw the notch (inside a bound
+  document's window they draw it from its records, and a compose while it is bound makes nothing coarse); a notch the
+  phone draws at a bound document's staged edge sends an entering figure coarse, and the fill follows. A compose that
+  sends it coarse does not compare the document's staged lines with what it drew (§8.9); the fill's compose does. Never
+  with `Slide fill` = whole or a surface floating on the content; a figure not yet decoded keeps its frame.
 - **A window's list under a transition** (decisions DA (c) 1, DK 1, GC 1–3, 5): from the act to the run's end a
   window's list that has no counted staging is painted a row per idle turn (the atlas takes the characters its rows
   draw under the Pacing rule above); under a run whose effect does not hold the cache it is then laid out and its
@@ -3384,18 +3388,24 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   (pitch the line height, never RING), the face block, one record per staged line, two pan slots; no band table, no
   band forms, no press. *Its face block* is a window's list's, its line face the one that draws the most characters of
   its lines; any other character is a PIECE in its record's own room, the room a window's list's records have.
-  *Its lines are always a window* (*A long list*, below): at most 64 consecutive lines (where the space is short 32,
-  then 16, then the visible lines + its lines a notch, each said), never counted round the end. *A figure's line*
+  *Its lines are always a window* (*A long list*, below): at most 64 consecutive lines (48, then 32, where the space is
+  short, each said; the size reached is kept, as a long list's, while the document's layout and line count stand — for
+  Reader, the book — until the next session), never counted round the end. Where 32 lines do not fit either the
+  document is not bound: said once in `liststage`, and the phone draws its notches, a figure coarse first (§7.11 "A
+  figure's coarse picture"). *A figure's line*
   that the view paints as a picture with its pixels is staged as one PIECE of its painted line (§8.4), its picture in
   the face block as every PIECE's (its record names it, so the rooms are a window's list's). A line the view draws as a frame (a
   figure not yet decoded) or as a failed decode's words is not staged: the window lies inside the run of staged lines
   round the top line, cut at such a line and at the document's ends, and a run of fewer than the visible lines + its
-  lines a notch is not bound (the glasses could draw no notch inside it). Where the window's count is under twice its
-  lines a notch, the top line stands where a notch down still lands inside it (a notch up from there is the staged
-  edge). The window keeps the size it was asked at: in each run it holds that many lines or
+  lines a notch is not bound (the glasses could draw no notch inside it). The window keeps the size it was asked at: in
+  each run it holds that many lines or
   the whole run, so after a short run between two figures the next run's window is of 64 lines again. *The rebase* is
   the long list's, its window clamped to the run, and a document's margin is at least its lines a notch (a notch inside
-  the bound lines never meets the staged edge before the window moves). A top line with no window round it (its visible
+  the bound lines never meets the staged edge before the window moves). A move that gains a picture line is a new
+  staging, never a write in place (a picture does not fit a text line's room; the window is unbound until it lands): at
+  64 lines once for each figure that enters a window (a whole staging: 62,964 B for 64 lines holding a 7-line figure
+  200 px wide at 352; a move at 32 onto four figure lines 360 px wide, 55,424 B; simulator, measured,
+  `DocumentFiguresShellTest`); at a smaller size each move that gains one. A top line with no window round it (its visible
   lines hold a figure, or its run is too short) is no list in front — nothing waits for it, the wheel's block and its
   writes included — and leaves the staging as it stands and unbound, its notches the phone's, as today, until the top
   line is back inside the window or in a run the window moves to; a run that holds another size is a new staging —
