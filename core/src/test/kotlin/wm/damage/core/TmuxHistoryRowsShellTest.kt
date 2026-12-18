@@ -239,18 +239,23 @@ class TmuxHistoryRowsShellTest {
                 assertEquals("claude · history −5", r.onLoop { t.win.title() }, "stage $stage: one notch back from the live edge")
                 val doc = t.doc()
                 val top = r.onLoop { doc.model.topLine }
+                // read before the notch, asserted after it: the notch's own outcome is the pin's first word
+                var counted: Pair<Int, Int?>? = null
                 if (stage == 6) {
                     r.windowBound("the history")
                     val ms = staging(r)
                     val w = assertNotNull(ms.window)
-                    assertEquals(top + 4, w.rowAt(ms.count - 1), "the last counted top line is the one before the last")
-                    assertNull(w.cursorOf(top + 5), "the last top line is no cursor of the glasses'")
+                    counted = w.rowAt(ms.count - 1) to w.cursorOf(top + 5)
                 }
                 r.fire(CfwModes.EV_UPROLL)
                 r.until("stage $stage: the live pane") { r.onLoop { t.win.title() } == "claude" }
                 r.done("stage $stage: the live edge")
                 for (a in Arm.entries) assertNull(synchronized(r.sim) { r.sim.motionForTest(a).slots[ListStaging.SLOT] }, "stage $stage: $a drew nothing in slot 0")
                 r.assertOracle("stage $stage: the live pane")
+                if (counted != null) {
+                    assertEquals(top + 4, counted.first, "the last counted top line is the one before the last")
+                    assertNull(counted.second, "the last top line is no cursor of the glasses'")
+                }
             } finally { t.close() }
         }
     }
