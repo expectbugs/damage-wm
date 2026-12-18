@@ -2576,10 +2576,13 @@ one-period wait; with this it is drawn a few ms late.
   the window gives a reason (`unbound`): Files' image and PDF page (its lines are strips of a picture) and Torrents'
   details (a moving transfer's numbers change at each snapshot, faster than its lines are staged again); the reason is
   said once while it stands, naming the window by its id. Reader, Files' text (its text and its PDF text), Games'
-  character, bankroll and hand history, Music's track info and Torrents' tracker page may be bound (where their lines
-  run past the visible ones and a notch). A site opens a fresh `DocModel` for each document it shows (another file,
-  character, hand, release or track): the staging is keyed on the model, so another document with the same line count
-  is a new staging, never the last one's rows offered again. Reader keeps one model for every book: another book is a
+  character, bankroll and hand history, Music's track info, Torrents' tracker page and Tmux's history may be bound (where
+  their lines run past the visible ones and a notch). **A document with an end hook** (Tmux's history: the notch toward
+  the end that reaches its last top line returns to the live pane, `onPastEnd`) is a list of its lines less the last:
+  LIST counts one less at its end window, so that notch lands outside the count — the staged edge (§6.4) — and the
+  phone runs the hook as below stage 6; the glasses never draw the last top line. A site opens a fresh `DocModel` for
+  each document it shows (another file, character, hand, release, track or history): the staging is keyed on the model,
+  so another document with the same line count is a new staging, never the last one's rows offered again. Reader keeps one model for every book: another book is a
   relayout, which changes the line count or the line height, so the poll drops the staging.
 - **A window's list under a transition** (decisions DA (c) 1, DK 1, GC 1–3, 5): from the act to the run's end a
   window's list that has no counted staging is painted a row per idle turn (the atlas takes the characters its rows
