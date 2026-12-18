@@ -134,8 +134,9 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         line.fits(heard(nowMs), if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) &&
         lanes.openTags.map { it.second }.let { open -> Arm.entries.all { a -> (0..1).any { s -> sim.motionTagIn(a, s)?.let { it in open && (tagPics[it] ?: 0) > 0 } == true } } }
 
-    /** The window's answer; a Wipe rig's keeps each program's T by its place ([planT]). */
-    fun spec(): LaneSpec? = windowSpec()?.let { s -> if (!wipe) s else
+    /** The window's answer; a Wipe rig's and a rain rig's keep each program's T by its place ([planT]): their stretches are of
+     *  their own lengths. */
+    fun spec(): LaneSpec? = windowSpec()?.let { s -> if (!wipe && bars != "Rain in tempo") s else
         LaneSpec(s.key, s.rects, s.period, s.steps, s.tracks, s.statics, s.glyphs, s.passSegs, s.ahead) { at -> plans++; s.plan(at)?.also { planT[at.at4] = it.program.T; planPics[at.at4] = it.pictures.size } } }
 
     private fun windowSpec(): LaneSpec? {
