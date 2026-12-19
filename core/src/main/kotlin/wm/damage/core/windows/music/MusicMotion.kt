@@ -536,6 +536,9 @@ object MusicMotion {
         val tracks: List<Int>
         fun tableBytes(steps: Int): Int
         fun draw(b: Motion.ProgramBuilder, recs: List<Motion.Source.Record>, font: Motion.Font?, h0: Long, steps: Int, stepMs: Double, d: Int, take: (Int) -> Int)
+        /** The steps of its own set's stretch whose step 1 shows the song at [h0], [most] at the most (the room's T; [stripLanes]
+         *  asks it, beside the Wipe the Wipe's lines decide): a set whose last step must land on a place of its own says so. */
+        fun stretchSteps(h0: Long, most: Int, stepMs: Double): Int = most
     }
 
     /** The bars in a set: Music Mode's [strip] as [n] bars ([mirror]), drawn from [data]. [steps] keeps each bar's
@@ -555,11 +558,11 @@ object MusicMotion {
     }
 
     /** The visualizer's words whose strip is one of the glasses' sets ([stripSet]); Scope's lanes are its own. */
-    val STRIP_WORDS = listOf("Bars", "Mirror bars", "Meter", "Pulse", "Depth spectrum", "Speaker ring")
+    val STRIP_WORDS = listOf("Bars", "Mirror bars", "Meter", "Pulse", "Depth spectrum", "Speaker ring", "Rain in tempo")
 
     /** The set the visualizer's word [viz] makes of Music Mode's [strip] over the track's [data] (the window, the rehearsal's
      *  rig and the lane rig ask this one function): the bars over the band frames, their count the card's bar ([cardBar]) and
-     *  the Wipe in play ([wipe]) give; the meter and Pulse over the RMS envelope; the speaker ring over the band frames. Null where [data] lacks what the set reads,
+     *  the Wipe in play ([wipe]) give; the meter, Pulse and Rain in tempo over the RMS envelope; Depth spectrum and the speaker ring over the band frames. Null where [data] lacks what the set reads,
      *  and for a word not in [STRIP_WORDS]. */
     fun stripSet(viz: String, strip: Rect, data: VizData, cardBar: Boolean, wipe: Boolean): StripSet? {
         val bands = data.frameCount > 0 && data.bands > 0
@@ -570,6 +573,7 @@ object MusicMotion {
             "Pulse" -> if (rms) PulseSet(strip, data) else null
             "Depth spectrum" -> if (bands) DepthSet(strip, data) else null
             "Speaker ring" -> if (bands) RingSet(strip, data) else null
+            "Rain in tempo" -> if (rms) RainSet(strip, data) else null
             else -> null
         }
     }
@@ -635,13 +639,15 @@ object MusicMotion {
             val h = heard(at.stepOneMs)
             val h0 = if (place.kept(at.first, h)) place.h0 else place.lay(at.first, h)
             var o4 = at.tables4
-            val grow = bar?.let { barGrowth(it.rect.w, it.durMs, SCOPE_PERIOD, at.steps) } ?: 0
+            // the set's own stretch (the room's T, or where its last step must land: [StripSet.stretchSteps])
+            val n = set.stretchSteps(h0, at.steps, at.stepMs)
+            val grow = bar?.let { barGrowth(it.rect.w, it.durMs, SCOPE_PERIOD, n) } ?: 0
             val prog = Motion.program2(at.at4, at.fx, own = true, records = at.statics) {
-                if (at.box != null) WindowLanes.passThrough(this, at.box, at.steps)
-                if (bar != null) barTrack(this, at.statics[0], bar.rect, at.d, bar.unlit, grow, at.steps, 0)
-                set.draw(this, at.statics.takeLast(set.statics.size), at.font, h0, at.steps, at.stepMs, at.d) { b -> o4.also { o4 += pad(b) / 4 } }
+                if (at.box != null) WindowLanes.passThrough(this, at.box, n)
+                if (bar != null) barTrack(this, at.statics[0], bar.rect, at.d, bar.unlit, grow, n, 0)
+                set.draw(this, at.statics.takeLast(set.statics.size), at.font, h0, n, at.stepMs, at.d) { b -> o4.also { o4 += pad(b) / 4 } }
             }
-            LanePlan(prog, bar?.let { barParams(it.rect, at.d, h, it.durMs, grow, at.steps) } ?: IntArray(4), notBefore = place.notBefore(at.first, at.stepOneMs, h))
+            LanePlan(prog, bar?.let { barParams(it.rect, at.d, h, it.durMs, grow, n) } ?: IntArray(4), notBefore = place.notBefore(at.first, at.stepOneMs, h))
         }
     }
 
@@ -799,6 +805,71 @@ object MusicMotion {
         b.track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.None) {
             draw(unit, xL, m.cy, dx = dxL, n = steps, xR = xR, dxR = dxR, ease = s.ease, lvl0 = m.level(s.q0), lvl1 = m.level(s.qT),
                 w0 = m.w(s.q0), w1 = m.w(s.qT), h0 = m.h(s.q0), h1 = m.h(s.qT), anchor = 1, hAnchor = 1)
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- Rain in tempo
+    /** Rain's track: one GLYPHS RAIN — 1, so 3 beside the card's bar or the Wipe and 4 beside both. */
+    val RAIN_TRACKS = listOf(1)
+    /** A rain record's bytes (`FIRMWARE.md` §7.6). */
+    const val RAIN_RECORD_BYTES = 16
+
+    /** Rain in tempo in a set: Music Mode's [strip] (on the grid) as [RainViz] places its heads, drawn as glyphs from the area's
+     *  font ([glyphs]: [RainViz.glyphs]) by ONE rain track (reveal 0: not in place, so any track of a bound or owning program
+     *  may hold it, §7.2) on ONE table of [RainViz.e]. A rain segment ends at E[n] = 4096 (§5.4), its step T lighting nothing
+     *  (§7.6), so its own set ends each stretch where the function itself is drained ([stretchSteps]: a fall's last step or
+     *  the dark) — no step at a seam is without the rain the song has there. Beside the Wipe the Wipe's lines set the
+     *  stretch, and its step T is drained whatever the song has. [laid] keeps the stretches it drew last, read by the
+     *  rehearsal's check ([BarsRehearsal]); the stretch asked last is kept as every set keeps it. */
+    class RainSet(override val strip: Rect, val data: VizData) : StripSet {
+        init {
+            if (strip.w < Viz.MIN_W || strip.h < Viz.MIN_H || strip != Rect(Geometry.snapX(strip.x), Geometry.snapY(strip.y), Geometry.snapX(strip.w), Geometry.snapY(strip.h)))
+                throw LintError("Rain in tempo's lane strip $strip is not on the 4x2 grid or under ${Viz.MIN_W}x${Viz.MIN_H}")
+        }
+        val geo = RainViz.Geo(strip)
+        override val key: List<Any> get() = listOf("Rain", strip, data)
+        override val what = "rain"
+        override val statics: List<Gray8> = emptyList()
+        override val glyphs: Map<Int, TextureCache.Image> by lazy { RainViz.glyphs() }
+        override val tracks: List<Int> = RAIN_TRACKS
+        /** The one table, the rain record and its alphabet. */
+        override fun tableBytes(steps: Int): Int = pad(2 + 2 * steps) + RAIN_RECORD_BYTES + pad(1 + RainViz.CODES.size)
+        /** The most steps up to [most] whose last step's place the function drains; [most] where none does (a room under one
+         *  fall's length — never at the strip's sizes, whose T is 255). */
+        override fun stretchSteps(h0: Long, most: Int, stepMs: Double): Int =
+            (most downTo 1).firstOrNull { RainViz.e(data, place(h0, it, stepMs)) == 4096 } ?: most
+        override fun draw(b: Motion.ProgramBuilder, recs: List<Motion.Source.Record>, font: Motion.Font?, h0: Long, steps: Int, stepMs: Double, d: Int, take: (Int) -> Int) =
+            rainTrack(b, this, font ?: throw LintError("Rain in tempo's set has no font in its area"), eases(h0, steps, stepMs), d, steps, take)
+        /** Step [j]'s place (1..T) in a stretch whose step 1 shows [h0]. */
+        fun place(h0: Long, j: Int, stepMs: Double): Long = h0 + Math.round((j - 1) * stepMs)
+        /** One stretch as drawn: step 1's place, the period and E[1..T]. */
+        class Laid(val h0: Long, val stepMs: Double, val e: IntArray)
+        /** The stretches drawn last (four: the drawing one, the one laid after it, and room for a re-plan), newest last. */
+        val laid = ArrayDeque<Laid>()
+        /** The stretch drawn last that holds [pos] within half a step, and the step there (1..T); null: none. */
+        fun laidAt(pos: Long): Pair<Laid, Int>? = laid.reversed().firstNotNullOfOrNull { l ->
+            val j = Math.round((pos - l.h0) / l.stepMs).toInt() + 1
+            if (j in 1..l.e.size && kotlin.math.abs(pos - place(l.h0, j, l.stepMs)) <= l.stepMs / 2) l to j else null
+        }
+        /** E[1..T] (step j at the place h0 + (j − 1)·P): [RainViz.e] there, and 4096 at step T (§5.4). */
+        fun eases(h0: Long, steps: Int, stepMs: Double): IntArray = laid.lastOrNull()?.takeIf { it.h0 == h0 && it.e.size == steps && it.stepMs == stepMs }?.e
+            ?: IntArray(steps) { j -> if (j == steps - 1) 4096 else RainViz.e(data, place(h0, j + 1, stepMs)) }.also { e ->
+                laid.removeAll { it.h0 == h0 }
+                laid.addLast(Laid(h0, stepMs, e)); while (laid.size > 4) laid.removeFirst()
+            }
+    }
+
+    /** Rain's track at disparity [d] over the strip on level 0: one GLYPHS RAIN of [steps] steps on the table of [e] — its record
+     *  ([RainViz]'s columns, cells, trail, levels, spread and flicker, reveal 0, fill 0) over [font] and the codes' alphabet, all
+     *  placed by [take] after the table; the columns centred ([RainViz.Geo.x0]: X is an offset from the track's area, §7.6). */
+    fun rainTrack(b: Motion.ProgramBuilder, set: RainSet, font: Motion.Font, e: IntArray, d: Int, steps: Int, take: (Int) -> Int) {
+        val g = set.geo; val a = set.strip
+        val table = Motion.Ease.table(take(2 + 2 * steps), e)
+        val rain = Motion.Rain(take(RAIN_RECORD_BYTES), g.cols, RainViz.TRAIL, RainViz.CW, RainViz.CH, font,
+            Motion.Alphabet(take(1 + RainViz.CODES.size), RainViz.CODES), headLvl = RainViz.HEAD_LV, tailLvl = RainViz.TAIL_LV, reveal = 0,
+            fillLvl = 0, spread = g.spread, flicker = RainViz.FLICKER)
+        b.track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.Level(0)) {
+            rain(rain, n = steps, ease = table, x = g.x0 - a.x, xR = g.x0 - a.x, seed = RainViz.SEED)
         }
     }
 

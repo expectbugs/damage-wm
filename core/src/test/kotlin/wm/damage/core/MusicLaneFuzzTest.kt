@@ -35,10 +35,12 @@ class MusicLaneFuzzTest {
      *  bar (7 tracks) and beside the Wipe and the card's bar (8), its lines decided as the bars' are. Stage V1c adds PULSEBAR and
      *  PULSEWIPE: Pulse under the card's bar (4 tracks) and beside the Wipe and the card's bar (5), the same way. Stage V2a adds
      *  DEPTHBAR and DEPTHWIPE: Depth spectrum under the card's bar (5 tracks) and beside the Wipe and the card's bar (6). RINGBAR
-     *  and RINGWIPE: the speaker ring under the card's bar (3 tracks) and beside the Wipe and the card's bar (4), the same way. */
+     *  and RINGWIPE: the speaker ring under the card's bar (3 tracks) and beside the Wipe and the card's bar (4), the same way. RAINBAR
+     *  and RAINWIPE: Rain in tempo under the card's bar (3 tracks; each stretch ending where the rain is drained, so of its own
+     *  length up to 255) and beside the Wipe and the card's bar (4), the same way. */
     enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T), WIPE(34, 120), WIPEBAR(34, 120),
         BARS(34, 255), MIRRORBAR(34, 255), WIPEBARS(34, 120), METERBAR(34, 255), METERWIPE(34, 120), PULSEBAR(34, 255), PULSEWIPE(34, 120),
-        DEPTHBAR(34, 255), DEPTHWIPE(34, 120), RINGBAR(34, 255), RINGWIPE(34, 120) }
+        DEPTHBAR(34, 255), DEPTHWIPE(34, 120), RINGBAR(34, 255), RINGWIPE(34, 120), RAINBAR(34, 255), RAINWIPE(34, 120) }
 
     private fun lenMs(t: Timing) = t.steps * t.period * 1000L / 1024
 
@@ -328,10 +330,10 @@ class MusicLaneFuzzTest {
     private fun walk(seed: Long, t: Timing): Walk {
         val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR,
             joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR || t == Timing.MIRRORBAR || t == Timing.WIPEBARS || t == Timing.METERBAR || t == Timing.METERWIPE ||
-                t == Timing.PULSEBAR || t == Timing.PULSEWIPE || t == Timing.DEPTHBAR || t == Timing.DEPTHWIPE || t == Timing.RINGBAR || t == Timing.RINGWIPE,
-            wipe = t == Timing.WIPE || t == Timing.WIPEBAR || t == Timing.WIPEBARS || t == Timing.METERWIPE || t == Timing.PULSEWIPE || t == Timing.DEPTHWIPE || t == Timing.RINGWIPE,
+                t == Timing.PULSEBAR || t == Timing.PULSEWIPE || t == Timing.DEPTHBAR || t == Timing.DEPTHWIPE || t == Timing.RINGBAR || t == Timing.RINGWIPE || t == Timing.RAINBAR || t == Timing.RAINWIPE,
+            wipe = t == Timing.WIPE || t == Timing.WIPEBAR || t == Timing.WIPEBARS || t == Timing.METERWIPE || t == Timing.PULSEWIPE || t == Timing.DEPTHWIPE || t == Timing.RINGWIPE || t == Timing.RAINWIPE,
             bars = when (t) { Timing.BARS, Timing.WIPEBARS -> "Bars"; Timing.MIRRORBAR -> "Mirror bars"; Timing.METERBAR, Timing.METERWIPE -> "Meter"
-                Timing.PULSEBAR, Timing.PULSEWIPE -> "Pulse"; Timing.DEPTHBAR, Timing.DEPTHWIPE -> "Depth spectrum"; Timing.RINGBAR, Timing.RINGWIPE -> "Speaker ring"; else -> null })
+                Timing.PULSEBAR, Timing.PULSEWIPE -> "Pulse"; Timing.DEPTHBAR, Timing.DEPTHWIPE -> "Depth spectrum"; Timing.RINGBAR, Timing.RINGWIPE -> "Speaker ring"; Timing.RAINBAR, Timing.RAINWIPE -> "Rain in tempo"; else -> null })
         val fails = ArrayList<String>()
         val len = lenMs(t)
         var events = 0

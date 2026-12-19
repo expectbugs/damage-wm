@@ -116,7 +116,10 @@ class ConformanceVectorTest {
         // the speaker ring's exception for its two lane files (alone and beside the Wipe), inputs written before the fork's runner
         // fills them (ends with that fill: its postfill takes these lines out)
         val musRing = setOf("v5-mml-ring", "v5-mml-ring-wipe")
-        for (n in out.notFilled) if (n.substringBefore(" (").let { it !in musV2a && it !in musRing })
+        // Music stage V2c's exception for its two lane files (Rain in tempo alone and beside the Wipe), inputs written before the
+        // fork's runner fills them (ends with that fill: the stage's postfill takes these lines out)
+        val musV2c = setOf("v5-mml-rain", "v5-mml-rain-wipe")
+        for (n in out.notFilled) if (n.substringBefore(" (").let { it !in musV2a && it !in musRing && it !in musV2c })
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
 

@@ -50,7 +50,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
                        /** Music Mode with the visualizer of this word (`MusicMotion.STRIP_WORDS`) — the lane is the strip's set as
                         *  the window makes it (`MusicMotion.stripSet`) over [STRIP], cached by key as the window caches it: "Bars"
                         *  and "Mirror bars" over made-up band frames ([bands]; with [joined] the card's bar beside them, 6 bars, else
-                        *  8), "Meter" over [viz], the RMS envelope, "Pulse" over [pulseViz], "Depth spectrum" over [bands]; [layout] switches it to Music Mode's
+                        *  8), "Meter" over [viz], the RMS envelope, "Pulse" and "Rain in tempo" over [pulseViz], "Depth spectrum" and "Speaker ring" over [bands]; [layout] switches it to Music Mode's
                         *  bar and back. */
                        val bars: String? = null) {
     val rnd = java.util.Random(seed)
@@ -101,7 +101,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     private val wipeBars by lazy { stripSet(true) }
     /** The strip's set as the window makes it: the meter's (MUS-V1b), Pulse's (MUS-V1c), or the bars' with the count the card's bar and [wipe] give. */
     private fun stripSet(wipe: Boolean): MusicMotion.StripSet? = bars?.let { w ->
-        MusicMotion.stripSet(w, STRIP, when (w) { "Meter" -> viz; "Pulse" -> pulseViz; else -> bands }, joined, wipe)
+        MusicMotion.stripSet(w, STRIP, when (w) { "Meter" -> viz; "Pulse", "Rain in tempo" -> pulseViz; else -> bands }, joined, wipe)
             ?: throw IllegalArgumentException("the rig has no strip set for \"$w\"") }
 
     /** Stage W: ten minutes of lines 0.3–9 s long, one in eight empty; each row's right part a seeded noise (weight 0: none). */
@@ -134,8 +134,9 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         line.fits(heard(nowMs), if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) &&
         lanes.openTags.map { it.second }.let { open -> Arm.entries.all { a -> (0..1).any { s -> sim.motionTagIn(a, s)?.let { it in open && (tagPics[it] ?: 0) > 0 } == true } } }
 
-    /** The window's answer; a Wipe rig's keeps each program's T by its place ([planT]). */
-    fun spec(): LaneSpec? = windowSpec()?.let { s -> if (!wipe) s else
+    /** The window's answer; a Wipe rig's and a rain rig's keep each program's T by its place ([planT]): their stretches are of
+     *  their own lengths. */
+    fun spec(): LaneSpec? = windowSpec()?.let { s -> if (!wipe && bars != "Rain in tempo") s else
         LaneSpec(s.key, s.rects, s.period, s.steps, s.tracks, s.statics, s.glyphs, s.passSegs, s.ahead) { at -> plans++; s.plan(at)?.also { planT[at.at4] = it.program.T; planPics[at.at4] = it.pictures.size } } }
 
     private fun windowSpec(): LaneSpec? {

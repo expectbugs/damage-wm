@@ -58,7 +58,7 @@ interface VizRenderer {
 }
 
 object Viz {
-    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz, DepthViz, RingViz)
+    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz, DepthViz, RingViz, RainViz)
 
     /** The Settings values in row order; "Off" is the absence of a renderer. */
     val NAMES: List<String> = listOf("Off") + ALL.map { it.name }
@@ -758,6 +758,162 @@ object RingViz : VizRenderer {
                 val s = Pack.level(rec[((2 * c + 1) * m.rw) / (2 * d.w), sr])
                 g[x, y] = Level.of(s * lv / 15)
             }
+        }
+    }
+}
+
+// ====================================================================== Rain in tempo
+
+/**
+ * Rain in tempo (`MUSIC.md` §14.2 C): Matrix's rain falling through the strip on the track's kept beats — loud, a fall on
+ * every one, and so faster; quiet, on every other and slower; a track with no beats at all paced by its loudness. ONE
+ * function places every column's head at a song's place ([e], then [heads]): the glasses draw those heads as glyphs
+ * (`MusicMotion.RainSet`: one GLYPHS RAIN track, `FIRMWARE.md` §7.6, on a table of [e]), the phone as solid streaks
+ * ([paint]) — the same heads from the same seed. A fall is one tooth of [e], 0 → 4096: the heads enter at the top and
+ * leave at the bottom, the fall's last step drained (at 4096 every head is past the strip, §7.6). Pure: a function of
+ * (data, pos) alone. Every number here is modeled — a guess to tune on the strips — and they are kept together.
+ */
+object RainViz : VizRenderer {
+    override val name = "Rain in tempo"
+    /** Pulse's promise (the band every visualizer sits in): the streaks a quarter of each column's pitch wide. */
+    override val inkBudget = 0.32
+
+    /** A column's pitch and a cell's rows: 4 cell rows in his 352's 48-row strip, 38 columns across its 608 px. */
+    const val CW = 16
+    const val CH = 12
+    /** Cells a column lights (its head and the trail behind it), and their levels: the head's, fading to the tail's. */
+    const val TRAIL = 4
+    const val HEAD_LV = 15
+    const val TAIL_LV = 3
+    /** Steps a lit cell keeps its glyph (the glasses'; §7.6's ⌊t / flicker⌋). */
+    const val FLICKER = 2
+    /** The heads' seed (the glasses' h0): a constant of ours (any u16 serves), no tag mixed, so both eyes and the phone
+     *  draw the same columns. */
+    const val SEED = 0x5241
+    /** A kept swell starts a fall where the loudness is at least this (of full scale); below it, every other one does. */
+    const val LOUD = 0.5
+    /** A fall runs to the next start, this long at most; then the strip is dark until the next. */
+    const val FALL_MAX_MS = 2_000L
+    /** Each fall's last place is drained (every head past the strip): one step's place at least — a step's place is at most
+     *  34 ms from the one before (P 34 ticks = 33.2 ms, rounded to the ms) — so a stretch can end on it (`RainSet`). */
+    const val DRAIN_MS = 34L
+    /** No beats in the whole track: a fall every [QUIET_MS] in quiet passages to every [BUSY_MS] at full scale; none in
+     *  silence (the next look [BUSY_MS] later). */
+    const val QUIET_MS = 1_600L
+    const val BUSY_MS = 600L
+    /** The phone's streak in each column: px wide, centred; and the resting form's mark at each column's top, its level. */
+    const val STREAK_W = 4
+    const val REST_LV = 2
+    /** The glyph codes (Matrix's noise set's: hex digits) and the glyphs' box inside a cell, px. */
+    val CODES: IntArray = "0123456789ABCDEF".map { it.code }.toIntArray()
+    const val GLYPH_W = 8
+    const val GLYPH_H = 10
+
+    /** The rain in the strip [a] (on the 4x2 grid): [cols] columns of [CW] centred from [x0], [rows] = ⌈h / [CH]⌉ cell rows
+     *  (§7.6's R), the columns' start offsets spread over [spread] + 1 rows (the last row and the trail: a head starts
+     *  up to that far above the strip and so falls that much faster). */
+    class Geo(val a: Rect) {
+        val cols = minOf(128, a.w / CW)
+        val rows = (a.h + CH - 1) / CH
+        val spread = rows + TRAIL
+        val x0 = a.x + (a.w - cols * CW) / 2
+        init { if (cols < 1) throw LintError("Rain in tempo's strip $a is narrower than one $CW-px column") }
+        fun x(c: Int): Int = x0 + c * CW
+        fun y(r: Int): Int = a.y + r * CH
+    }
+
+    /** The loudness at [pos]: the greatest 20-ms slot of the last 120 ms (Pulse's hold), so a swell on a slot's edge reads alike. */
+    private fun loud(d: VizData, pos: Long): Double = (0..6).maxOf { rmsFrac(d, pos - 20L * it) }
+
+    /** The first whole ms at or after K5's swell [i] (its tick ·1000/1024, as `VizData.sinceSwell` compares). */
+    private fun swellMs(d: VizData, i: Int): Long = (d.pulseSwells[i] * 1_000L + 1_023L) / 1_024L
+    private fun kept(d: VizData, i: Int): Boolean = i % 2 == 0 || loud(d, swellMs(d, i)) >= LOUD
+
+    /** The fall under way at [pos]: its start and the next start (ms; [Long.MAX_VALUE] none). Null before the first start
+     *  and with no data. Starts are K5's kept swells ([VizData.pulseSwells], three a second at most), every one where
+     *  the loudness is at least [LOUD] and else every other by its place in K5's list; with no swell in the whole track, a
+     *  start every [QUIET_MS]..[BUSY_MS] by the loudness from the track's start, none in silence. */
+    fun fallAt(d: VizData?, pos: Long): Pair<Long, Long>? {
+        if (d == null) return null
+        val s = d.pulseSwells
+        if (s.isNotEmpty()) {
+            var lo = 0; var hi = s.size - 1; var i = -1
+            while (lo <= hi) { val m = (lo + hi) ushr 1; if (swellMs(d, m) <= pos) { i = m; lo = m + 1 } else hi = m - 1 }
+            while (i >= 0 && !kept(d, i)) i--
+            if (i < 0) return null
+            var j = i + 1
+            while (j < s.size && !kept(d, j)) j++
+            return swellMs(d, i) to (if (j < s.size) swellMs(d, j) else Long.MAX_VALUE)
+        }
+        if (d.rmsCount <= 0) return null
+        val end = d.rmsCount * 20L
+        var t = 0L; var start = -1L
+        while (t < end) {
+            val l = loud(d, t)
+            if (l > 0.0) { if (t > pos) return if (start < 0) null else start to t; start = t }
+            t += if (l > 0.0) Math.round(QUIET_MS - (QUIET_MS - BUSY_MS) * l) else BUSY_MS
+        }
+        return if (start < 0 || start > pos) null else start to Long.MAX_VALUE
+    }
+
+    /** THE rain at the song's place [pos] (the one function, read by the phone's frames and the glasses' table alike): the
+     *  heads' ease 0..4096 — a fall's tooth from its start, over its length ([FALL_MAX_MS] at most) less [DRAIN_MS], then
+     *  4096 (drained) until the next start; 4096 with no fall. */
+    fun e(d: VizData?, pos: Long): Int {
+        val (s, n) = fallAt(d, pos) ?: return 4096
+        val rise = minOf(n - s, FALL_MAX_MS) - DRAIN_MS
+        val k = pos - s
+        return if (k < rise) (4096L * k / rise).toInt() else 4096
+    }
+
+    /** Each column's head row at the ease [e] (§7.6: o_c = H2(seed, c) mod (spread + 1), head_c = −o_c + (((R + o_c + trail)·e) >> 12)). */
+    fun heads(g: Geo, e: Int): IntArray = IntArray(g.cols) { c ->
+        val o = wm.damage.core.sim.EffectsSim.umod(wm.damage.core.sim.EffectsSim.h2(SEED, c), g.spread + 1)
+        -o + (((g.rows + o + TRAIL) * e) shr 12)
+    }
+
+    /** A lit cell's level u rows behind its head (§7.6's L_u at the segment's level 15). */
+    fun level(u: Int): Int = if (TRAIL == 1) HEAD_LV else (HEAD_LV * (TRAIL - 1 - u) + TAIL_LV * u) / (TRAIL - 1)
+
+    override fun paint(g: Gray8, r: Rect, data: VizData?, posMs: Long): Rect {
+        val a = inner(r, g, "Viz.Rain")
+        g.fillRect(r, Level.BG)
+        paintStreaks(g, Geo(a), data, posMs)
+        return a
+    }
+
+    /** The phone's rain at [pos] into [g]: the strip cleared, each column's mark at its top ([REST_LV], the resting form),
+     *  then each lit cell a solid [STREAK_W]-px box at its level — the glasses' heads, no glyphs. */
+    fun paintStreaks(g: Gray8, m: Geo, data: VizData?, pos: Long) {
+        g.fillRect(m.a, Level.BG)
+        val sx = (CW - STREAK_W) / 2
+        for (c in 0 until m.cols) g.fillRect(Rect(m.x(c) + sx, m.a.y, STREAK_W, 1), Level.of(REST_LV))
+        val h = heads(m, e(data, pos))
+        for (c in 0 until m.cols) for (r in maxOf(0, h[c] - TRAIL + 1)..minOf(m.rows - 1, h[c])) {
+            val cell = Rect(m.x(c) + sx, m.y(r), STREAK_W, CH).intersect(m.a) ?: continue
+            g.fillRect(cell, Level.of(level(h[c] - r)))
+        }
+    }
+
+    /** The glasses' glyphs, code → its picture at level 15 (a source 0 never drawn, §7.6): Matrix's hex digits in a
+     *  seven-segment form of ours, [GLYPH_W]×[GLYPH_H] with 2-px strokes, centred across the cell and one row down (the
+     *  glyph is drawn at its cell's corner, clipped to the cell). Ours, not a face's, so every rig draws what the glasses do. */
+    fun glyphs(): Map<Int, wm.damage.core.wire.TextureCache.Image> {
+        // segments a (top), b (upper right), c (lower right), d (bottom), e (lower left), f (upper left), g (middle) of 0..F
+        val segs = listOf("abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg",
+            "abcefg", "cdefg", "adef", "bcdeg", "adefg", "aefg")
+        val left = (CW - GLYPH_W) / 2
+        val w = left + GLYPH_W; val h = 1 + GLYPH_H
+        val mid = (GLYPH_H - 2) / 2
+        return CODES.withIndex().associate { (k, code) ->
+            val px = ByteArray(w * h)
+            fun box(x: Int, y: Int, bw: Int, bh: Int) { for (yy in y until y + bh) for (xx in x until x + bw) px[(1 + yy) * w + left + xx] = 15 }
+            for (s in segs[k]) when (s) {
+                'a' -> box(0, 0, GLYPH_W, 2); 'g' -> box(0, mid, GLYPH_W, 2); 'd' -> box(0, GLYPH_H - 2, GLYPH_W, 2)
+                'f' -> box(0, 0, 2, mid + 2); 'b' -> box(GLYPH_W - 2, 0, 2, mid + 2)
+                'e' -> box(0, mid, 2, GLYPH_H - mid); 'c' -> box(GLYPH_W - 2, mid, 2, GLYPH_H - mid)
+            }
+            code to wm.damage.core.wire.TextureCache.Image(w, h, px)
         }
     }
 }

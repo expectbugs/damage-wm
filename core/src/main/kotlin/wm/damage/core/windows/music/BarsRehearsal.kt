@@ -12,6 +12,8 @@ import wm.damage.core.gfx.Pack
  * (`music-pulse-*`, made-up envelopes and beats; `MusicPulseTest`), its whole picture panned by each step's own per-lens shift;
  * Depth spectrum (`music-depth-*`, made-up band frames; `MusicDepthTest`), each of its three bands panned by its own group's;
  * the speaker ring as Pulse (`music-ring-*`, made-up band frames with kicks under a bass line; `MusicRingTest`).
+ * Rain in tempo (`music-rain-*`, made-up envelopes and beats; `MusicRainTest`), each step the rain §7.6 draws at that step's own
+ * E and local step (the set's laid stretches), from the contract's text.
  * Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device, and the band frames
  * are made up ([scenes]: never a file of his).
  *
@@ -42,7 +44,9 @@ object BarsRehearsal {
                 /** The strip is Depth spectrum's (its [data] band frames). */
                 val depth: Boolean = false,
                 /** The strip is the speaker ring's (its [data] band frames: the bass's hits). */
-                val ring: Boolean = false)
+                val ring: Boolean = false,
+                /** The strip is Rain in tempo's (its [data] an RMS envelope, with beats or none). */
+                val rain: Boolean = false)
     class Result(val scene: Scene, val strip: Rect, val n: Int, val steps: Int, val frames: List<ScopeRehearsal.Frame>, val checked: Int,
                  /** Each area write: (stretch, raw mode-19 bytes, deflated mode-25 bytes). */
                  val writes: List<Triple<Int, Int, Int>>, val notes: List<String>, val failures: List<String>, val box: Rect) {
@@ -137,12 +141,24 @@ object BarsRehearsal {
             Scene("ring-bar", kicks, 30_000, 480, bar = true, ring = true), Scene("ring-wipe", kicks, 0, 480, wipe = true, ring = true),
             Scene("ring-wipe-bar", kicks, 13_000, 480, bar = true, wipe = true, ring = true),
             Scene("ring-d0", kicks, 0, 480, ring = true, d = 0))
+        // Rain in tempo's — loud beats at 2 a second (a fall on each), quiet ones (every other), beats at 4 a second (K5 keeps
+        // every other: three a second at most), no beats (paced by the loudness), at 352, beside the card's bar, beside the
+        // Wipe and both; each over three stretches, so its seams are seen
+        val rLoud = ScopeRehearsal.envelope(IntArray(3_000) { i -> 10 + (((i * 2654435761L) ushr 9) % 6).toInt() })
+        val rQuiet = ScopeRehearsal.envelope(IntArray(3_000) { i -> 2 + (((i * 2654435761L) ushr 9) % 4).toInt() })
+        val rTwo = withBeats(rLoud, IntArray(120) { 250 + 500 * it })
+        val rQuietTwo = withBeats(rQuiet, IntArray(120) { 250 + 500 * it })
+        val rFour = withBeats(rLoud, IntArray(240) { 120 + 250 * it })
+        val rain = listOf(Scene("rain-loud", rTwo, 0, 480, rain = true), Scene("rain-quiet", rQuietTwo, 0, 480, rain = true),
+            Scene("rain-fast", rFour, 0, 480, rain = true), Scene("rain-beatless", pSweep, 0, 480, rain = true),
+            Scene("rain-h352", rTwo, 0, 352, rain = true), Scene("rain-bar", rTwo, 2_000, 480, bar = true, rain = true),
+            Scene("rain-wipe", rTwo, 0, 480, wipe = true, rain = true), Scene("rain-wipe-bar", rTwo, 13_000, 480, bar = true, wipe = true, rain = true))
         return listOf(Scene("sweep", wave, 0, 480), Scene("silence", gap, 2_000, 480), Scene("loud", loud, 30_000, 480),
             Scene("sweep-h352", wave, 0, 352), Scene("loud-bar", loud, 30_000, 480, bar = true),
             Scene("wipe", wave, 0, 480, wipe = true), Scene("wipe-bar", loud, 13_000, 480, bar = true, wipe = true),
             Scene("mirror-sweep", wave, 0, 480, mirror = true), Scene("mirror-silence", gap, 2_000, 480, mirror = true),
             Scene("mirror-sweep-h352", wave, 0, 352, mirror = true), Scene("mirror-loud-bar", loud, 30_000, 480, bar = true, mirror = true),
-            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse + depth + ring
+            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse + depth + ring + rain
     }
 
     /** [frames] band frames (20 fps) of a kick every [everyMs] from 250 ms under a bass line: the bass (bands 0–7) a slow line at
@@ -166,6 +182,7 @@ object BarsRehearsal {
             else if (scene.pulse) MusicMotion.PulseSet(strip, scene.data)
             else if (scene.depth) MusicMotion.DepthSet(strip, scene.data)
             else if (scene.ring) MusicMotion.RingSet(strip, scene.data)
+            else if (scene.rain) MusicMotion.RainSet(strip, scene.data)
             else MusicMotion.BarsSet(strip, scene.data, MusicMotion.barsCount(bar != null, lane != null), scene.mirror)
         val n = (set as? MusicMotion.BarsSet)?.n ?: 0
         val named = if (set is MusicMotion.BarsSet) "the ${set.n} bars" else "the ${set.what}"
@@ -263,7 +280,39 @@ object BarsRehearsal {
             miss(set.strip, { c, p -> RingViz.paintRing(c, set.geo, set.data, p) }, place, got, d, offs,
                 pan = { p, left -> if (left) -d - back(p) else d + back(p) }) {
                 "the window's speaker ring (pose ${RingViz.pose(set.data, place)} of ${RingViz.POSES}, ${back(place)} px a side behind the plane)" } }
+        // the rain as §7.6 draws it at the step's own E and local step (the stretch the set laid that holds the place): each lit
+        // cell's glyph at its cell's corner through its level, clipped to its cell — written here from the contract's text, not
+        // read from the product's heads; no depth (D248's rule is not the rain's), so each lens the plane's ±d alone
+        is MusicMotion.RainSet -> {
+            val (l, j) = set.laidAt(place) ?: return "no stretch the rain set laid holds $place ms"
+            miss(set.strip, { c, _ -> paintRainSeen(c, set, l.e[j - 1], j) }, place, got, d, listOf(0L)) {
+                "the rain at E ${l.e[j - 1]} (step $j of ${l.e.size}, the function ${RainViz.e(set.data, place)} at the place)" } }
         else -> "a strip the rehearsal does not know: $set"
+    }
+
+    /** §7.6 RAIN (reveal 0, fill 0) as the glasses draw it at ease [e], local step [t], on [set]'s strip cleared to 0. */
+    private fun paintRainSeen(c: Gray8, set: MusicMotion.RainSet, e: Int, t: Int) {
+        val a = set.strip; val g = set.geo; val gl = set.glyphs
+        c.fillRect(a, Level.BG)
+        val rows = (a.h + RainViz.CH - 1) / RainViz.CH
+        for (col in 0 until g.cols) {
+            val o = wm.damage.core.sim.EffectsSim.umod(wm.damage.core.sim.EffectsSim.h2(RainViz.SEED, col), g.spread + 1)
+            val head = -o + (((rows + o + RainViz.TRAIL) * e) shr 12)
+            for (r in 0 until rows) {
+                if (r > head || r <= head - RainViz.TRAIL) continue
+                val u = head - r
+                val lu = if (RainViz.TRAIL == 1) RainViz.HEAD_LV else (RainViz.HEAD_LV * (RainViz.TRAIL - 1 - u) + RainViz.TAIL_LV * u) / (RainViz.TRAIL - 1)
+                val code = RainViz.CODES[wm.damage.core.sim.EffectsSim.umod(wm.damage.core.sim.EffectsSim.h3(RainViz.SEED, col, r * 256 + t / RainViz.FLICKER), RainViz.CODES.size)]
+                val img = gl.getValue(code)
+                val x0 = g.x0 + col * RainViz.CW; val y0 = a.y + r * RainViz.CH
+                val box = Rect(x0, y0, RainViz.CW, RainViz.CH).intersect(a) ?: continue
+                for (yy in 0 until img.h) for (xx in 0 until img.w) {
+                    val v = img.levels[yy * img.w + xx].toInt()
+                    val x = x0 + xx; val y = y0 + yy
+                    if (v != 0 && x in box.x until box.right && y in box.y until box.bottom) c[x, y] = Level.of(v * lu / 15)
+                }
+            }
+        }
     }
 
     /** The places looked at around a step's: the place and ± [PLACE_TOL_MS] (a meter's 20-ms slot or a bars' 50-ms frame
