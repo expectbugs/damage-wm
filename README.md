@@ -13,7 +13,7 @@ own interface on it.
 last frame (the X11 DAMAGE extension). Batching a frame's damage into one Bluetooth message
 instead of one per region is the whole thesis: the round-trip cost is per message, not per region.
 
-## Status (2026-12-15)
+## Status (2026-12-19)
 
 **Built and in daily use since 2026-08-31** (on the author's glasses since first light, 2026-08-30):
 - **The phone APK** drives the glasses: the radio and the shell.
@@ -47,14 +47,19 @@ its notice on the glasses and drawing a chart and pictures, the `Claude` Setting
 location, and a notch inside such a box sent as one copy and a fill, a picture's landed lines kept through it (stage
 P6); the `Popover width` rows and a notice header that always fits (stage P7w); every popover box priced on the
 simulator against `POPOVER.md` §3.9 (`desktop --popover-check`, stage P7); Music's Bars, Mirror bars, Meter and Pulse
-visualizers as programs the glasses play; Global Pulse with whole swells only, never two starting less than a third
+visualizers and three of its own, Depth spectrum, Rain in tempo and Speaker ring (stage MUS V2), as programs the
+glasses play; Global Pulse with whole swells only, never two starting less than a third
 of a second apart (stage K5S); a cached rect's growth stopped at a nearer plane's lens boxes, which lowers a card's
 close over its ask (stage P7d); a cure for the Tmux provider's start order; an ask's rows bound on the glasses at
 ladder stage 6 (stages P8a, P8b); Melt, Wobble, Fire and Squeeze-pop as transitions, offered only where the glasses
 report their capability bits (stage AK1b-2), and the `Trails` row, a fading backdrop behind the scroll effects (bit
-20); the fall (bit 17) in the PC's model of the glasses' drawing engine, which nothing plays yet (stage AK2a); a
-window's scrolled document (Reader, Files' text, Games' character sheet, Torrents' release page, Music's track info)
-drawn by the glasses from text rows at stage 6 (stage S2). The code cleanup is finished
+20), on a scrolled document's pan too (stage TRD); the fall (bit 17) in the PC's model of the glasses' drawing
+engine (stage AK2a) and Shatter, a transition played on it, offered only where the glasses report bits 14 and 17,
+which none does yet (stage AK2b); a window's scrolled document (Reader, Files' text, Games' character sheet, Torrents'
+release page, Music's track info) drawn by the glasses from text rows at stage 6 (stage S2), its figures staged there
+too, the coarse picture first (stage S3), and Tmux's history (stage S4a); the phone's radio waits at a link stop
+ending on the lens's link-down report as well as on the answer (stage KPR-1); small cures to the music check and to
+how a held alert's release after quiet hours is said and journaled. The code cleanup is finished
 and changed nothing the glasses show (its record: [`archive/CLEANUP.md`](archive/CLEANUP.md)).
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md), The order from here (ruled 2026-11-29): first
