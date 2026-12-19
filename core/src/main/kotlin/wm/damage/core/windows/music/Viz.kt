@@ -835,8 +835,8 @@ object RainViz : VizRenderer {
 
     /** The fall under way at [pos]: its start and the next start (ms; [Long.MAX_VALUE] none). Null before the first start
      *  and with no data. Starts are K5's kept swells ([VizData.pulseSwells], three a second at most), every one where
-     *  the loudness is at least [LOUD] and else every other by its place in K5's list; with no swell in the whole track, a
-     *  start every [QUIET_MS]..[BUSY_MS] by the loudness from the track's start, none in silence. */
+     *  the loudness is at least [LOUD] and else every other by its place in K5's list; with no swell in the whole track, the
+     *  starts of [beatlessFalls] (walked once per data: [VizData.beatlessFalls]), searched as the swells are. */
     fun fallAt(d: VizData?, pos: Long): Pair<Long, Long>? {
         if (d == null) return null
         val s = d.pulseSwells
@@ -850,14 +850,24 @@ object RainViz : VizRenderer {
             return swellMs(d, i) to (if (j < s.size) swellMs(d, j) else Long.MAX_VALUE)
         }
         if (d.rmsCount <= 0) return null
+        val f = d.beatlessFalls
+        var lo = 0; var hi = f.size - 1; var i = -1
+        while (lo <= hi) { val m = (lo + hi) ushr 1; if (f[m] <= pos) { i = m; lo = m + 1 } else hi = m - 1 }
+        return if (i < 0) null else f[i] to (if (i + 1 < f.size) f[i + 1] else Long.MAX_VALUE)
+    }
+
+    /** A track with no beats: its fall starts (ms, rising), walked from the track's start — a start every [QUIET_MS]..[BUSY_MS]
+     *  by the loudness there, none in silence (the next look [BUSY_MS] later). Made once per data ([VizData.beatlessFalls]). */
+    fun beatlessFalls(d: VizData): LongArray {
+        val out = ArrayList<Long>()
         val end = d.rmsCount * 20L
-        var t = 0L; var start = -1L
+        var t = 0L
         while (t < end) {
             val l = loud(d, t)
-            if (l > 0.0) { if (t > pos) return if (start < 0) null else start to t; start = t }
+            if (l > 0.0) out += t
             t += if (l > 0.0) Math.round(QUIET_MS - (QUIET_MS - BUSY_MS) * l) else BUSY_MS
         }
-        return if (start < 0 || start > pos) null else start to Long.MAX_VALUE
+        return out.toLongArray()
     }
 
     /** THE rain at the song's place [pos] (the one function, read by the phone's frames and the glasses' table alike): the

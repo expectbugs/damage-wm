@@ -161,6 +161,30 @@ class MusicRainTest {
         assertEquals(emptyList(), bad.take(12), "${bad.size} problem(s)")
     }
 
+    /** A track with no beats: [RainViz.fallAt] answers from the starts walked once per data ([VizData.beatlessFalls]) as the walk
+     *  from the track's start answered at each place — every ms from before the start to past the end of two made-up beatless
+     *  envelopes (the rehearsal's sweep, and a loud passage cut by silences long and short). The walk is written out here. */
+    @Test
+    fun aTrackWithNoBeatsAnswersAsTheWalkFromItsStart() {
+        fun loud(d: VizData, ms: Long): Double = (0..6).maxOf { k -> val p = ms - 20L * k; if (p < 0 || p / 20 >= d.rmsCount) 0.0 else d.rmsAt(p) / 15.0 }
+        fun walk(d: VizData, pos: Long): Pair<Long, Long>? {
+            var t = 0L; var start = -1L
+            while (t < d.rmsCount * 20L) {
+                val l = loud(d, t)
+                if (l > 0.0) { if (t > pos) return if (start < 0) null else start to t; start = t }
+                t += if (l > 0.0) Math.round(RainViz.QUIET_MS - (RainViz.QUIET_MS - RainViz.BUSY_MS) * l) else RainViz.BUSY_MS
+            }
+            return if (start < 0 || start > pos) null else start to Long.MAX_VALUE
+        }
+        val cut = ScopeRehearsal.envelope(IntArray(2_000) { i -> if (i in 400..700 || i in 1_200..1_230) 0 else 3 + (((i * 2654435761L) ushr 9) % 13).toInt() })
+        for ((name, d) in listOf("the sweep" to data("rain-beatless"), "silences" to cut)) {
+            assertTrue(d.pulseSwells.isEmpty(), "$name: no beats")
+            val bad = (-50L..d.rmsCount * 20L + 2_000L).filter { RainViz.fallAt(d, it) != walk(d, it) }
+            println("MusicRainTest: $name, no beats: ${d.beatlessFalls.size} fall starts, the search and the walk differ at ${bad.size} places")
+            assertEquals(emptyList(), bad.take(8).map { "$it ms: ${RainViz.fallAt(d, it)}, the walk ${walk(d, it)}" }, name)
+        }
+    }
+
     /** Ruling 13: the rehearsal song's nine lines at the face's sizes beside the rain, with and without the card's bar — each decided
      *  once a line ([MusicMotion.chooseSet]: the answer at the line's start holds to its end). Printed for the report: each line's
      *  record and its set, and the stretch at its start. Beside the Wipe the stretch is the Wipe's: printed with it, the steps T

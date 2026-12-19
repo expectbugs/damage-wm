@@ -361,6 +361,11 @@ class VizData(
      *  (`PulseFit.swells`), made here once — at the data's decode, off the loop — and read by every surface. */
     val pulseSwells: IntArray = PulseFit.swells(beatsMs)
 
+    /** Rain in tempo's fall starts in a track with no beats ([RainViz.beatlessFalls]): walked once, at the first read, and
+     *  searched by every place after (walked at every place, a plan of 255 steps would read the envelope up to millions of
+     *  times late in a long track — modeled). */
+    val beatlessFalls: LongArray by lazy { RainViz.beatlessFalls(this) }
+
     /** Level 0–15 of [band] at [frame] (clamped into range). */
     fun level(frame: Int, band: Int): Int {
         if (frameCount == 0 || bands == 0) return 0
