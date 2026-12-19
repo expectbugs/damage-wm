@@ -555,11 +555,11 @@ object MusicMotion {
     }
 
     /** The visualizer's words whose strip is one of the glasses' sets ([stripSet]); Scope's lanes are its own. */
-    val STRIP_WORDS = listOf("Bars", "Mirror bars", "Meter", "Pulse", "Depth spectrum")
+    val STRIP_WORDS = listOf("Bars", "Mirror bars", "Meter", "Pulse", "Depth spectrum", "Speaker ring")
 
     /** The set the visualizer's word [viz] makes of Music Mode's [strip] over the track's [data] (the window, the rehearsal's
      *  rig and the lane rig ask this one function): the bars over the band frames, their count the card's bar ([cardBar]) and
-     *  the Wipe in play ([wipe]) give; the meter and Pulse over the RMS envelope. Null where [data] lacks what the set reads,
+     *  the Wipe in play ([wipe]) give; the meter and Pulse over the RMS envelope; the speaker ring over the band frames. Null where [data] lacks what the set reads,
      *  and for a word not in [STRIP_WORDS]. */
     fun stripSet(viz: String, strip: Rect, data: VizData, cardBar: Boolean, wipe: Boolean): StripSet? {
         val bands = data.frameCount > 0 && data.bands > 0
@@ -569,6 +569,7 @@ object MusicMotion {
             "Meter" -> if (rms) MeterSet(strip, data) else null
             "Pulse" -> if (rms) PulseSet(strip, data) else null
             "Depth spectrum" -> if (bands) DepthSet(strip, data) else null
+            "Speaker ring" -> if (bands) RingSet(strip, data) else null
             else -> null
         }
     }
@@ -866,6 +867,56 @@ object MusicMotion {
                 draw(unit, g.cx - d - pulseBack(s.q0), g.cy, dx = dxL, n = steps, xR = g.cx + d + pulseBack(s.q0), dxR = -dxL, ease = s.ease,
                     lvl0 = g.level(s.q0), lvl1 = g.level(s.qT), w0 = g.w(s.q0), w1 = g.w(s.qT), h0 = g.h(s.q0), h1 = g.h(s.qT), anchor = 1, hAnchor = 1)
             }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- Speaker ring
+    /** The ring's one track — so 3 beside the card's bar or the Wipe and 4 beside both. */
+    val RING_TRACKS = listOf(1)
+
+    /** The speaker ring in a set: Music Mode's [strip] (on the grid) as [RingViz] draws it, its pose the bass group's from [data]'s
+     *  band frames ([RingViz.pose], the one function). [poses] keeps the stretch asked last (a plan is asked at every pump while its
+     *  area is written). */
+    class RingSet(override val strip: Rect, val data: VizData) : StripSet {
+        init {
+            if (strip.w < Viz.MIN_W || strip.h < Viz.MIN_H || strip != Rect(Geometry.snapX(strip.x), Geometry.snapY(strip.y), Geometry.snapX(strip.w), Geometry.snapY(strip.h)))
+                throw LintError("the speaker ring's lane strip $strip is not on the 4x2 grid or under ${Viz.MIN_W}x${Viz.MIN_H}")
+        }
+        val geo = RingViz.Geo(strip)
+        override val key: List<Any> get() = listOf("Speaker ring", strip, data)
+        override val what = "speaker ring"
+        override val statics: List<Gray8> by lazy { listOf(geo.record) }
+        override val tracks: List<Int> = RING_TRACKS
+        /** The one table. */
+        override fun tableBytes(steps: Int): Int = pad(2 + 2 * steps)
+        override fun draw(b: Motion.ProgramBuilder, recs: List<Motion.Source.Record>, font: Motion.Font?, h0: Long, steps: Int, stepMs: Double, d: Int, take: (Int) -> Int) =
+            ringTrack(b, geo, recs.single(), ringSeg(this, h0, steps, stepMs, take), d, steps)
+        private var last: Triple<Long, Int, IntArray>? = null
+        /** Each step's (1..[steps], the place h0 + (j − 1)·P) pose. */
+        fun poses(h0: Long, steps: Int, stepMs: Double): IntArray = last?.takeIf { it.first == h0 && it.second == steps }?.third
+            ?: IntArray(steps) { j -> RingViz.pose(data, h0 + Math.round(j * stepMs)) }.also { last = Triple(h0, steps, it) }
+    }
+
+    /** The ring's segment for a stretch of [steps] whose step 1 shows the song at [h0] (Pulse's form): its j = 0 pose the far end
+     *  (never drawn, so |q_T − q0| ≥ half the poses), E[j] = 4096·(q_j − q0) / (q_T − q0) rounded — the width, the height, the level
+     *  and the shift are each affine in the pose, so every step comes out exact (the error is under [RingViz.Geo.aW]·8 / 8192 px). */
+    fun ringSeg(set: RingSet, h0: Long, steps: Int, stepMs: Double, take: (Int) -> Int): PulseSeg {
+        val q = set.poses(h0, steps, stepMs)
+        val qT = q.last()
+        val q0 = if (2 * qT >= RingViz.POSES) 0 else RingViz.POSES
+        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * steps), IntArray(steps) { j -> if (j == steps - 1) 4096 else Math.round(4096.0 * (q[j] - q0) / (qT - q0)).toInt() }))
+    }
+
+    /** The ring's track at disparity [d] over the strip on level 0: ONE two-axis DRAW of the [ring] record (`FIRMWARE.md` §7.5: w0/w1
+     *  and h0/h1 at the centre anchors, scaled down only) whose size, level and per-lens shift ride the segment's one table — the
+     *  picture [pulseBack] behind the plane at each pose (D248), the left image left, the right image right. */
+    fun ringTrack(b: Motion.ProgramBuilder, m: RingViz.Geo, ring: Motion.Source.Record, s: PulseSeg, d: Int, steps: Int) {
+        val a = m.a
+        val xL = m.x0 - d - pulseBack(s.q0); val xR = m.x0 + d + pulseBack(s.q0)
+        val dx = pulseBack(s.q0) - pulseBack(s.qT)
+        b.track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.Level(0)) {
+            draw(ring, xL, m.y0, dx = dx, n = steps, xR = xR, dxR = -dx, ease = s.ease, lvl0 = m.level(s.q0), lvl1 = m.level(s.qT),
+                w0 = m.w(s.q0), w1 = m.w(s.qT), h0 = m.h(s.q0), h1 = m.h(s.qT), anchor = 1, hAnchor = 1)
         }
     }
 }

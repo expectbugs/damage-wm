@@ -113,7 +113,10 @@ class ConformanceVectorTest {
         // Music stage V2a's exception for its two lane files (Depth spectrum alone and beside the Wipe), inputs written before the
         // fork's runner fills them (ends with that fill: the stage's postfill takes these lines out)
         val musV2a = setOf("v5-mml-depth", "v5-mml-depth-wipe")
-        for (n in out.notFilled) if (n.substringBefore(" (") !in musV2a)
+        // the speaker ring's exception for its two lane files (alone and beside the Wipe), inputs written before the fork's runner
+        // fills them (ends with that fill: its postfill takes these lines out)
+        val musRing = setOf("v5-mml-ring", "v5-mml-ring-wipe")
+        for (n in out.notFilled) if (n.substringBefore(" (").let { it !in musV2a && it !in musRing })
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
 

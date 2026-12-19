@@ -824,7 +824,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   bumps and grab progress as `wpush` frames).
 - **The leaf modules** (`Plugins.kt`): `Resolver` (three lanes; `ClaudeOneShot`, `EmbedQuery`), `LyricsFetch`
   (tags · `.lrc` · LRCLIB · NetEase · Musixmatch behind the toggle; a FAULT throws, a MISS is null), `YouTube`,
-  `Viz` (Bars · Mirror bars · Scope · Pulse · Meter · Depth spectrum), `Enrich`; on the phone `MusicListener` + `SpotifyRemote`.
+  `Viz` (Bars · Mirror bars · Scope · Pulse · Meter · Depth spectrum · Speaker ring), `Enrich`; on the phone `MusicListener` + `SpotifyRemote`.
 - **The player** — `QueueEngine` (pure; `qid` identity) and `PlayerCore` (hold-my-volume: a drop ≥ 25 points not
   ours is the limiter, re-set at most 3× in 10 min, then said; the Spotify fallback, switchback deliberate) over
   a `Sink`: `SimMusicPlayer`, `AndroidMusicPlayer` (ExoPlayer + a media3 `MediaSession` over a `ForwardingPlayer`
@@ -838,7 +838,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   **Phone notifications** (off).
 - 🔴 **Music Mode's bands hold what they draw** (§27.2): `paintExclusive` is the one place a window declares its
   own damage rects, so every band is sized from MEASURED ink, never a guessed offset.
-- **At ladder stage 5** the progress bar, Music Mode's Scope, Bars, Mirror bars, Meter, Pulse and Depth spectrum and the lyric Wipe are held lanes the glasses play
+- **At ladder stage 5** the progress bar, Music Mode's Scope, Bars, Mirror bars, Meter, Pulse, Depth spectrum and Speaker ring and the lyric Wipe are held lanes the glasses play
   (`MUSIC.md` §14.2; "The phone's halves of C1–C4" below).
 - **Harnesses**: `ScriptedMusic` (the selfcheck walk incl. Music Mode with the queue ADVANCING, then at 130 % and
   the tallest face; snapshot scenes 30–39); `--music-check` (read-only; asserts a track the catalog FLAGS as
@@ -1317,10 +1317,10 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   (`WindowLanes.flushDone`); a PLAY-AFTER landing over 100 ms late restarts the chain, and so does a next stretch not
   ready 100 ms past its due step 1 (`WindowLanes.next`: its area unproven, no plan); three refusals in a session
   turn the lanes off, and so does the stage lane going off for the session (`lanesInForce` reads `stageFailed`). Music: the bar (`MusicMotion.barLanes`), Scope's strip in Music Mode (`scopeLanes`), Bars, Mirror
-  bars, Meter, Pulse and Depth spectrum (`stripLanes` over the strip's set, `BarsSet`, `MeterSet`, `PulseSet` or `DepthSet`, and in the Wipe's set beside a line that fits it,
+  bars, Meter, Pulse, Depth spectrum and Speaker ring (`stripLanes` over the strip's set, `BarsSet`, `MeterSet`, `PulseSet`, `DepthSet` or `RingSet`, and in the Wipe's set beside a line that fits it,
   decided once a line by `chooseSet`, the one function the window, the rehearsal and the rig ask; beside one that does not, the
   Wipe's own set and the strip the phone's frames; the window paints the strip as the set plays it, `paintBars`,
-  `MeterViz.paintMeter` and `PulseViz.paintPulse`, which are also their phone frames; Pulse's lane rests `PULSE_REST_BACK` = 8 px
+  `MeterViz.paintMeter`, `PulseViz.paintPulse` and `RingViz.paintRing`, which are also their phone frames; Pulse's lane (and the ring's) rests `PULSE_REST_BACK` = 8 px
   a side behind the strip's plane and is at it at the peak — `pulseBack` — while the window's paint stays flat at the plane;
   its pose's loudness part is the envelope's greatest over `PulseViz.HOLD_MS`, its beat part the last of Global Pulse's own
   schedule over the track — `PulseFit.swells`, K5's chain walked once from the track's start, made at the data's decode as
@@ -1332,8 +1332,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   damage, the pre-merge keeps to a side of it, a cached string's box grown into it goes as pixels), the
   time text each second (`MusicGlasses.scheduleTimeTick`); `MpvSink` ages its place by the time since its last
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
-  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicBarsTest`, `MusicMeterTest`, `MusicPulseTest`, `MusicDepthTest`, `MusicLaneVectorsTest`,
-  `--motion-check`'s `music-scope-*`, `music-wipe-*`, `music-bars-*`, `music-mirror-*`, `music-meter-*`, `music-pulse-*` and `music-depth-*` strips.
+  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicBarsTest`, `MusicMeterTest`, `MusicPulseTest`, `MusicDepthTest`, `MusicRingTest`, `MusicLaneVectorsTest`,
+  `--motion-check`'s `music-scope-*`, `music-wipe-*`, `music-bars-*`, `music-mirror-*`, `music-meter-*`, `music-pulse-*`, `music-depth-*` and `music-ring-*` strips.
 - **Text rows** (C4 K3–K4; stage 6 with DamageCaps bit 12; the records `FIRMWARE.md` §8.4–§8.5, the phone's rules
   §8.9): where `ResidentRows.notInForce` gives no reason — bit 12, stage 6 armed with EFFECTS in force, Global `Cached
   text` on, a 256 KiB session with BIND — a list's rows go to the glasses as text. `motion/RowRecords.kt` describes each

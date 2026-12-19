@@ -10,7 +10,8 @@ import wm.damage.core.gfx.Pack
  * a look before the glasses (`desktop --motion-check`, `music-bars-*` and `music-mirror-*`) and for `MusicBarsTest`;
  * Meter the same way (`music-meter-*`, made-up RMS envelopes; `MusicMeterTest`); Pulse
  * (`music-pulse-*`, made-up envelopes and beats; `MusicPulseTest`), its whole picture panned by each step's own per-lens shift;
- * Depth spectrum (`music-depth-*`, made-up band frames; `MusicDepthTest`), each of its three bands panned by its own group's.
+ * Depth spectrum (`music-depth-*`, made-up band frames; `MusicDepthTest`), each of its three bands panned by its own group's;
+ * the speaker ring as Pulse (`music-ring-*`, made-up band frames with kicks under a bass line; `MusicRingTest`).
  * Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device, and the band frames
  * are made up ([scenes]: never a file of his).
  *
@@ -39,7 +40,9 @@ object BarsRehearsal {
                  *  Mode's). */
                 val pulse: Boolean = false, val d: Int = ScopeRehearsal.D,
                 /** The strip is Depth spectrum's (its [data] band frames). */
-                val depth: Boolean = false)
+                val depth: Boolean = false,
+                /** The strip is the speaker ring's (its [data] band frames: the bass's hits). */
+                val ring: Boolean = false)
     class Result(val scene: Scene, val strip: Rect, val n: Int, val steps: Int, val frames: List<ScopeRehearsal.Frame>, val checked: Int,
                  /** Each area write: (stretch, raw mode-19 bytes, deflated mode-25 bytes). */
                  val writes: List<Triple<Int, Int, Int>>, val notes: List<String>, val failures: List<String>, val box: Rect) {
@@ -124,12 +127,31 @@ object BarsRehearsal {
             Scene("depth-h480", kicks120, 0, 480, depth = true), Scene("depth-bar", kicks175, 30_000, 352, bar = true, depth = true),
             Scene("depth-wipe", kicks120, 0, 352, wipe = true, depth = true), Scene("depth-wipe-bar", kicks175, 13_000, 352, bar = true, wipe = true, depth = true),
             Scene("depth-d0", kicks120, 0, 352, depth = true, d = 0))
+        // the speaker ring's — kicks under a bass line at 120 a minute (every one a hit), at 175 (a hit only where a rise stands
+        // 350 ms clear of the one before), no bass (the rest), at 352, beside the card's bar, the Wipe and both, and at disparity 0
+        val kicks = kicks(2_000, 500.0)
+        val fast = kicks(2_000, 60_000.0 / 175)
+        val noBass = bands(2_000) { fr, b -> if (b < 8) 0 else 4 + ((fr * 7 + b * 5) % 9) }
+        val ring = listOf(Scene("ring-kicks", kicks, 0, 480, ring = true), Scene("ring-fast", fast, 30_000, 480, ring = true),
+            Scene("ring-rest", noBass, 2_000, 480, ring = true), Scene("ring-h352", kicks, 0, 352, ring = true),
+            Scene("ring-bar", kicks, 30_000, 480, bar = true, ring = true), Scene("ring-wipe", kicks, 0, 480, wipe = true, ring = true),
+            Scene("ring-wipe-bar", kicks, 13_000, 480, bar = true, wipe = true, ring = true),
+            Scene("ring-d0", kicks, 0, 480, ring = true, d = 0))
         return listOf(Scene("sweep", wave, 0, 480), Scene("silence", gap, 2_000, 480), Scene("loud", loud, 30_000, 480),
             Scene("sweep-h352", wave, 0, 352), Scene("loud-bar", loud, 30_000, 480, bar = true),
             Scene("wipe", wave, 0, 480, wipe = true), Scene("wipe-bar", loud, 13_000, 480, bar = true, wipe = true),
             Scene("mirror-sweep", wave, 0, 480, mirror = true), Scene("mirror-silence", gap, 2_000, 480, mirror = true),
             Scene("mirror-sweep-h352", wave, 0, 352, mirror = true), Scene("mirror-loud-bar", loud, 30_000, 480, bar = true, mirror = true),
-            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse + depth
+            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse + depth + ring
+    }
+
+    /** [frames] band frames (20 fps) of a kick every [everyMs] from 250 ms under a bass line: the bass (bands 0–7) a slow line at
+     *  levels 3–7 that rises to 14 for the kick's frame and the next, the mids and highs a hashed 2–8 (they never move the ring). */
+    fun kicks(frames: Int, everyMs: Double): VizData {
+        val on = generateSequence(250.0) { it + everyMs }.takeWhile { it < frames * 50.0 }.flatMap { t -> (t / 50).toInt().let { sequenceOf(it, it + 1) } }.toSet()
+        return bands(frames) { fr, b ->
+            if (b < 8) (if (fr in on) 14 else 5 + Math.round(2 * kotlin.math.sin(2 * Math.PI * fr / 80.0)).toInt()) else 2 + (((fr * 2654435761L + b * 40503L) ushr 9) % 7).toInt()
+        }
     }
 
     /** [env] with the beats [beatsMs] (Pulse's scenes). */
@@ -143,6 +165,7 @@ object BarsRehearsal {
         val set: MusicMotion.StripSet = if (scene.meter) MusicMotion.MeterSet(strip, scene.data)
             else if (scene.pulse) MusicMotion.PulseSet(strip, scene.data)
             else if (scene.depth) MusicMotion.DepthSet(strip, scene.data)
+            else if (scene.ring) MusicMotion.RingSet(strip, scene.data)
             else MusicMotion.BarsSet(strip, scene.data, MusicMotion.barsCount(bar != null, lane != null), scene.mirror)
         val n = (set as? MusicMotion.BarsSet)?.n ?: 0
         val named = if (set is MusicMotion.BarsSet) "the ${set.n} bars" else "the ${set.what}"
@@ -232,6 +255,14 @@ object BarsRehearsal {
             else "the strip is not the window's Depth spectrum at $place ms ± $PLACE_TOL_MS: the ${off(0L).map { listOf("bass", "mids", "highs")[it] }} " +
                 "band(s) off (poses ${DepthViz.poses(set.data, place).toList()} of ${PulseViz.POSES}, ${(0..2).map { back(it, place) }} px a side behind the plane)"
         }
+        // the ring's the same way: 8 px less one a pose a side, the pose the bass group's (`GroupPose`, the shared function), the
+        // literal 8 written here from the rule (D248)
+        is MusicMotion.RingSet -> {
+            fun back(p: Long) = 8 - RingViz.pose(set.data, p)
+            val offs = (-PLACE_TOL_MS..PLACE_TOL_MS).distinctBy { RingViz.pose(set.data, place + it) }
+            miss(set.strip, { c, p -> RingViz.paintRing(c, set.geo, set.data, p) }, place, got, d, offs,
+                pan = { p, left -> if (left) -d - back(p) else d + back(p) }) {
+                "the window's speaker ring (pose ${RingViz.pose(set.data, place)} of ${RingViz.POSES}, ${back(place)} px a side behind the plane)" } }
         else -> "a strip the rehearsal does not know: $set"
     }
 
