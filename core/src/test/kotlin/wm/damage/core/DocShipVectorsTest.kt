@@ -11,6 +11,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -38,7 +40,10 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.DamageMsg
 import wm.damage.core.wire.Pb
 import wm.damage.core.wire.SettingsMsg
-import wm.damage.core.windows.reader.ReaderWindow
+import wm.damage.core.app.LocalWindowSource
+import wm.damage.core.app.MemoryRecord
+import wm.damage.core.windows.reader.ReaderCore
+import wm.damage.core.windows.reader.ReaderGlasses
 import wm.damage.core.windows.tmux.FlowRender
 import wm.damage.core.windows.tmux.PaneFrame
 import wm.damage.core.windows.tmux.TmuxConfig
@@ -391,10 +396,28 @@ internal object DocShipVectors {
             EpubFixture.write(books.resolve("t.epub"), listOf("a.xhtml" to body),
                 if (pictureAfter == null) emptyMap() else mapOf("img/f0.png" to picture(320, 120)), title = "Test")
         }
-        val reader = ReaderWindow(text, LocalContent(books), base, Drawn)
+        /** Reader's own scope: every launch of Reader's is on `Dispatchers.IO` (its scan, a book's load and layout, a
+         *  figure's decode, a restore), so a child of this job running is Reader's work off the rig's clock. */
+        private val readerJob = SupervisorJob(base.coroutineContext[Job])
+        private val readerScope = CoroutineScope(base.coroutineContext + readerJob)
+        private val core = ReaderCore(LocalContent(books), readerScope)
+        /** As `ReaderWindow` builds it, its record's ops on the rig's executor. */
+        val reader = ReaderGlasses(text, core, LocalWindowSource(core, MemoryRecord(ReaderCore.ACTIONS, executor = vt.recordExecutor)), readerScope, Drawn)
         val r = WindowListShellTest.Rig(stage = 6, features = RIG_FEATURES, text = CodeFace(), extra = listOf(reader), vt = vt,
             through = { SteadyLink(it) }).also { text.t = it.ct }
         val rec = Recorder(r, name)
+        init {
+            // each tick of the stepped clock waits here, on the wall, until none of Reader's work off the clock is running:
+            // each lands at the first tick after it began, whatever it took, so two dumps are alike
+            r.scope.launch { while (true) { holdForIo(); delay(1) } }
+        }
+        private fun holdForIo() {
+            val end = System.nanoTime() + 60_000_000_000L
+            while (readerJob.children.any { it.isActive }) {
+                check(System.nanoTime() < end) { "Reader's work on Dispatchers.IO still running after 60 s on the wall" }
+                Thread.sleep(1)
+            }
+        }
         fun doc(): WindowView.DocView = r.onLoop { reader.view() as WindowView.DocView }
         fun staging(): ListStaging = r.onLoop { r.shell.windowListBinding.staging } ?: error("no staging")
 
