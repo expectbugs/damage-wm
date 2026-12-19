@@ -198,8 +198,10 @@ mouse, on a pixel-exact replica.*
   stack; `sim` / `ble` / `remote` build one transport each. `--transport remote` is the explicit claim-and-drive dev
   override.
 - **The phone**: `BleTransport` on G2CC's driver + the reference's sequence (RIGHT then LEFT, `retry(10, 500)`,
-  MTU 512 checked ≥ 245, priority HIGH, cached pair addresses, RSSI poll); `ShellService` on the keeper (a seam
-  claim pauses it, a release resumes it); the **Target** switch in `Prefs`; `LensView` draws the mirror.
+  MTU 512 checked ≥ 245, priority HIGH, cached pair addresses, RSSI poll); a stop's disconnects, the connect's
+  pre-clean and every lane write wait in `RadioWait` (core) until the request's answer or the arm's link-down report,
+  with no time bound, and an arm already down is not asked; `ShellService` on the keeper (a seam claim pauses it, a
+  release resumes it; a rebuild logs its start and its end); the **Target** switch in `Prefs`; `LensView` draws the mirror.
 - **PC-direct BLE** (`desktop/BlueZLink.kt`, `BlueZTransport.kt`): `bluez-dbus` 0.3.5 + `dbus-java` 5.2.0 (both
   MIT) on the system bus; `Device1.Connect` called raw so a refusal keeps its reason; MTU from
   `Properties.Get`; notifications from `PropertiesChanged(Value)`; `Connected=false` ends the session.
@@ -1274,7 +1276,7 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   checked and offered; each act leaves it out, saying why, until the write is counted). **Shatter**
   (`Transitions.shatter`, §12.12): PIECES model 3 on layer old, an 8 × 6 grid of slanted, offset cuts with their edges
   — the out half lights the cracks band by band from the bottom and holds, nothing moving; the in half drops the bands
-  from the bottom on a gravity table, the pieces drifting apart, the edges flashing as they break off, the new screen
+  from the bottom on a gravity table, the pieces drifting apart, each band's edges at the crack level on its first moving step and at the edge level after it, the new screen
   coming up behind (one seed both halves: the same cuts); its stagger the same fractions of each half at every count
   (modeled). Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
   in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
@@ -1333,8 +1335,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   damage, the pre-merge keeps to a side of it, a cached string's box grown into it goes as pixels), the
   time text each second (`MusicGlasses.scheduleTimeTick`); `MpvSink` ages its place by the time since its last
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
-  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicBarsTest`, `MusicMeterTest`, `MusicPulseTest`, `MusicDepthTest`, `MusicRingTest`, `MusicRainTest`, `MusicLaneVectorsTest`,
-  `--motion-check`'s `music-scope-*`, `music-wipe-*`, `music-bars-*`, `music-mirror-*`, `music-meter-*`, `music-pulse-*`, `music-depth-*`, `music-ring-*` and `music-rain-*` strips.
+  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicBarsTest`, `MusicMeterTest`, `MusicPulseTest`, `MusicDepthTest`, `MusicRainTest`, `MusicRingTest`, `MusicLaneVectorsTest`,
+  `--motion-check`'s `music-scope-*`, `music-wipe-*`, `music-bars-*`, `music-mirror-*`, `music-meter-*`, `music-pulse-*`, `music-depth-*`, `music-rain-*` and `music-ring-*` strips.
 - **Text rows** (C4 K3–K4; stage 6 with DamageCaps bit 12; the records `FIRMWARE.md` §8.4–§8.5, the phone's rules
   §8.9): where `ResidentRows.notInForce` gives no reason — bit 12, stage 6 armed with EFFECTS in force, Global `Cached
   text` on, a 256 KiB session with BIND — a list's rows go to the glasses as text. `motion/RowRecords.kt` describes each

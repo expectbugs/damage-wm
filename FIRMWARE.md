@@ -36,8 +36,8 @@ changes only with a contract-version bump.
   later bits are added with their features; the C1 candidate reports `0x1ff`, §5.1; bit 10 local input, §6.8;
   bit 11 the effects build, §7.9 — a C3 build reports `0xdff`, bit 9 still out; bit 12 text rows and bit 13 Pulse, §8.7
   — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze and 16 BURN, §12.10, and bit 20 decay, §14.9, built in
-  the fork's candidate; bit 17 the fall, §12.10, built on a fork branch for the image after it (`0x13fdff`);
-  contract, not built: bits 18 TILES and 19 LINES, §13.10, and bits
+  the fork's candidate; bit 17 the fall, §12.10, built on a branch of the fork of its own (`0x13fdff`), not in the
+  candidate; contract, not built: bits 18 TILES and 19 LINES, §13.10, and bits
   21 `flap`, 22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
   every one reports `0x1fffdff`). A response without
   field 110 is upstream g2flash. Nothing is ever gated on a token that could be dropped for space
@@ -3639,7 +3639,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
-## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble, Fire and Squeeze-pop; bit 17 modeled on the phone and played there as Shatter, built on a fork branch for the image after the candidate, features `0x13fdff`)
+## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble, Fire and Squeeze-pop; bit 17 modeled on the phone and played there as Shatter, built on a branch of the fork of its own (features `0x13fdff`), not in the candidate)
 
 §12 is the contract for the first engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B1-spec.md` §1–§2.5 and `ANIM-A-spec.md` §2.3): Melt, Wobble, Fire,
@@ -4015,7 +4015,7 @@ of view). *In half* (21 frames): BURN, y = 24 (the carry), dy = 336 (every line'
 the black below the scorch fills with the new screen coming up, and the front with its flickering tongues and char
 burns up through the old screen and off the top; LAND. The tongues flicker inside the burnt part (D28).
 
-**Shatter** (Select, Back, Lock). Grid 8 × 6, A = 96 (≤ ± 0.37 px a row), B = 24 px, edges on, crack level 15,
+**Shatter** (Select, Back, Lock). Grid 8 × 6, A = 96 (≤ ± 0.375 px a row), B = 24 px, edges on, crack level 15,
 edge level 5, one seed for both halves (the same cuts). *Out half* (6 frames): PIECES kind 0, model 3, f0 = f1 = 0 (no
 move), stagger 4 over n' = 2 (linear), m = 31, `src` level 0: the cracks light band by band from the bottom up and hold;
 nothing moves, so nothing is vacated — the cracked screen is what shows before the frame is in. *In half* (22 frames):
@@ -5093,7 +5093,8 @@ telemetry field, reason or ladder stage for §14.
   mid-list and at both wraps, the COMMITs of the reports, the report-only tap), Main's hand-made `v5-dm-rain-fire`
   (Matrix's pans with their rain fired mid-list, at both wraps and in a burst, a reveal-1 rain refused 5 — C3 DM-2a)
   and `v5-dm-cells-fire` (Scramble's pans with their cells fired mid-list and at both wraps, a pan over the cell cap
-  refused 12 — C3 DM-2b), and Music's four held-lane shapes (`v5-mml-*`: the bar and its chain, stage L; Scope and its chain, stage S), all
+  refused 12 — C3 DM-2b), and Music's held lanes (`v5-mml-*`, 23 files: the bar and its chain, stage L; Scope and its chain, stage S; the
+  strip's pictures and the lyric Wipe, alone, chained and beside the Wipe; a write passing under a lane), all
   filled by the fork's runner.
   The differential fuzz (`firmware/fuzz_vectors.py`; each switch's text is its docstring) has a switch per build —
   `--c1` (§5.10), `--c2` (§6.10), `--c3` (§7.13) with its widening `--c3x` — and `--dw` (with `--c3`) for the app
