@@ -437,7 +437,8 @@ object PulseViz : VizRenderer {
  * A band group's pose — the bass, the mids or the highs of the 24 log bands — from the band frames alone: the one function
  * the phone's frames and a glasses' table read for a picture that swells with a group. Pulse's form ([PulseViz.pose]) with
  * the group in place of the envelope: the loudness part is the group's loudest band under the bars' gravity
- * ([BarsViz.gravity]: it rises at once and falls [BarsViz.FALL_PER_S] levels a second), the hit part decays over [DECAY_MS]
+ * ([BarsViz.gravity]: it rises at once and falls [BarsViz.FALL_PER_S] levels a second), held over Pulse's [PulseViz.HOLD_MS]
+ * (the greatest gravity of the frames in it), the hit part decays over [DECAY_MS]
  * from the group's last hit ([hitAt]). Pure: a pose is a function of (data, group, pos) alone. Every number here is
  * modeled — a guess to tune on the strips — and they are kept together.
  */
@@ -463,7 +464,10 @@ object GroupPose {
     fun pose(data: VizData?, group: Int, pos: Long): Int {
         if (data == null || data.frameCount <= 0 || data.bands <= 0 || pos < 0) return 0
         val g = GROUPS[group]
-        val loud = BarsViz.gravity(data, frameOf(data, pos), g.first, g.last + 1, BarsViz.FALL_PER_S / fps(data)) / 15.0
+        val f = frameOf(data, pos)
+        // the greatest gravity over the frames of the last HOLD_MS (Pulse's hold): the loudness rises at once and falls no
+        // sooner, so a held note whose loudest band wobbles a level on a pose's edge does not flip the pose frame to frame
+        val loud = (0..PulseViz.HOLD_MS * fps(data) / 1000).maxOf { k -> BarsViz.gravity(data, f - k.toInt(), g.first, g.last + 1, BarsViz.FALL_PER_S / fps(data)) / 15.0 }
         val since = sinceHit(data, group, pos)
         val hit = if (since < 0) 0.0 else (1.0 - since / DECAY_MS).coerceIn(0.0, 1.0)
         return (POSES * (LOUD_W * loud + HIT_W * hit) / PEAK_SUM).roundToInt().coerceIn(0, POSES)

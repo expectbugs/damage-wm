@@ -277,7 +277,8 @@ class MusicRingTest {
     /** The look at true 1× for the tuning (`DAMAGE_RING_PNG=DIR`), each frame the strip at 352 with the left lens above the right as
      *  the glasses draw them in Music Mode (disparity 0, each lens moved 8 − q px outward), the levels as the panel's green:
      *  `ring-rest-peak.png` the rest and the peak; `ring-kick.png` 24 consecutive steps from just before a kick (the rise and the
-     *  decay); `ring-sweep.png` the poses 0..8..0 one a step (each size change the edges make). The truth paint, which the rehearsal
+     *  decay); `ring-sweep.png` the poses 0..8..0 one a step (each size change the edges make); `ring-wobble.png` 24 consecutive steps of
+     *  a held bass that wobbles a level on a pose's edge ([BarsRehearsal.wobble]). The truth paint, which the rehearsal
      *  holds equal to the model's every step. */
     private fun look(dir: java.nio.file.Path) {
         val strip = ScopeRehearsal.strip(352)
@@ -299,5 +300,7 @@ class MusicRingTest {
         val kick = 250L + 500L * 20
         write("ring-kick.png", (0 until 24).map { j -> RingViz.pose(kicks, kick - 100 + Math.round(j * stepMs)) })
         write("ring-sweep.png", (0..RingViz.POSES).toList() + (RingViz.POSES - 1 downTo 0).toList())
+        val wob = BarsRehearsal.wobble(2_000)
+        write("ring-wobble.png", (0 until 24).map { j -> RingViz.pose(wob, 10_000 + Math.round(j * stepMs)) })
     }
 }

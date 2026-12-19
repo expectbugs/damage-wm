@@ -16,6 +16,8 @@ import wm.damage.core.windows.music.BarsViz
 import wm.damage.core.windows.music.DepthViz
 import wm.damage.core.windows.music.GroupPose
 import wm.damage.core.windows.music.MusicMotion
+import wm.damage.core.windows.music.PulseViz
+import wm.damage.core.windows.music.ScopeRehearsal
 import wm.damage.core.windows.music.ScopeViz
 import wm.damage.core.windows.music.Viz
 import wm.damage.core.windows.music.VizData
@@ -350,12 +352,41 @@ class VizTest {
         assertEquals(0L, GroupPose.sinceHit(d, bass, 2_000))
         assertEquals(125L, GroupPose.sinceHit(d, bass, 2_125))
         assertEquals(-1L, GroupPose.sinceHit(d, bass, 2_300), "past its decay a hit adds nothing")
-        // the loudness part alone at 300 ms: 15 levels less 6 frames at 1.6 levels a frame (32 a second)
-        val loud = (15 - 6 * BarsViz.FALL_PER_S / 20) / 15.0
+        // the loudness part alone at 300 ms: the greatest of the frames in Pulse's hold (two frames back), 15 levels less 4
+        // frames at 1.6 levels a frame (32 a second)
+        val hold = (PulseViz.HOLD_MS * 20 / 1000).toInt()
+        val loud = (15 - (6 - hold) * BarsViz.FALL_PER_S / 20) / 15.0
         assertEquals(Math.round(GroupPose.POSES * GroupPose.LOUD_W * loud / GroupPose.PEAK_SUM).toInt(), GroupPose.pose(d, bass, 2_300))
-        // halfway through the decay, the hit part is half
-        val half = (15 - 2 * BarsViz.FALL_PER_S / 20) / 15.0
+        // halfway through the decay, the hit part is half (the loudness the hit's own frame's, still in the hold)
+        val half = (15 - maxOf(0, 2 - hold) * BarsViz.FALL_PER_S / 20) / 15.0
         assertEquals(Math.round(GroupPose.POSES * (GroupPose.LOUD_W * half + GroupPose.HIT_W * 0.5) / GroupPose.PEAK_SUM).toInt(), GroupPose.pose(d, bass, 2_125))
         assertEquals(0, GroupPose.pose(groupFrames(bass, emptySet(), floor = 0), bass, 2_000), "silence is the rest")
+    }
+
+    /** The hold: a held loud bass whose loudest band wobbles by one level across a pose's edge (11|12, where the loudness part
+     *  puts poses 3 and 4) keeps its pose, because the loudness part is the greatest gravity over the frames of Pulse's
+     *  [PulseViz.HOLD_MS]. Read where the glasses read it — at every step's place of 255-step stretches (P 34) from 2 s to 92 s,
+     *  through the two sets that draw the bass group's pose (Depth spectrum's bass band and the speaker ring): a level stepping
+     *  11, 12, 11, … frame to frame changes no pose; [BarsRehearsal.wobble]'s hashed ±1 at most 3 times a second (simulator,
+     *  with the hold: 0 and 2.6 a second; without it 20 and 10). */
+    @Test
+    fun aHeldBassThatWobblesALevelOnAPoseEdgeKeepsItsPose() {
+        val stepMs = 34 * 1000.0 / 1024
+        val strip = ScopeRehearsal.strip(352)
+        val alternate = BarsRehearsal.bands(2_000) { fr, b -> if (b < 8) 11 + fr % 2 else 0 }
+        val bad = ArrayList<String>()
+        for ((name, d, most) in listOf(Triple("a level stepping 11, 12, 11, …", alternate, 0.0), Triple("the hashed wobble", BarsRehearsal.wobble(2_000), 3.0))) {
+            val depth = MusicMotion.DepthSet(strip, d); val ring = MusicMotion.RingSet(strip, d)
+            for ((set, poses) in listOf<Pair<String, (Long) -> IntArray>>("Depth spectrum's bass band" to { h0 -> depth.poses(h0, 255, stepMs)[GroupPose.BASS] },
+                    "the speaker ring" to { h0 -> ring.poses(h0, 255, stepMs) })) {
+                val q = ArrayList<Int>()
+                var h0 = 2_000L
+                while (h0 < 92_000L) { q += poses(h0).toList(); h0 += Math.round(255 * stepMs) }
+                val rate = q.zipWithNext().count { (a, b) -> a != b } / ((h0 - 2_000L) / 1000.0)
+                println("VizTest: $name under $set: ${"%.2f".format(rate)} pose changes a second (poses ${q.toSet().sorted()})")
+                if (rate > most) bad += "$name under $set: ${"%.2f".format(rate)} pose changes a second, more than $most"
+            }
+        }
+        assertEquals(emptyList(), bad)
     }
 }

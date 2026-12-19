@@ -124,15 +124,17 @@ object BarsRehearsal {
         fun groups(bass: IntArray?, mids: IntArray?, highs: IntArray?) = bands(2_000) { fr, b -> listOf(bass, mids, highs)[b / 8]?.get(fr)?.minus(b % 8 / 3) ?: 0 }
         val sweep = IntArray(2_000) { Math.round(7 + 5 * kotlin.math.sin(2 * Math.PI * it / 80.0)).toInt() }
         val kicks120 = groups(hits(500.0), sweep, hits(250.0, 125.0))
+        val wob = wobble(2_000)
         val kicks175 = groups(hits(60_000 / 175.0), sweep, hits(30_000 / 175.0, 30_000 / 350.0))
         val depth = listOf(Scene("depth-bass", groups(hits(500.0), null, null), 0, 352, depth = true),
             Scene("depth-highs", groups(null, null, hits(500.0, 250.0)), 0, 352, depth = true),
             Scene("depth-kicks120", kicks120, 0, 352, depth = true), Scene("depth-kicks175", kicks175, 30_000, 352, depth = true),
             Scene("depth-h480", kicks120, 0, 480, depth = true), Scene("depth-bar", kicks175, 30_000, 352, bar = true, depth = true),
             Scene("depth-wipe", kicks120, 0, 352, wipe = true, depth = true), Scene("depth-wipe-bar", kicks175, 13_000, 352, bar = true, wipe = true, depth = true),
-            Scene("depth-d0", kicks120, 0, 352, depth = true, d = 0))
+            Scene("depth-d0", kicks120, 0, 352, depth = true, d = 0), Scene("depth-wobble", wob, 2_000, 352, depth = true))
         // the speaker ring's — kicks under a bass line at 120 a minute (every one a hit), at 175 (a hit only where a rise stands
-        // 350 ms clear of the one before), no bass (the rest), at 352, beside the card's bar, the Wipe and both, and at disparity 0
+        // 350 ms clear of the one before), no bass (the rest), at 352, beside the card's bar, the Wipe and both, and at disparity 0;
+        // each picture of the bass group's pose also over a held bass that wobbles a level on a pose's edge ([wobble]) at his 352
         val kicks = kicks(2_000, 500.0)
         val fast = kicks(2_000, 60_000.0 / 175)
         val noBass = bands(2_000) { fr, b -> if (b < 8) 0 else 4 + ((fr * 7 + b * 5) % 9) }
@@ -140,7 +142,7 @@ object BarsRehearsal {
             Scene("ring-rest", noBass, 2_000, 480, ring = true), Scene("ring-h352", kicks, 0, 352, ring = true),
             Scene("ring-bar", kicks, 30_000, 480, bar = true, ring = true), Scene("ring-wipe", kicks, 0, 480, wipe = true, ring = true),
             Scene("ring-wipe-bar", kicks, 13_000, 480, bar = true, wipe = true, ring = true),
-            Scene("ring-d0", kicks, 0, 480, ring = true, d = 0))
+            Scene("ring-d0", kicks, 0, 480, ring = true, d = 0), Scene("ring-wobble", wob, 2_000, 352, ring = true))
         // Rain in tempo's — loud beats at 2 a second (a fall on each), quiet ones (every other), beats at 4 a second (K5 keeps
         // every other: three a second at most), no beats (paced by the loudness), at 352, beside the card's bar, beside the
         // Wipe and both; each over three stretches, so its seams are seen
@@ -168,6 +170,18 @@ object BarsRehearsal {
         return bands(frames) { fr, b ->
             if (b < 8) (if (fr in on) 14 else 5 + Math.round(2 * kotlin.math.sin(2 * Math.PI * fr / 80.0)).toInt()) else 2 + (((fr * 2654435761L + b * 40503L) ushr 9) % 7).toInt()
         }
+    }
+
+    /** [frames] band frames (20 fps) of a held loud bass whose loudest band wobbles by one level across a pose's edge — 11 or 12
+     *  frame to frame by a hash (the group pose's loudness part puts poses 3 and 4 either side of 11.2) — under steady mids (6)
+     *  and highs (3): the case the group pose's hold is for ([GroupPose.pose]). */
+    fun wobble(frames: Int): VizData = bands(frames) { fr, b -> when (b / 8) { 0 -> 11 + (mix(fr) and 1); 1 -> 6; else -> 3 } }
+
+    /** murmur3's 32-bit finalizer: the wobble's coin, a bit that does not repeat in step with the frames. */
+    private fun mix(x: Int): Int {
+        var h = x xor (x ushr 16)
+        h *= 0x85ebca6b.toInt(); h = h xor (h ushr 13)
+        h *= 0xc2b2ae35.toInt(); return h xor (h ushr 16)
     }
 
     /** [env] with the beats [beatsMs] (Pulse's scenes). */
