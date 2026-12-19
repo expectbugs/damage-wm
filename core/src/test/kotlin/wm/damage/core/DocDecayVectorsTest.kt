@@ -18,6 +18,7 @@ import wm.damage.core.local.BoundList
 import wm.damage.core.motion.Motion
 import wm.damage.core.motion.MotionProgram
 import wm.damage.core.motion.ScrollEffect
+import wm.damage.core.motion.TransitionRehearsal
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.MainLocalCheck
 import wm.damage.core.shell.WindowListCheck
@@ -75,8 +76,10 @@ class DocDecayVectorsTest {
 
 /** The writer of the `v7-decay-doc-*` inputs ([DocDecayVectorsTest]). */
 internal object DocDecayVectors {
-    /** The decay's build set (`FIRMWARE.md` §14.11: "the decay's carry `0x11fdff` alone today"). */
+    /** The decay's build (`FIRMWARE.md` §14.11: "the decay's carry `0x11fdff` and `0x13fdff` today"), the model's word. */
     private const val FEATURES = MainLocalCheck.FEATURES_C5D
+    /** The builds the inputs list: the decay's and that build with the fall (0x13fdff: answered as stored). */
+    private val SETS = listOf(FEATURES, TransitionRehearsal.C5F_FEATURES)
     /** DRAW2 · ENGINE · BIND · ZWRITE · EFFECTS, stage 6's flags (`FIRMWARE.md` §8.7), as the `v6-pan-*` acts'. */
     private const val FLAGS = 0x7C
     private const val CACHE = CfwModes.CACHE2_MAX_RIDERS
@@ -248,7 +251,7 @@ internal object DocDecayVectors {
         fun end(): Act {
             idle(); settle()
             return Act(name, JsonObject(linkedMapOf("name" to JsonPrimitive(name), "steps" to JsonArray(steps), "contract" to JsonPrimitive(2),
-                "start" to JsonPrimitive("zero"), "panel" to JsonPrimitive(true), "features" to JsonArray(listOf(JsonPrimitive(FEATURES))),
+                "start" to JsonPrimitive("zero"), "panel" to JsonPrimitive(true), "features" to JsonArray(SETS.map { JsonPrimitive(it) }),
                 // no engine message (modes 26, 27) stands alone: every message is meant to be taken
                 "intent" to JsonArray(emptyList()))), notes, fires)
         }

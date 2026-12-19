@@ -25034,8 +25034,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "(vizName == \"Bars\" || vizName == \"Mirror bars\") && mmViz && lanesOn()",
-    "(vizName == \"Bars\" || vizName == \"Mirror bars\") && mmViz"
+    "vizName in MusicMotion.STRIP_WORDS && mmViz && lanesOn()",
+    "vizName in MusicMotion.STRIP_WORDS && mmViz"
    ]
   ],
   "tests": [
@@ -25044,7 +25044,7 @@
   "expect": [
    "belowStage5BarsAndMirrorBarsAreThePhonesFrames"
   ],
-  "note": "V1aF (b6): below stage 5 the window paints the glasses' bar form (8/6/5) instead of its own 24",
+  "note": "V1aF (b6): below stage 5 the window paints the glasses' bar form (8/6/5) instead of its own 24 — MUS-V2S: re-pointed (one stripTruth() and one set-maker from the word) (the same intent)",
   "from": "MUS-V1aF"
  },
  {
@@ -25052,8 +25052,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "= (scopeTruth() || barsTruth() || meterTruth() || pulseTruth()) && stripInSet",
-    "= (scopeTruth() || meterTruth() || pulseTruth()) && stripInSet"
+    "private fun stripHeld(): Boolean = (scopeTruth() || stripTruth()) && stripInSet",
+    "private fun stripHeld(): Boolean = (scopeTruth() || stripTruth() && vizName != \"Bars\" && vizName != \"Mirror bars\") && stripInSet"
    ]
   ],
   "tests": [
@@ -25062,7 +25062,7 @@
   "expect": [
    "barsAndMirrorBarsAreTheGlassesOwnInMusicMode"
   ],
-  "note": "V1aF (b7): the strip held by the bars' chain is not 'held' to the window, which repaints Music Mode at the bars' rate — MUS-V1b: re-pointed (the term list now holds Meter's) (the same intent) — MUS-V1c: re-pointed (the term list now holds Pulse's) (the same intent)",
+  "note": "V1aF (b7): the strip held by the bars' chain is not 'held' to the window, which repaints Music Mode at the bars' rate — MUS-V1b: re-pointed (the term list now holds Meter's) (the same intent) — MUS-V1c: re-pointed (the term list now holds Pulse's) (the same intent) — MUS-V2S: re-pointed (one stripTruth() and one set-maker from the word) (the same intent)",
   "from": "MUS-V1aF"
  },
  {
@@ -25708,8 +25708,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "= (scopeTruth() || barsTruth() || meterTruth() || pulseTruth()) && stripInSet",
-    "= (scopeTruth() || barsTruth() || pulseTruth()) && stripInSet"
+    "private fun stripHeld(): Boolean = (scopeTruth() || stripTruth()) && stripInSet",
+    "private fun stripHeld(): Boolean = (scopeTruth() || stripTruth() && vizName != \"Meter\") && stripInSet"
    ]
   ],
   "tests": [
@@ -25718,7 +25718,7 @@
   "expect": [
    "meterIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
   ],
-  "note": "V1b (ruling 8 of stage S, Meter's twin): the strip held by the meter's chain is not 'held' to the window, which repaints Music Mode at the visualizer's rate — MUS-V1c: re-pointed (the term list now holds Pulse's) (the same intent)",
+  "note": "V1b (ruling 8 of stage S, Meter's twin): the strip held by the meter's chain is not 'held' to the window, which repaints Music Mode at the visualizer's rate — MUS-V1c: re-pointed (the term list now holds Pulse's) (the same intent) — MUS-V2S: re-pointed (one stripTruth() and one set-maker from the word) (the same intent)",
   "from": "MUS-V1b"
  },
  {
@@ -26097,8 +26097,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "(scopeTruth() || barsTruth() || meterTruth() || pulseTruth()) && stripInSet",
-    "(scopeTruth() || barsTruth() || meterTruth()) && stripInSet"
+    "private fun stripHeld(): Boolean = (scopeTruth() || stripTruth()) && stripInSet",
+    "private fun stripHeld(): Boolean = (scopeTruth() || stripTruth() && vizName != \"Pulse\") && stripInSet"
    ]
   ],
   "tests": [
@@ -26107,16 +26107,16 @@
   "expect": [
    "pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
   ],
-  "note": "V1c (D245 ruling 1): Pulse's strip not held while its chain runs — the frame loop repaints Music Mode at Visualizer rate for nothing",
+  "note": "V1c (D245 ruling 1): Pulse's strip not held while its chain runs — the frame loop repaints Music Mode at Visualizer rate for nothing — MUS-V2S: re-pointed (one stripTruth() and one set-maker from the word) (the same intent)",
   "from": "MUS-V1c"
  },
  {
   "id": "V1c-no-pulse-set",
-  "file": "windows/music/MusicGlasses.kt",
+  "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "            ?: pulseData?.let { MusicMotion.PulseSet(strip!!, it) }\n",
-    ""
+    "\"Pulse\" -> if (rms) PulseSet(strip, data) else null",
+    "\"Pulse\" -> null"
    ]
   ],
   "tests": [
@@ -26125,7 +26125,7 @@
   "expect": [
    "pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
   ],
-  "note": "V1c (D245 ruling 1): Pulse never offered as the strip's set — the phone's frames go on at stage 5",
+  "note": "V1c (D245 ruling 1): Pulse never offered as the strip's set — the phone's frames go on at stage 5 — MUS-V2S: re-pointed (one stripTruth() and one set-maker from the word) (the same intent)",
   "from": "MUS-V1c"
  },
  {
@@ -26133,8 +26133,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "val truth = scopeTruth() || meterTruth() || pulseTruth()",
-    "val truth = scopeTruth() || meterTruth()"
+    "val truth = scopeTruth() || stripTruth()",
+    "val truth = scopeTruth() || stripTruth() && vizName != \"Pulse\""
    ]
   ],
   "tests": [
@@ -26143,7 +26143,7 @@
   "expect": [
    "pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
   ],
-  "note": "V1c (D245 ruling 2): the strip painted at the player's place, not as the set plays it, and its zero not kept — no chain is laid on it",
+  "note": "V1c (D245 ruling 2): the strip painted at the player's place, not as the set plays it, and its zero not kept — no chain is laid on it — MUS-V2S: re-pointed (one stripTruth() and one set-maker from the word) (the same intent)",
   "from": "MUS-V1c"
  },
  {
@@ -26255,17 +26255,19 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "val q0 = if (2 * qT >= PulseViz.POSES) 0 else PulseViz.POSES",
-    "val q0 = if (2 * qT >= PulseViz.POSES) PulseViz.POSES else 0"
+    "val q0 = if (2 * qT >= PulseViz.POSES) 0 else PulseViz.POSES\n        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * n), IntArray(n)",
+    "val q0 = if (2 * qT >= PulseViz.POSES) PulseViz.POSES else 0\n        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * n), IntArray(n)"
    ]
   ],
   "tests": [
-   "*MusicPulseTest.theOneTable*"
+   "*MusicPulseTest.theOneTable*",
+   "*MusicRingTest.theOneTableLands*"
   ],
   "expect": [
-   "theOneTableLandsEveryStepOnTheOneFunctionsPose"
+   "MusicPulseTest.theOneTableLandsEveryStepOnTheOneFunctionsPose",
+   "MusicRingTest.theOneTableLandsEveryStepOnTheOneFunctionsPose"
   ],
-  "note": "V1c: the j = 0 pose the near end — a small |D| rounds the table off the poses (or divides by 0)",
+  "note": "V1c: the j = 0 pose the near end — a small |D| rounds the table off the poses (or divides by 0) Re-pointed on poseSeg, the one table rule Pulse's segment now calls. [re-pointed by SC21: the speaker ring's table test joins, the same poseSeg edit V2b-ring-far-end ran a second time]",
   "from": "MUS-V1c"
  },
  {
@@ -26273,8 +26275,8 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "lvl0 = m.level(s.q0), lvl1 = m.level(s.qT)",
-    "lvl0 = m.level(s.qT), lvl1 = m.level(s.qT)"
+    "dxR = dxR, ease = s.ease, lvl0 = m.level(s.q0), lvl1 = m.level(s.qT)",
+    "dxR = dxR, ease = s.ease, lvl0 = m.level(s.qT), lvl1 = m.level(s.qT)"
    ]
   ],
   "tests": [
@@ -26464,8 +26466,8 @@
   "file": "windows/music/Viz.kt",
   "edits": [
    [
-    ".roundToInt().coerceIn(0, POSES)",
-    ".roundToInt()"
+    "return (POSES * (0.50 * loud + 0.45 * beat) / 0.85).roundToInt().coerceIn(0, POSES)",
+    "return (POSES * (0.50 * loud + 0.45 * beat) / 0.85).roundToInt()"
    ]
   ],
   "tests": [
@@ -26474,7 +26476,7 @@
   "expect": [
    "inkStaysUnderBudget"
   ],
-  "note": "V1c pass 2 finding 2: the pose's clamp removed — a kept beat at loudness 14 and over rounds to pose 9: the band in front of the plane and past the box",
+  "note": "V1c pass 2 finding 2: the pose's clamp removed — a kept beat at loudness 14 and over rounds to pose 9: the band in front of the plane and past the box — MUS-V2S: re-pointed at Pulse's pose alone (the group pose has the same clamp) (the same intent)",
   "from": "MUS-V1cH"
  },
  {
@@ -30223,5 +30225,675 @@
   ],
   "note": "SC20: a release at the tick journaled twice (the tick's path writes its own line beside say()'s)",
   "from": "SC20"
+ },
+ {
+  "id": "V2S-group-bands",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "val GROUPS: List<IntRange> = listOf(0..7, 8..15, 16..23)",
+    "val GROUPS: List<IntRange> = listOf(0..8, 8..15, 16..23)"
+   ]
+  ],
+  "tests": [
+   "*VizTest.aGroupsPoseReadsItsOwnBandsAlone*"
+  ],
+  "expect": [
+   "aGroupsPoseReadsItsOwnBandsAlone"
+  ],
+  "note": "MUS-V2S (rulings 5): the bass reads the mids' first band — a group moves with another's",
+  "from": "MUS-V2S"
+ },
+ {
+  "id": "V2S-hit-own-group",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "private fun loudest(d: VizData, group: Int, f: Int): Int = GROUPS[group].maxOf",
+    "private fun loudest(d: VizData, group: Int, f: Int): Int = GROUPS[0].maxOf"
+   ]
+  ],
+  "tests": [
+   "*VizTest.aGroupsPoseReadsItsOwnBandsAlone*"
+  ],
+  "expect": [
+   "aGroupsPoseReadsItsOwnBandsAlone"
+  ],
+  "note": "MUS-V2S (rulings 5): every group's hits read from the bass — the mids and highs never swell on their own hits",
+  "from": "MUS-V2S"
+ },
+ {
+  "id": "V2S-hit-rise",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "const val HIT_RISE = 4",
+    "const val HIT_RISE = 3"
+   ]
+  ],
+  "tests": [
+   "*VizTest.aHitIsARiseOfFourLevels*"
+  ],
+  "expect": [
+   "aHitIsARiseOfFourLevelsAndHitsAreNeverNearerThanTheGap"
+  ],
+  "note": "MUS-V2S (rulings 5): a rise of 3 levels is a hit — more hits than the ruled rule gives",
+  "from": "MUS-V2S"
+ },
+ {
+  "id": "V2S-hit-gap",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "return (1 until gap).none { rises(data, group, f - it) }",
+    "return true"
+   ]
+  ],
+  "tests": [
+   "*VizTest.aHitIsARiseOfFourLevels*"
+  ],
+  "expect": [
+   "aHitIsARiseOfFourLevelsAndHitsAreNeverNearerThanTheGap"
+  ],
+  "note": "MUS-V2S (rulings 5, 6): hits nearer than 350 ms — more than three swells a second",
+  "from": "MUS-V2S"
+ },
+ {
+  "id": "V2S-hit-no-decay",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "val hit = if (since < 0) 0.0 else (1.0 - since / DECAY_MS).coerceIn(0.0, 1.0)\n        return (POSES * (LOUD_W",
+    "val hit = if (since < 0) 0.0 else 1.0\n        return (POSES * (LOUD_W"
+   ]
+  ],
+  "tests": [
+   "*VizTest.aHitDecays*"
+  ],
+  "expect": [
+   "aHitDecaysOverItsTimeAndTheLoudnessFallsWithTheBarsGravity"
+  ],
+  "note": "MUS-V2S (rulings 5): a hit held at full for its whole look-back instead of decaying over 250 ms",
+  "from": "MUS-V2S"
+ },
+ {
+  "id": "V2S-loud-no-gravity",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "BarsViz.FALL_PER_S / fps(data)) / 15.0",
+    "15.0) / 15.0"
+   ]
+  ],
+  "tests": [
+   "*VizTest.aHitDecays*"
+  ],
+  "expect": [
+   "aHitDecaysOverItsTimeAndTheLoudnessFallsWithTheBarsGravity"
+  ],
+  "note": "MUS-V2S (rulings 5): the loudness part drops at once instead of falling with the bars' gravity",
+  "from": "MUS-V2S"
+ },
+ {
+  "id": "V2S-strip-word-dropped",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "val STRIP_WORDS = listOf(\"Bars\", \"Mirror bars\", \"Meter\", \"Pulse\", \"Depth spectrum\", \"Rain in tempo\", \"Speaker ring\")",
+    "val STRIP_WORDS = listOf(\"Bars\", \"Mirror bars\", \"Meter\", \"Depth spectrum\", \"Rain in tempo\", \"Speaker ring\")"
+   ]
+  ],
+  "tests": [
+   "*VizTest.theStripWords*"
+  ],
+  "expect": [
+   "theStripWordsAreTheWordsThatMakeASet"
+  ],
+  "note": "MUS-V2S: a word that makes a set is not a strip truth — the window would never hold its strip",
+  "from": "MUS-V2S"
+ },
+ {
+  "id": "V2a-depth-not-a-set",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "\"Depth spectrum\" -> if (bands) DepthSet(strip, data) else null",
+    "\"Depth spectrum\" -> null"
+   ]
+  ],
+  "tests": [
+   "*VizTest.theStripWords*",
+   "*MusicLaneShellTest.depthSpectrumIsTheGlassesOwn*"
+  ],
+  "expect": [
+   "theStripWordsAreTheWordsThatMakeASet",
+   "depthSpectrumIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
+  ],
+  "note": "MUS-V2a: the word makes no set — Depth spectrum is never the glasses' own (the phone's frames at stage 5)",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2a-depth-not-held",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "val STRIP_WORDS = listOf(\"Bars\", \"Mirror bars\", \"Meter\", \"Pulse\", \"Depth spectrum\", \"Rain in tempo\", \"Speaker ring\")",
+    "val STRIP_WORDS = listOf(\"Bars\", \"Mirror bars\", \"Meter\", \"Pulse\", \"Rain in tempo\", \"Speaker ring\")"
+   ]
+  ],
+  "tests": [
+   "*VizTest.theStripWords*",
+   "*MusicLaneShellTest.depthSpectrumIsTheGlassesOwn*"
+  ],
+  "expect": [
+   "theStripWordsAreTheWordsThatMakeASet",
+   "depthSpectrumIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
+  ],
+  "note": "MUS-V2a: the word is not a strip word — the window offers no set and paints no truth for it",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2a-depth-shift-zero",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "            val dxL = pulseBack(s.q0) - pulseBack(s.qT)\n            b.track(c.translate(-d, 0)",
+    "            val dxL = 0\n            b.track(c.translate(-d, 0)"
+   ],
+   [
+    "draw(unit, g.cx - d - pulseBack(s.q0), g.cy,",
+    "draw(unit, g.cx - d, g.cy,"
+   ],
+   [
+    "xR = g.cx + d + pulseBack(s.q0), dxR = -dxL",
+    "xR = g.cx + d, dxR = -dxL"
+   ]
+  ],
+  "tests": [
+   "*MusicDepthTest.theThreeBands*",
+   "*MusicLaneShellTest.depthSpectrumsBands*",
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theThreeBandsTracksInEveryLayoutAndItsBytes",
+   "depthSpectrumsBandsRestBehindThePlaneAndPeakAtItOnBothLenses",
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "MUS-V2a: D248 (ruling 4): the bands' depth tied to the plane — no band rests behind it",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2a-depth-lenses-swapped",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "draw(unit, g.cx - d - pulseBack(s.q0), g.cy, dx = dxL,",
+    "draw(unit, g.cx - d + pulseBack(s.q0), g.cy, dx = -dxL,"
+   ],
+   [
+    "xR = g.cx + d + pulseBack(s.q0), dxR = -dxL",
+    "xR = g.cx + d - pulseBack(s.q0), dxR = dxL"
+   ]
+  ],
+  "tests": [
+   "*MusicDepthTest.theThreeBands*",
+   "*MusicLaneShellTest.depthSpectrumsBands*",
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theThreeBandsTracksInEveryLayoutAndItsBytes",
+   "depthSpectrumsBandsRestBehindThePlaneAndPeakAtItOnBothLenses",
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "MUS-V2a: D248 (ruling 4): the lenses' shifts swapped — the bands rest IN FRONT of the plane, nearer than it",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2a-depth-bass-for-all",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "IntArray(steps) { j -> GroupPose.pose(data, g, h0 + Math.round(j * stepMs)) }",
+    "IntArray(steps) { j -> GroupPose.pose(data, 0, h0 + Math.round(j * stepMs)) }"
+   ]
+  ],
+  "tests": [
+   "*MusicDepthTest.eachBandMoves*",
+   "*MusicDepthTest.eachTableLands*",
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "eachBandMovesOnItsOwnGroupAlone",
+   "eachTableLandsEveryStepOnItsGroupsPose",
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "MUS-V2a: ruling 1: every band's table reads the bass's pose — the mids and highs never move on their own",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2a-depth-one-table",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "poses(h0, steps, stepMs).map { poseSeg(it, take) }",
+    "poses(h0, steps, stepMs).let { qs -> poseSeg(qs[0], take).let { s0 -> qs.map { s0 } } }"
+   ]
+  ],
+  "tests": [
+   "*MusicDepthTest.theThreeBands*",
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theThreeBandsTracksInEveryLayoutAndItsBytes",
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "MUS-V2a: ruling 1: one table for the three bands — the bands move together, not each on its own group",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2a-depth-near-end",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "        val q0 = if (2 * qT >= PulseViz.POSES) 0 else PulseViz.POSES\n        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * n)",
+    "        val q0 = if (qT >= PulseViz.POSES) 0 else PulseViz.POSES\n        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * n)"
+   ]
+  ],
+  "tests": [
+   "*MusicDepthTest.eachTableLands*"
+  ],
+  "expect": [
+   "eachTableLandsEveryStepOnItsGroupsPose"
+  ],
+  "note": "MUS-V2a: the j = 0 pose not the far end — a short D, the table's steps no longer exact over the poses",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2a-depth-phone-not-truth",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "        val m = Geo(a)\n        paintDepth(g, m, data, posMs)",
+    "        val m = Geo(a)\n        paintDepth(g, m, data, posMs + 60)"
+   ]
+  ],
+  "tests": [
+   "*MusicDepthTest.onePicture*"
+  ],
+  "expect": [
+   "onePictureAcrossTheLadder"
+  ],
+  "note": "MUS-V2a: ruling 8: the phone's frames 60 ms off the lanes' truth paint — two pictures across the ladder",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2a-depth-bands-cut",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "val bands: List<PulseViz.Geo> = cells.map { PulseViz.Geo(it) }",
+    "val bands: List<PulseViz.Geo> = cells.map { PulseViz.Geo(Rect(it.x, it.y, it.w, 2 * it.h)) }"
+   ]
+  ],
+  "tests": [
+   "*MusicDepthTest.everyPromise*"
+  ],
+  "expect": [
+   "everyPromiseOfThePictureHoldsAtEveryPose"
+  ],
+  "note": "MUS-V2a: ruling 9: the bands sized from a third twice the strip's height — the peak's ink over the 0.32 promise",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2a-oracle-own-group",
+  "file": "windows/music/BarsRehearsal.kt",
+  "edits": [
+   [
+    "fun back(g: Int, p: Long) = 8 - GroupPose.pose(set.data, g, p)",
+    "fun back(g: Int, p: Long) = 8 - GroupPose.pose(set.data, 0, p)"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "MUS-V2a: the oracle pans every band by the bass's depth — the rehearsal must refuse the glasses' per-group shifts then",
+  "from": "MUS-V2a"
+ },
+ {
+  "id": "V2b-ring-depth-tied",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "val dx = pulseBack(s.q0) - pulseBack(s.qT)",
+    "val dx = 0"
+   ]
+  ],
+  "tests": [
+   "*MusicRingTest.theRingsOneTrack*",
+   "*MusicBarsTest.theRehearsalHoldsForEveryScene*",
+   "*MusicLaneShellTest.speakerRingRests*"
+  ],
+  "expect": [
+   "theRingsOneTrackInEveryLayoutAndItsBytes",
+   "theRehearsalHoldsForEveryScene",
+   "speakerRingRestsBehindThePlaneAndPeaksAtItOnBothLenses"
+  ],
+  "note": "MUS-V2b (rulings 3, 4): the ring's depth tied to its rest pose: it never comes to the plane",
+  "from": "MUS-V2b"
+ },
+ {
+  "id": "V2b-ring-lens-swap",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "val xL = m.x0 - d - pulseBack(s.q0); val xR = m.x0 + d + pulseBack(s.q0)",
+    "val xL = m.x0 - d + pulseBack(s.q0); val xR = m.x0 + d - pulseBack(s.q0)"
+   ]
+  ],
+  "tests": [
+   "*MusicRingTest.theRingsOneTrack*",
+   "*MusicBarsTest.theRehearsalHoldsForEveryScene*",
+   "*MusicLaneShellTest.speakerRingRests*"
+  ],
+  "expect": [
+   "theRingsOneTrackInEveryLayoutAndItsBytes",
+   "theRehearsalHoldsForEveryScene",
+   "speakerRingRestsBehindThePlaneAndPeaksAtItOnBothLenses"
+  ],
+  "note": "MUS-V2b (rulings 3, 4): the lenses' rest offsets swapped: the ring starts in front of the plane",
+  "from": "MUS-V2b"
+ },
+ {
+  "id": "V2b-ring-unscaled-width",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "dxR = -dx, ease = s.ease, lvl0 = m.level(s.q0), lvl1 = m.level(s.qT),\n                w0 = m.w(s.q0), w1 = m.w(s.qT)",
+    "dxR = -dx, ease = s.ease, lvl0 = m.level(s.q0), lvl1 = m.level(s.qT),\n                w0 = m.rw, w1 = m.rw"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsalHoldsForEveryScene*",
+   "*MusicLaneShellTest.speakerRingRests*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene",
+   "speakerRingRestsBehindThePlaneAndPeaksAtItOnBothLenses"
+  ],
+  "note": "MUS-V2b (rulings 3, 4): the ring drawn at the record's full width at every pose: the glasses' picture is not the window's",
+  "from": "MUS-V2b"
+ },
+ {
+  "id": "V2b-ring-word",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "val STRIP_WORDS = listOf(\"Bars\", \"Mirror bars\", \"Meter\", \"Pulse\", \"Depth spectrum\", \"Rain in tempo\", \"Speaker ring\")",
+    "val STRIP_WORDS = listOf(\"Bars\", \"Mirror bars\", \"Meter\", \"Pulse\", \"Depth spectrum\", \"Rain in tempo\")"
+   ]
+  ],
+  "tests": [
+   "*VizTest.theStripWordsAreTheWordsThatMakeASet*"
+  ],
+  "expect": [
+   "theStripWordsAreTheWordsThatMakeASet"
+  ],
+  "note": "MUS-V2b (rulings 3, 4): the ring's word not a strip word: the window would not hold its lane while the set is made",
+  "from": "MUS-V2b"
+ },
+ {
+  "id": "V2b-ring-pose-bass",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "fun pose(data: VizData?, pos: Long): Int = GroupPose.pose(data, GroupPose.BASS, pos)",
+    "fun pose(data: VizData?, pos: Long): Int = GroupPose.pose(data, 1, pos)"
+   ]
+  ],
+  "tests": [
+   "*MusicRingTest.theBassAloneMovesTheRing*"
+  ],
+  "expect": [
+   "theBassAloneMovesTheRingNeverFasterThanThreeASecond"
+  ],
+  "note": "MUS-V2b (rulings 3, 4): the ring read from the mids: it moves with what is not the bass",
+  "from": "MUS-V2b"
+ },
+ {
+  "id": "V2b-ring-gaps",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "val RINGS: List<ClosedFloatingPointRange<Double>> = listOf(0.82..1.0, 0.50..0.66, 0.0..0.30)",
+    "val RINGS: List<ClosedFloatingPointRange<Double>> = listOf(0.66..1.0, 0.50..0.66, 0.0..0.30)"
+   ]
+  ],
+  "tests": [
+   "*MusicRingTest.everyPromiseOfThePictureHoldsAtTheNinePoses*"
+  ],
+  "expect": [
+   "everyPromiseOfThePictureHoldsAtTheNinePoses"
+  ],
+  "note": "MUS-V2b (rulings 3, 4): the rim grown onto the cone's ring: the rings are no longer three",
+  "from": "MUS-V2b"
+ },
+ {
+  "id": "V2b-ring-phone-maps",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "val s = Pack.level(rec[((2 * c + 1) * m.rw) / (2 * d.w), sr])",
+    "val s = Pack.level(rec[(c * m.rw) / d.w, sr])"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsalHoldsForEveryScene*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "MUS-V2b (rulings 3, 4): the window's paint samples the record's columns by another map than the engine's: the truth is not what the glasses draw",
+  "from": "MUS-V2b"
+ },
+ {
+  "id": "V2C-stretch-room-T",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "(most downTo 1).firstOrNull { RainViz.e(data, place(h0, it, stepMs)) == 4096 } ?: most",
+    "most"
+   ]
+  ],
+  "tests": [
+   "*MusicRainTest.noStepOfAStretch*"
+  ],
+  "expect": [
+   "noStepOfAStretchIsWithoutRainAtASeam"
+  ],
+  "note": "MUS-V2c (ruling 2): the rain's stretch is the room's T whatever the rain — its step T, always dark (E[T] = 4096), cuts a fall",
+  "from": "MUS-V2c"
+ },
+ {
+  "id": "V2C-no-drain",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "val rise = minOf(n - s, FALL_MAX_MS) - DRAIN_MS",
+    "val rise = minOf(n - s, FALL_MAX_MS)"
+   ]
+  ],
+  "tests": [
+   "*MusicRainTest.noStepOfAStretch*"
+  ],
+  "expect": [
+   "noStepOfAStretchIsWithoutRainAtASeam"
+  ],
+  "note": "MUS-V2c (ruling 2): a fall runs to the next start undrained — no step a stretch can end on without cutting a fall",
+  "from": "MUS-V2c"
+ },
+ {
+  "id": "V2C-every-swell-kept",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "private fun kept(d: VizData, i: Int): Boolean = i % 2 == 0 || loud(d, swellMs(d, i)) >= LOUD",
+    "private fun kept(d: VizData, i: Int): Boolean = true"
+   ]
+  ],
+  "tests": [
+   "*MusicRainTest.aFallNeverStarts*"
+  ],
+  "expect": [
+   "aFallNeverStartsWhereK5sKeptSwellsDoNotAllowOne"
+  ],
+  "note": "MUS-V2c (rulings 2, 6): a fall on every one of K5's swells, quiet or loud — the quiet track's density doubled",
+  "from": "MUS-V2c"
+ },
+ {
+  "id": "V2C-loud-reversed",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "i % 2 == 0 || loud(d, swellMs(d, i)) >= LOUD",
+    "i % 2 == 0 || loud(d, swellMs(d, i)) < LOUD"
+   ]
+  ],
+  "tests": [
+   "*MusicRainTest.aFallNeverStarts*"
+  ],
+  "expect": [
+   "aFallNeverStartsWhereK5sKeptSwellsDoNotAllowOne"
+  ],
+  "note": "MUS-V2c (rulings 2, 6): the loudness rule reversed — the quiet track rains on every swell, the loud on every other",
+  "from": "MUS-V2c"
+ },
+ {
+  "id": "V2C-rain-in-silence",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "if (l > 0.0) out += t",
+    "if (l >= 0.0) out += t"
+   ]
+  ],
+  "tests": [
+   "*MusicRainTest.aFallNeverStarts*"
+  ],
+  "expect": [
+   "aFallNeverStartsWhereK5sKeptSwellsDoNotAllowOne"
+  ],
+  "note": "MUS-V2c (ruling 2): with no beats in the track, falls start in silence Re-pointed on the walk made once per data (RainViz.beatlessFalls).",
+  "from": "MUS-V2c"
+ },
+ {
+  "id": "V2C-no-rain-set",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "\"Rain in tempo\" -> if (rms) RainSet(strip, data) else null",
+    "\"Rain in tempo\" -> null"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.rainIsTheGlassesOwn*"
+  ],
+  "expect": [
+   "rainIsTheGlassesOwnInMusicModeAndThePhonesStreaksBelowStage5"
+  ],
+  "note": "MUS-V2c (ruling 2): Rain in tempo never offered as the strip's set — the phone's frames go on at stage 5",
+  "from": "MUS-V2c"
+ },
+ {
+  "id": "V2C-rain-depth",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "rain(rain, n = steps, ease = table, x = g.x0 - a.x, xR = g.x0 - a.x, seed = RainViz.SEED)",
+    "rain(rain, n = steps, ease = table, x = g.x0 - a.x, xR = g.x0 - a.x + 2, seed = RainViz.SEED)"
+   ]
+  ],
+  "tests": [
+   "*MusicRainTest.theRainsOneTrack*"
+  ],
+  "expect": [
+   "theRainsOneTrackInEveryLayoutAndItsBytes"
+  ],
+  "note": "MUS-V2c (ruling 7): the right lens's columns two px over — depth the rain is not built with",
+  "from": "MUS-V2c"
+ },
+ {
+  "id": "V2F-hold-dropped",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "(0..PulseViz.HOLD_MS * fps(data) / 1000).maxOf { k ->",
+    "(0..0L).maxOf { k ->"
+   ]
+  ],
+  "tests": [
+   "*VizTest.aHeldBass*"
+  ],
+  "expect": [
+   "aHeldBassThatWobblesALevelOnAPoseEdgeKeepsItsPose"
+  ],
+  "note": "the group pose's loudness without Pulse's hold: a held bass wobbling a level on a pose's edge flips Depth spectrum's band and the ring",
+  "from": "MUS-V2F"
+ },
+ {
+  "id": "V2F-rain-stretch-room",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "val n = set.stretchSteps(h0, at.steps, at.stepMs)",
+    "val n = at.steps"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsalHoldsForEveryScene*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "the strip's own set takes the room's T, not where its last step must land: the rain's step T dark mid-fall at every seam (the rehearsal's oracle draws the song's rain at the place)",
+  "from": "MUS-V2F"
+ },
+ {
+  "id": "V2F-beatless-search-edge",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "if (f[m] <= pos) { i = m; lo = m + 1 } else hi = m - 1",
+    "if (f[m] < pos) { i = m; lo = m + 1 } else hi = m - 1"
+   ]
+  ],
+  "tests": [
+   "*MusicRainTest.aTrackWithNoBeats*"
+  ],
+  "expect": [
+   "aTrackWithNoBeatsAnswersAsTheWalkFromItsStart"
+  ],
+  "note": "a beatless track's search misses a fall that starts at the place itself (the walk's answer differs)",
+  "from": "MUS-V2F"
+ },
+ {
+  "id": "SC21-every-delivery-journaled-a-release",
+  "file": "bastion/RemoteBastion.kt",
+  "edits": [
+   [
+    "if (kind == AlertDelivery.Kind.RELEASE)",
+    "if (true)"
+   ]
+  ],
+  "tests": [
+   "*QuietHoldTest*"
+  ],
+  "expect": [
+   "aNormalRaiseIsHeldAndReleasedOnceUrgentPasses"
+  ],
+  "note": "CONTRACT.md §7.4 / the morning journal: only a release is journaled \"quiet hours over\" — an urgent delivery inside quiet hours is not",
+  "from": "SC21"
  }
 ]

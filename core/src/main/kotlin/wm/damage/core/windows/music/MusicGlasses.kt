@@ -1869,7 +1869,7 @@ class MusicGlasses(
                     if (vizName == "Off" || !mmViz) continue
                     // KEYED (as the 1 Hz tick): a stop leaves `exclusive` and the
                     // generation as they were, and an unkeyed post would queue 8 messages a second while the shell is down
-                    // not while the strip's chain is open (Scope, Bars, Mirror bars, Meter, Pulse) — the glasses draw it; it repaints once a second
+                    // not while the strip's chain is open (Scope's or a set's) — the glasses draw it; it repaints once a second
                     onShell("vizframe") { if (exclusive && gen == mmVizGen && st.play == PlayState.PLAYING && !stripHeld()) { mmVizDue = true; render() } }
                 }
             }
@@ -1924,7 +1924,7 @@ class MusicGlasses(
      *  have held it since, its picture in the truth as old as that paint (a seek's release paint, then a chain held
      *  until a pause inside the same second, with no once-a-second paint between). */
     private var stripLaned = false
-    /** [lanes]' last answer held the visualizer's strip (Scope's or the bars' set). */
+    /** [lanes]' last answer held the visualizer's strip (Scope's or a set's). */
     private var stripInSet = false
     /** The bars' form the strip was last painted in as its truth — the count and the look; a new form is painted at once. */
     private var mmBarsForm: List<Any>? = null
@@ -1973,7 +1973,7 @@ class MusicGlasses(
     override fun lanes(content: Rect): LaneSpec? = lanesNow().also {
         lanesAnswered = it != null
         stripInSet = it != null && mmLayoutCache?.viz?.let { v -> v in it.rects } == true
-        if (stripInSet) stripLaned = true      // the strip is in the set (Scope's or the bars')
+        if (stripInSet) stripLaned = true      // the strip is in the set (Scope's or a set's)
     }
 
     /** Music Mode's visualizer strip as the last layout placed it (MusicLaneShellTest's pin: the case's strip). */
@@ -1997,9 +1997,6 @@ class MusicGlasses(
         // next step (`WindowLanes`). With the card off the strip is alone
         val strip = mmLayoutCache?.viz
         val scope = if (exclusive && strip != null && scopeTruth()) scopeData() else null
-        val barsData = if (exclusive && strip != null && barsTruth()) barsData() else null
-        val meterData = if (exclusive && strip != null && meterTruth()) scopeData() else null
-        val pulseData = if (exclusive && strip != null && pulseTruth()) scopeData() else null
         val (bar, lit) = when {
             scope != null -> strip!! to 0
             exclusive -> mmBar to MM_BAR_LIT                   // null: the card is off (the lyric line may be the set alone)
@@ -2017,13 +2014,10 @@ class MusicGlasses(
         // the current lyric line beside the bar, or alone with the card off (with Scope, the strip and the card's bar) — while
         // the line heard now fits a stretch's area; one that does not is the phone's frames, and the bar goes on alone
         fun barLane() = bar?.let { MusicMotion.BarLane(it, lit, BAR_UNLIT, dur) }
-        // Bars and Mirror bars are the glasses' own — the strip's bars in the set beside the card's bar
-        // and the Wipe, their count fixed by what is shown (the Wipe in play, not whether its line fits: the bars never change
-        // form inside a track because of fit)
-        // Meter the same way, its five tracks in every layout (its count never changes); Pulse the same way, its two tracks
-        val shown: MusicMotion.StripSet? = barsData?.let { MusicMotion.BarsSet(strip!!, it, MusicMotion.barsCount(bar != null, lineLane() != null), vizName == "Mirror bars") }
-            ?: meterData?.let { MusicMotion.MeterSet(strip!!, it) }
-            ?: pulseData?.let { MusicMotion.PulseSet(strip!!, it) }
+        // the strip's set ([MusicMotion.stripSet]) beside the card's bar and the Wipe — the bars' count fixed by what is shown (the
+        // Wipe in play, not whether its line fits: a set never changes form inside a track because of fit)
+        val shown: MusicMotion.StripSet? = if (exclusive && strip != null && stripTruth())
+            vizCache[t.id]?.let { MusicMotion.stripSet(vizName, strip, it, bar != null, lineLane() != null) } else null
         val at = MusicMotion.heardAt(now, now, player.positionMs(), true, off)
         // the line heard now, decided once a line ([MusicMotion.LineLane.needs]) — beside the strip in one set where
         // it fits that set; else on the Wipe's own set as without it, still wiped, and the strip is the phone's frames in the same
@@ -2105,19 +2099,11 @@ class MusicGlasses(
     private fun scopeTruth(): Boolean = exclusive && vizName == "Scope" && mmViz && lanesOn()
     /** The playing track's RMS envelope, when it is in hand. */
     private fun scopeData(): VizData? = st.track?.id?.let { vizCache[it] }?.takeIf { it.rmsCount > 0 }
-    /** Music Mode paints the bars' strip as its lane's truth — held lanes in force, Bars or Mirror bars chosen and on. */
-    private fun barsTruth(): Boolean = exclusive && (vizName == "Bars" || vizName == "Mirror bars") && mmViz && lanesOn()
-    /** The playing track's band frames, when they are in hand. */
-    private fun barsData(): VizData? = st.track?.id?.let { vizCache[it] }?.takeIf { it.frameCount > 0 && it.bands > 0 }
-    /** Music Mode paints the meter's strip as its lane's truth — held lanes in force, Meter chosen and on (its data is
-     *  Scope's, the RMS envelope). */
-    private fun meterTruth(): Boolean = exclusive && vizName == "Meter" && mmViz && lanesOn()
-    /** Music Mode paints Pulse's strip as its lane's truth — held lanes in force, Pulse chosen and on (its data the RMS
-     *  envelope with the beats). */
-    private fun pulseTruth(): Boolean = exclusive && vizName == "Pulse" && mmViz && lanesOn()
-    /** The strip's chain is open on the glasses (Scope's, the bars', the meter's or Pulse's): the strip is held, its truth painted
-     *  once a second. */
-    private fun stripHeld(): Boolean = (scopeTruth() || barsTruth() || meterTruth() || pulseTruth()) && stripInSet && services?.lanesHeld() == true
+    /** Music Mode paints the strip as its lane's truth — held lanes in force, and a visualizer chosen and on whose strip is one
+     *  of the glasses' sets ([MusicMotion.STRIP_WORDS]). */
+    private fun stripTruth(): Boolean = exclusive && vizName in MusicMotion.STRIP_WORDS && mmViz && lanesOn()
+    /** The strip's chain is open on the glasses (Scope's or a set's): the strip is held, its truth painted once a second. */
+    private fun stripHeld(): Boolean = (scopeTruth() || stripTruth()) && stripInSet && services?.lanesHeld() == true
 
     override fun paintExclusive(g: Gray8, safe: Rect, full: Boolean): List<Rect> {
         val l = mmLayout(safe)
@@ -2184,20 +2170,21 @@ class MusicGlasses(
         val second = if (held) Math.floorDiv(shownPos(), 1000L) else null
         // with held lanes the bars are the glasses' — the strip painted as the set plays it ([MusicMotion.paintBars]), in
         // the form the count and the look give (a new form is painted at once); below stage 5 the phone's frames
-        val barsIn = if (barsTruth()) barsData() else null
-        val form = barsIn?.let { listOf(MusicMotion.barsCount(mmBar != null, lineLane() != null), vizName) }
+        val barsIn = (if (stripTruth() && l.viz != null) vizCache[st.track?.id ?: -1]?.let { MusicMotion.stripSet(vizName, l.viz, it, mmBar != null, lineLane() != null) }
+            else null) as? MusicMotion.BarsSet
+        val form = barsIn?.let { listOf(it.n, vizName) }
         if (l.viz != null && (whole || mmVizDue || form != mmBarsForm || (held && (second != mmVizSecond || behind(stripZero))) || (!held && stripLaned))) {
             mmVizDue = false; mmVizSecond = second; mmBarsForm = form
             if (!held) stripLaned = false
             val r = Viz.byName(vizName)
             if (barsIn != null && form != null) {
                 stripZero = clock() - player.positionMs()
-                MusicMotion.paintBars(g, MusicMotion.BarsGeo(l.viz, form[0] as Int, vizName == "Mirror bars"), barsIn, shownPos())
+                MusicMotion.paintBars(g, barsIn.geo, barsIn.data, shownPos())
                 out.add(l.viz)
             } else if (r != null) {
-                // Meter's truth is the same paint as its phone's frames, at the place the time line shows;
-                // Pulse's too, flat at the plane (its depth behind the plane is the lane's alone)
-                val truth = scopeTruth() || meterTruth() || pulseTruth()
+                // a set's truth other than the bars' is the same paint as its phone's frames, at the place the time line shows —
+                // flat at the plane (a depth behind the plane is the lane's alone)
+                val truth = scopeTruth() || stripTruth()
                 if (truth) stripZero = clock() - player.positionMs()
                 val painted = try { r.paint(g, l.viz, vizCache[st.track?.id ?: -1], if (truth) shownPos() else player.positionMs()) } catch (e: Exception) {
                     Log.e("music", "visualizer $vizName failed", e); l.viz

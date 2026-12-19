@@ -3,6 +3,7 @@ package wm.damage.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -20,8 +21,8 @@ import wm.damage.core.motion.TransitionRehearsal
 import wm.damage.core.motion.Transitions
 
 /**
- * The `v7-acts` inputs (`FIRMWARE.md` §12.13): the §12 transitions in [EFFECTS] — Melt, Wobble, Fire, Squeeze-pop
- * (Shatter's inputs, which list 0x13fdff alone, join with the fork's fill of bit 17) — each act both halves at 352 and at 480, as [TransitionRehearsal] plays them on the model: the leaving picture's keyframe, the emblem
+ * The `v7-acts` inputs (`FIRMWARE.md` §12.13): the §12 transitions in [EFFECTS] — Melt, Wobble, Fire, Squeeze-pop and
+ * Shatter (whose inputs list 0x13fdff alone) — each act both halves at 352 and at 480, as [TransitionRehearsal] plays them on the model: the leaving picture's keyframe, the emblem
  * block (Squeeze-pop's burst), the records, the out PLAY in slot 2, the arriving frame in three mode-3 batches, the
  * PLAY-AFTER of the in half riding the last of them (on time) or sent alone two periods after the out half's step T
  * (late, the out half done), every wake to the in half's LAND. The programs are `Transitions.build`'s, the messages the
@@ -54,10 +55,10 @@ class V7ActsVectorsTest {
         }
         var d: Path? = Path.of(System.getProperty("user.dir")).toAbsolutePath()
         while (d != null && !Files.isDirectory(d.resolve("firmware/vectors"))) d = d.parent
-        val repo = d?.resolve("firmware/vectors") ?: return
+        val repo = d?.resolve("firmware/vectors") ?: fail("no firmware/vectors above ${System.getProperty("user.dir")}")
         val committed = Files.list(repo).use { s -> s.filter { it.fileName.toString().startsWith("v7-acts-") }.toList() }
             .associate { it.fileName.toString().removeSuffix(".json") to Json.parseToJsonElement(Files.readString(it)).jsonObject }
-        if (committed.isEmpty()) { println("V7ActsVectorsTest: no v7-acts input committed yet"); return }
+        if (committed.isEmpty()) fail("no v7-acts input in $repo: the writer's ${vecs.size} are committed there (DAMAGE_V7_ACTS writes them)")
         assertEquals(vecs.map { it["name"]!!.jsonPrimitive.content }.toSet(), committed.keys, "the committed v7-acts inputs are the writer's")
         for (v in vecs) {
             val name = v["name"]!!.jsonPrimitive.content
@@ -70,7 +71,7 @@ class V7ActsVectorsTest {
     }
 
     companion object {
-        val EFFECTS = listOf(Transitions.Effect.MELT, Transitions.Effect.WOBBLE, Transitions.Effect.FIRE, Transitions.Effect.SQUEEZEPOP)
+        val EFFECTS = listOf(Transitions.Effect.MELT, Transitions.Effect.WOBBLE, Transitions.Effect.FIRE, Transitions.Effect.SQUEEZEPOP, Transitions.Effect.SHATTER)
     }
 }
 
@@ -78,8 +79,8 @@ class V7ActsVectorsTest {
 object V7Acts {
     /** The sets a v7 input is answered at (`ConformanceVectorTest`'s `V7_INPUT_SETS`); Fire's BURN those with bit 16;
      *  Shatter's model 3 the build with the fall alone (`V7_FALL_SETS`, §12.10), the word its rehearsal plays at. */
-    private val INPUT_SETS = listOf(0xFDFF, 0x1FDFF, 0x11FDFF, 0x3FDFF)
-    private val BURN_SETS = listOf(0x1FDFF, 0x11FDFF, 0x3FDFF)
+    private val INPUT_SETS = listOf(0xFDFF, 0x1FDFF, 0x11FDFF, 0x13FDFF, 0x3FDFF)
+    private val BURN_SETS = listOf(0x1FDFF, 0x11FDFF, 0x13FDFF, 0x3FDFF)
     private val FALL_SETS = listOf(TransitionRehearsal.C5F_FEATURES)
     /** The late form: the PLAY-AFTER two periods after the out half's step T, as `TransitionsTest`'s rehearsal of the four. */
     private const val LATE_BY = 2

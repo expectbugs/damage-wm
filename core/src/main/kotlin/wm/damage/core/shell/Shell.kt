@@ -3041,7 +3041,8 @@ class Shell(
         /** §8.9 "A document on text rows": why a document's staging gives way to a new one round its top line — its
          *  lines' shape changed, or the top line stands in a run of text lines whose window is of another size than the
          *  staged one (a window of the same size is the rebase's; a line in view the glasses may not stage — a figure's
-         *  frame, a failed decode — leaves it unbound, no list in front); or null. */
+         *  frame, a failed decode — leaves it unbound, no list in front); or, with the top line inside the window, a line round it
+         *  stopped being one the glasses may stage; or null. */
         private fun docMoved(ms: ListStaging): String? {
             val d = ms.docShape ?: return null
             val f = stagedFront() ?: return null

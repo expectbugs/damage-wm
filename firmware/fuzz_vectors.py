@@ -84,7 +84,7 @@ heights keep the fire inside the area for some steps, one program in seven takes
 `none` track inside, per lens, played and retargeted on the file's fixed tick list (each step on the engine's refresh
 reads the picture the panel holds, so both sides draw it from the same history), with f = 0, OWN and a version-1 record
 among them. Every draw is behind the switch, after `--c3`'s, so `--c3` seeds write the vectors they wrote before;
-"features": the v7 inputs' sets, those with bit 16 where the file holds BURN, the builds with bit 20 ([0x11fdff]) where
+"features": the v7 inputs' sets, those with bit 16 where the file holds BURN, the builds with bit 20 ([0x11fdff, 0x13fdff]) where
 it holds 0x22. Its sets are written under the stage's scratch; the fork's runner fills
 them (`build087/decisions.md` D50 item 4).
 

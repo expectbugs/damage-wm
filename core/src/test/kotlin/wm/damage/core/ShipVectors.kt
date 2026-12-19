@@ -76,9 +76,12 @@ internal object ShipVectors {
     const val PREFIX6 = "v6-ship-"
     private const val FEATURES6 = 0x3DFF
     private const val FEATURES6_RIG = 0x1DFF
-    /** Stage VW: the image planned for his glasses (`FIRMWARE.md` §12.13). Every ship act answers on its build as stored
+    /** The image planned for his glasses (`FIRMWARE.md` §12.13). Every ship act answers on its build as stored
      *  (measured: the fork's host build at 0x11fdff, its filter off), so every ship vector lists it beside its own build. */
     const val FEATURES_C5D = 0x11FDFF
+    /** 0x11fdff with bit 17, the fall (`FIRMWARE.md` §12.10). Every ship act answers on it as stored (measured:
+     *  the fork's host build at 0x13fdff, its filter off), so every ship vector lists it after [FEATURES_C5D]. */
+    const val FEATURES_C5F = 0x13FDFF
     private const val ACT_TICK = 2000L
 
     /** C3 SV2: LATE — the window's frame takes several flushes and the link has no room from its first one until the out
@@ -439,8 +442,8 @@ internal object ShipVectors {
     }
 
     /** The feature sets a `v6-ship-` vector lists: the builds that have ROWS and answer these acts alike (D60 item 3's rule;
-     *  `private/build087/C4-K3F-brief.md` §6): C4's `0x3dff` and the image's `0x11fdff`. */
-    val ROWS_SETS = listOf(0x3dff, FEATURES_C5D)
+     *  `private/build087/C4-K3F-brief.md` §6): C4's `0x3dff`, the image's `0x11fdff` and the fall's `0x13fdff`. */
+    val ROWS_SETS = listOf(0x3dff, FEATURES_C5D, FEATURES_C5F)
 
     /**
      * C4 K3c (D46 item 10; `FIRMWARE.md` §8.9, §8.10): stage 6's acts — Main on text rows at ladder stage 6 on a bit-12
@@ -2425,7 +2428,7 @@ internal object ShipVectors {
         // C3 B2X: `DAMAGE_SHIP_TRACE=part` says the evidence of a green capture too (the acts whose names hold `part`)
         if (System.getenv("DAMAGE_SHIP_TRACE")?.let { it.isNotEmpty() && it in name } == true) println("ShipVectors: $name, green:\n${evidence()}")
         return JsonObject(mapOf("name" to JsonPrimitive(name), "steps" to JsonArray(steps), "contract" to JsonPrimitive(2),
-            "start" to JsonPrimitive("zero"), "panel" to JsonPrimitive(true), "features" to JsonArray((if (name.startsWith(PREFIX6)) ROWS_SETS else listOf(features, FEATURES_C5D)).map { JsonPrimitive(it) })))
+            "start" to JsonPrimitive("zero"), "panel" to JsonPrimitive(true), "features" to JsonArray((if (name.startsWith(PREFIX6)) ROWS_SETS else listOf(features, FEATURES_C5D, FEATURES_C5F)).map { JsonPrimitive(it) })))
         } catch (e: IllegalStateException) { throw IllegalStateException("${e.message}\n${evidence()}", e) }
     }
 

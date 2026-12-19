@@ -203,13 +203,13 @@ whatever content had to be staged, not N frames on the wire.
 | U4 | queue scroll | the list pans through the lens | MV + FILL | rows cached | P4 | the QUEUE menu row |
 | U5 | lyrics advance | the current line rises to HEAD brightness and the block scrolls one line, flushed a line ahead of its stamp | CB + COPY + STRIP | the lyric lines cached | P3 | §3.7 the scheduler flushes ahead; a synced line change |
 | U6 | seek (SEEK level) | the progress bar jumps and the position animates to it | MV / CB | — | P3 | the SEEK rows |
-| U7 | Music Mode visualizer (Bars/Scope/Pulse/Meter) | one dirty rect per frame at 4/8/12 Hz | CB / COPY (Scope) / VS (Pulse) | the viz data | P3 | §8.3 ONE rect per surface; Scope is a mode-9 shift + a new column; Pulse is a band in the strip scaling and, as a held lane at stage 5, rising from 8 px behind its plane to it on the beat (`MUSIC.md` §14.2 C). D6 names only games as the exception; the visualizer already ships and answers the audio while it plays — whether it sits in D6's exception is a question for the refinery |
+| U7 | Music Mode visualizer (Bars/Mirror bars/Scope/Pulse/Meter/Depth spectrum/Rain in tempo/Speaker ring) | one dirty rect per frame at 4/8/12 Hz | CB / COPY (Scope) / VS (Pulse) | the viz data | P3 | §8.3 ONE rect per surface; Scope is a mode-9 shift + a new column; Pulse is a band in the strip scaling and, as a held lane at stage 5, rising from 8 px behind its plane to it on the beat (`MUSIC.md` §14.2 C). D6 names only games as the exception; the visualizer already ships and answers the audio while it plays — whether it sits in D6's exception is a question for the refinery |
 | U8 | enter/exit Music Mode | the window surfaces stack in / the panel clears | PB | the surfaces cached | P3 | exclusive mode entrance |
 | U9 | boost/limiter badge | the boost badge appears; a notice on max+boost | CB + N | — | P3 | low value |
 
 **Music's motion update (Adam's ask, 2026-11-22)** — the bar and timer, the visualizers and the lyrics as programs
 sent ahead of the playhead, new visualizers, lyric effects by the word, a Global beat pulse. At ladder stage 5 the
-bar (U2), Scope, Bars, Mirror bars, Meter and Pulse (U7) and the lyric Wipe are built as programs the glasses play, the timer as the phone's repaint
+bar (U2), Scope, Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo and Speaker ring (U7) and the lyric Wipe are built as programs the glasses play, the timer as the phone's repaint
 each second; at stage 7 the Global beat pulse (`Pulse`); the rest is planned. The design, what is built and what is open: `MUSIC.md` §14; its place in the order `REPLAN.md`
 §17.3 item 9.
 
@@ -451,8 +451,8 @@ on a build with DamageCaps bit 20 wherever a pan is a version-2 program — ever
 Flip, Matrix and Scramble there, every list on text rows at stage 6 — its level-0 tracks the decay (10, 1), each pixel once a step (Matrix: the decay on its whole-list track, its rows
 and the band's rows inside it none, the columns the band reaches past it a decay track of their own); Main's version-1 pans play as they are, and the row says so ("not on
 Main's Depth here", `FIRMWARE.md` §14.9). A scrolled document's pan on text rows takes it too, on its one track over the
-body, and its fit the body's term once (`FIRMWARE.md` §14.9). Music's progress bar, Music Mode's Scope, Bars, Mirror bars, Meter and
-Pulse and the lyric Wipe are held lanes the glasses play at stage 5 (`MUSIC.md` §14.2); at stage 7 the Global beat pulse (`Pulse`) sends a PULSE
+body, and its fit the body's term once (`FIRMWARE.md` §14.9). Music's progress bar, Music Mode's Scope, Bars, Mirror bars, Meter,
+Pulse, Depth spectrum, Rain in tempo, Speaker ring and the lyric Wipe are held lanes the glasses play at stage 5 (`MUSIC.md` §14.2); at stage 7 the Global beat pulse (`Pulse`) sends a PULSE
 schedule fitted over the beats of what Damage's own player plays (`FIRMWARE.md` §8.6). Popups: Unfurl (the phone's frames), Fade and Slide (drawn by the glasses), and the focus timer as
 one engine program (`PopupPrograms.kt`). At ladder stage 5 the wheel's drum is drawn by the glasses: its pictures and
 programs are resident in Main's region and bound as a list while the switcher is open (`Wheel.kt`; C3 DW-1a, DW-1b);

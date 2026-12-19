@@ -36,7 +36,8 @@ changes only with a contract-version bump.
   later bits are added with their features; the C1 candidate reports `0x1ff`, §5.1; bit 10 local input, §6.8;
   bit 11 the effects build, §7.9 — a C3 build reports `0xdff`, bit 9 still out; bit 12 text rows and bit 13 Pulse, §8.7
   — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze and 16 BURN, §12.10, and bit 20 decay, §14.9, built in
-  the fork's candidate; contract, not built: bit 17 the fall, §12.10, bits 18 TILES and 19 LINES, §13.10, and bits
+  the fork's candidate; bit 17 the fall, §12.10, built on a branch of the fork of its own (`0x13fdff`), not in the
+  candidate; contract, not built: bits 18 TILES and 19 LINES, §13.10, and bits
   21 `flap`, 22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
   every one reports `0x1fffdff`). A response without
   field 110 is upstream g2flash. Nothing is ever gated on a token that could be dropped for space
@@ -3646,7 +3647,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
-## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble, Fire and Squeeze-pop; bit 17 modeled on the phone and played there as Shatter, not built in the fork)
+## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble, Fire and Squeeze-pop; bit 17 modeled on the phone and played there as Shatter, built on a branch of the fork of its own (features `0x13fdff`), not in the candidate)
 
 §12 is the contract for the first engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B1-spec.md` §1–§2.5 and `ANIM-A-spec.md` §2.3): Melt, Wobble, Fire,
@@ -3658,7 +3659,7 @@ carry, a row profile and a quiver, and writes its columns through a column map (
 meet a moving in-place track when it **waits out the move** (§12.8). Every piece is a version-2 verb of an OWN program,
 gated by EFFECTS as C3's are: four capability bits (14–17), no flag bit, telemetry field, reason or ladder stage, no new
 call site, thread, allocation or kept state. Grades as §7: **V-src** read in the fork's C (`private/wt/cfw-c4`, branch
-`c4` at `958075f`), **I** inferred or modeled; nothing here is measured. §12.12's examples are not normative bytes.
+`c4` at `958075f`), **I** inferred or modeled; nothing here is measured but §12.15's model 3 row. §12.12's examples are not normative bytes.
 
 ### 12.1 What §12 carries, and the facts it stands on
 
@@ -4022,7 +4023,7 @@ of view). *In half* (21 frames): BURN, y = 24 (the carry), dy = 336 (every line'
 the black below the scorch fills with the new screen coming up, and the front with its flickering tongues and char
 burns up through the old screen and off the top; LAND. The tongues flicker inside the burnt part (D28).
 
-**Shatter** (Select, Back, Lock). Grid 8 × 6, A = 96 (≤ ± 0.37 px a row), B = 24 px, edges on, crack level 15,
+**Shatter** (Select, Back, Lock). Grid 8 × 6, A = 96 (≤ ± 0.375 px a row), B = 24 px, edges on, crack level 15,
 edge level 5, one seed for both halves (the same cuts). *Out half* (6 frames): PIECES kind 0, model 3, f0 = f1 = 0 (no
 move), stagger 4 over n' = 2 (linear), m = 31, `src` level 0: the cracks light band by band from the bottom up and hold;
 nothing moves, so nothing is vacated — the cracked screen is what shows before the frame is in. *In half* (22 frames):
@@ -4056,14 +4057,15 @@ eye on the clip decides (D35). Step (I): the profiled column map's first step 17
 
 Every v7 vector carries the feature sets of the builds it can run on: `0x3fdff`, and the sets the fork's builds report
 as its stages land — `0xfdff` (bits 14 and 15), `0x1fdff` (with bit 16), `0x11fdff` (with bit 16 and decay, bit 20,
-§14.9). `make_vectors.py` adds those sets to every v3–v6 vector (`0x11fdff` once, as the set an image reports, not build
-by build), whose expectations come back byte-identical (nothing of §12 is reachable without its bits, and the column
+§14.9), `0x13fdff` (with the fall, bit 17, too). `make_vectors.py` adds those sets to every v3–v6 vector (`0x11fdff` and
+`0x13fdff` once each, as the sets an image reports, not build by build), whose expectations come back byte-identical (nothing of §12 is reachable without its bits, and the column
 map draws §7.5's pixels) — **except `v5-pieces-old` and `v5-shrink`**: each sends `src` 16 as a refused value, and bit 14
 gives that value a meaning (§12.2), so those two keep the sets of the builds without bit 14, and a v7 input carries the
 same refusal with a `src` no bit defines (`0x12`). The ship acts' and the lanes' files (`v5-ship-*`, `v6-ship-*`,
-`v5-mml-*`, written by `ShipVectors` and `LaneRig` in `core`'s tests) list `0x11fdff` beside their own build, and three v7
-inputs list only the builds without a bit they answer otherwise on (`v7-after-c4` and `v7-order-c4` bit 14,
-`v7-order-c5a` bit 16): every other list in `firmware/vectors/` names `0x11fdff` (`ConformanceVectorTest` holds it). The `v7-acts-*` inputs are
+`v5-mml-*`, written by `ShipVectors` and `LaneRig` in `core`'s tests) list `0x11fdff` and `0x13fdff` beside their own
+build, and four v7 inputs list only the builds without a bit they answer otherwise on (`v7-after-c4` and `v7-order-c4`
+bit 14, `v7-order-c5a` bit 16, `v7-order-fall-c5d` bit 17): every other list in `firmware/vectors/` names `0x13fdff`, and
+every one but the fall's (§12.7's model 3, `0x13fdff` alone) names `0x11fdff` (`ConformanceVectorTest` holds both). The `v7-acts-*` inputs are
 written by `V7ActsVectorsTest` in `core`'s tests (through `TransitionRehearsal` and `Transitions.build`), not by
 `make_vectors.py`. Each vector below is played at
 every step and, where it is in place, as a `"pair"` (two wake schedules, the same `P`).
@@ -4078,12 +4080,12 @@ every step and, where it is in place, as a `"pair"` (two wake schedules, the sam
 | `v7-shrink-path` | the column map against the pixel-at-a-time writer (the host door): every `v5-shrink` input and Warp's out half at 288, 352, 416 and 480; odd l, odd Wa, every anchor, W = 1 and Wa − 1, G dimming |
 | `v7-shrink-profile` | a bell and a ramp profile; the clamp at Wa; W → 0; the carry in a PLAY-AFTER continuing an out half; 0x11 at anchors left and right with the bowing edge, and on the height axis; the quiver at flat runs of 1, 2 and 3 steps, two runs in one table, dxL 0, outside the segment's steps; folds across the hold; refusals: a profile with the height scaled or the width unscaled, dxL 64, dxL without 0x11, dxR on a per-lens track (12), opt bits 2–7, aux0 without opt bit 1 (5) |
 | `v7-burn` | the five bands at every step; embers at density 0 and 255; fl 1 and 2 across a φ boundary; Tmax 0; S 0; kw 1 and past NL; a ragged edge; the carry in a PLAY-AFTER; the below source 0x10 with its ramp; per lens; odd Wa (the last line a nibble); y = dy = 32,767 with R 4,095 (h 69,629, held in 32 bits, §12.15); the none-backdrop exception taken and two BURN segments in a track (2); refusals: kind 1, BURN without OWN and in a SET, a falling ease, w1 bits 12–15, an opt bit other than 7 (5), 0x11, a level with a ramp byte, fl 0, kw 0 with Tmax ≥ 1, an odd left edge, y or dy < 0 (12) |
-| `v7-fall-old` | model 3 layer old: A 0 and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096, x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across a band's start; a staggered gravity table with a level ramp (the level read at min(t, n')); f1 = 0 (no move: a later track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096 and x at an area edge (Dy past s16, saturated, §12.15); refusals: model 3 without bit 17, aux1 bits 2–6 without bit 7, h1 on model 2 (5); f0 ≠ 0, dxL 4,097, dxL < 0, dy < 0, x outside the area, y 256, dxR on a per-lens track, stagger ≥ steps (12) |
+| `v7-fall-old` | model 3 layer old: A 0 and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096, x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across a band's start; a staggered gravity table with a level ramp (the level read at min(t, n')); f1 = 0 (no move: a later track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096 and x at an area edge (Dy past s16, saturated, §12.15); refusals: aux1 bits 2–6 without bit 7, h1 and aux1 bits 2–7 on model 2 (5); f0 ≠ 0, f1 < 0, dxL 4,097, dxL < 0, dy < 0, x outside the area (either lens's), y 256, dxR on a per-lens track, stagger ≥ steps, a later track over a move that does not wait it out (12). Model 3 without bit 17 (5) is `v7-order-fall-c5d`'s, on the builds without it: a file listing `0x13fdff` alone cannot hold it |
 | `v7-fall-new` | model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps and on a level ramp, over a level backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dy past s16, saturated, §12.15); `src` not 0 (12) |
 | `v7-order` | one refusal per reason in §12.9's order, each new check at its place; verbs 7 and 8 and model 3 on builds without their bits (5); each unused field of FLOW and BURN (5) |
 | `v7-budget` | for each new term (FLOW old, FLOW new, BURN, SHRINK with a profile, model 3 with and without edges) a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (two sizes are refused 2, §5.5, before the budget is judged) |
 | `v7-table-close` | §5.4's table rule after substitution and §5.6's entry-by-entry close: a BURN and a PIECES (layer new, stagger 0) whose steps a parameter sets, each against a table of 4 — P0 = 4 taken, 0, 256 and 3 refused (5); one cache write closing two drawing instances entry by entry (within an entry the slots ascending), the entries both ways round, then one entry over both — RIGHT's two notify bodies numbered in the entries' order and sent lowest slot first (§5.6, §5.8) |
-| `v7-acts` | §12.12's built effects (Melt, Wobble, Fire, Squeeze-pop; Shatter's four, which list `0x13fdff` alone, wait for the fork's fill of bit 17), both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
+| `v7-acts` | §12.12's five built effects (Melt, Wobble, Fire, Squeeze-pop, Shatter; Shatter's four list `0x13fdff` alone), both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
 
 The host differential compares the column map with the pixel-at-a-time writer on §7.5's inputs (§12.5); the differential fuzz
 (`firmware/fuzz_vectors.py --c3`) gains FLOW, BURN, the vacate, SHRINK's profile, carry and quiver, model 3 and §12.8's
@@ -4111,13 +4113,14 @@ tracks, generated to keep the fold condition (§7.2) — the fold invariant (§7
 | FLOW | 3–5 KB | — (each line's offsets worked out as the line is reached) | — | a `noinline` sibling of `damage_pieces_old` under `damage_effects_paint`, its frame no larger than the deepest sibling's |
 | SHRINK's carry, profile, quiver; the column map | 1.5–2.5 KB | the scratch: the drop positions (640 × 2 B) | — | as above (`damage_shrink`'s own) |
 | BURN | 3–4 KB | — (each line's h and T worked out as the line is reached, h in 32 bits) | — | as above |
-| PIECES model 3 | 2–3.5 KB | `eng_piece` (C3's) for a band's cuts a row | — | as above (`damage_pieces_old`'s own) |
+| PIECES model 3 | 4,404 B measured (the appended block 147,648 → 152,052 B, 223,976 B of headroom left; modeled 2–3.5 KB) | `eng_piece` (C3's) for a band's cuts a row; the context unchanged at 15,876 B (measured) | — | functions of its own (measured): layer old 320 B, layer new 240 B, the cut helper 100 B; the deepest chain under the copy hook 968 B (936 B on the build before it); the display task's worst path stays 1,916 of 2,048 B, the engine thread's 1,588 B |
 | **§12** | **≈ 11–17 KB** of the 236,972 B headroom (C4 F2, `C4-F2-built.md` §6) | **+1,120 B** (one scratch of 1,280 B, less 160 B of `eng_marks`: 14,756 → 15,876 B, M in the target object, `ANIM-AF1X-built.md` §3) | an act's programs, tables and profiles ≈ 0.4–1.0 KB inside its 2 KiB slot | the display task's worst stays the stock copy's 1,916 of 2,048 B (`tools/verify.py` step 7 pins it; telemetry 41 ≥ 132 on glass) |
 
 An offset kept in a 2-byte entry is saturated (O, Dx and Dy to s16): a saturated value lies past the area as the exact
 one does, so it draws the same pixels. BURN's h is held in 32 bits (at most 69,629) and is not saturated.
 
-All inside `ANIM-B1-spec.md` §1's ceiling (code ≤ 24 KB, context ≤ +1.5 KB a lens, the paint path ≤ 1,100 B, every
+Model 3's row is measured on the fork's build with bit 17 (its two reviews; the host build at `-O2`); the other rows
+are modeled. All inside `ANIM-B1-spec.md` §1's ceiling (code ≤ 24 KB, context ≤ +1.5 KB a lens, the paint path ≤ 1,100 B, every
 designed program ≥ 20 % under the cap, an act inside its slot). The heap's fields 8 and 28 are read before the sitting
 (D28). Field 34 per verb on the glasses decides the periods.
 
@@ -4949,7 +4952,7 @@ Main's bound pan at 352, P 16, T 19, Depth or Slide on text rows (§8.9's three 
 ### 14.11 Vectors: §14's part of the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
 Every §14 vector carries the feature sets of the builds it can run on (`0x1fffdff`, and each set a build that has its
-bits reports; the decay's carry `0x11fdff` alone today, and the second word's vectors come with the image that offers it); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
+bits reports; the decay's carry `0x11fdff` and `0x13fdff` today, and the second word's vectors come with the image that offers it); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
 back byte-identical: nothing of §14 is reachable without its bits. Two inputs are named so that this holds:
 `make_vectors.py` 2987's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`'s
 opt-bit steps, which are sent in forms every build refuses 5 (bits 2 and 4 with role 0, bit 5 with w0 = 0, bit 6 with
@@ -5099,7 +5102,8 @@ telemetry field, reason or ladder stage for §14.
   mid-list and at both wraps, the COMMITs of the reports, the report-only tap), Main's hand-made `v5-dm-rain-fire`
   (Matrix's pans with their rain fired mid-list, at both wraps and in a burst, a reveal-1 rain refused 5 — C3 DM-2a)
   and `v5-dm-cells-fire` (Scramble's pans with their cells fired mid-list and at both wraps, a pan over the cell cap
-  refused 12 — C3 DM-2b), and Music's four held-lane shapes (`v5-mml-*`: the bar and its chain, stage L; Scope and its chain, stage S), all
+  refused 12 — C3 DM-2b), and Music's held lanes (`v5-mml-*`, 23 files: the bar and its chain, stage L; Scope and its chain, stage S; the
+  strip's pictures and the lyric Wipe, alone, chained and beside the Wipe; a write passing under a lane), all
   filled by the fork's runner.
   The differential fuzz (`firmware/fuzz_vectors.py`; each switch's text is its docstring) has a switch per build —
   `--c1` (§5.10), `--c2` (§6.10), `--c3` (§7.13) with its widening `--c3x` — and `--dw` (with `--c3`) for the app

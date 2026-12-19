@@ -143,7 +143,12 @@ beat times — §6.4), sent with the track; the phone renders from data + positi
 fit the display (one small dirty region, one flush per frame, RLE-friendly): **Bars** (cava-style
 spectrum, gravity/smoothing), **Mirror bars** (the same about the strip's centre line), **Scope** (a
 scrolling waveform strip via mode-9 shift + a thin new column), **Pulse** (one band in the strip swelling in size and level on the beats Global `Pulse`'s schedule keeps, at its times, never faster than three a second, and, where the glasses play it, coming up from behind the plane to it, §14.2 C), **Meter** (two level bars over a fixed scale of twelve
-blocks, with peak-hold ticks). Frame rate is a
+blocks, with peak-hold ticks), **Depth spectrum** (the bass, the mids and the highs as three of Pulse's bands side by
+side, each swelling on its own group's loudness and hits and, where the glasses play it, coming up from behind the plane to
+it, §14.2 C), **Rain in tempo** (Matrix's rain falling through the strip on the track's kept beats, its glyphs our own hex,
+§14.2 C), **Speaker ring** (a speaker seen from the front — three concentric oval rings, the innermost
+filled — swelling in size and level with the bass's loudness and hits and, where the glasses play it, coming up from behind the plane to it,
+§14.2 C). Frame rate is a
 setting; the achievable rate is measured on glass, not assumed. Off is an option.
 
 ### 3.9 YouTube ingest
@@ -391,7 +396,7 @@ Notify · track change (on) · queue end (on) · route loss (on) · PC unreachab
 (on) · Output (supplier: Auto + devices) · Quality (High/Standard/Saver/Lossless) · Channels (mono
 default/stereo) · Normalization (on) · Default mode (Shuffle) · Prefetch (1/2/3/5/10) · Lyrics
 offset (−500…+500 by 50, per output device) · Lyrics sources (LRCLIB+local / +NetEase /
-+Musixmatch) · Lyrics effect (None/Wipe; Wipe) · Visualizer (Off/Bars/Mirror bars/Scope/Pulse/Meter) · Visualizer rate (4/8/12; the phone's frames wherever the glasses do not play the strip) · Music Mode:
++Musixmatch) · Lyrics effect (None/Wipe; Wipe) · Visualizer (Off/Bars/Mirror bars/Scope/Pulse/Meter/Depth spectrum/Rain in tempo/Speaker ring) · Visualizer rate (4/8/12; the phone's frames wherever the glasses do not play the strip) · Music Mode:
 Card/Lyrics/Visualizer/Queue peek/Clock/PC link (on/off each) · Spotify fallback (auto/never) ·
 Sleep (off/after track/15/30/60/90) · Pre-transcode library (action) · Rescan library (action) ·
 Size · Font/Font size/Font style/Depth (automatic). Global gains **Phone notifications** (off).
@@ -593,7 +598,7 @@ lower 16 KiB of the stage reserve as one deflated message of about 0.5–1 KB (m
 card shown, its bar is in the same chain, grown by the glasses at Scope's period: the program's first track passes
 the live picture through over the box that holds the strip and the bar, so the lyrics and the queue peek between
 them reach the panel at the next step while the program owns the box (`FIRMWARE.md` §7.3). With the card off the
-strip plays alone. Bars, Mirror bars, Meter and Pulse play in the strip's set the same way (§14.2 C).
+strip plays alone. Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo and Speaker ring play in the strip's set the same way (§14.2 C).
 
 **Bars and Mirror bars — built** (stage V1a; Music Mode only, with either chosen and the track's band frames in hand).
 The strip is solid bars the glasses draw, one track a bar: each a one-row record at level 15 drawn by the scaled DRAW
@@ -662,8 +667,8 @@ phone's frames, led by the link's own estimate of their flush (their pan is left
 slice beside a visualizer). Now Playing asks for its lyrics itself and moves its line on at its stamp at every ladder
 stage. Below stage 5, with `Lyrics effect` None and on Spotify the line is the phone's frame, whole at once.
 
-**C. Visualizers as programs** (no firmware change; Scope, Bars, Mirror bars, Meter and Pulse built, then
-ours). The engine moves, scales, fades, reveals and tiles records (`FIRMWARE.md` §5.4, §6.6, §7.4–§7.6); it draws no
+**C. Visualizers as programs** (no firmware change; all built: Scope, Bars, Mirror bars, Meter, Pulse, and ours,
+Depth spectrum, Rain in tempo and Speaker ring). The engine moves, scales, fades, reveals and tiles records (`FIRMWARE.md` §5.4, §6.6, §7.4–§7.6); it draws no
 free geometry, so each one is built from those:
 
 | name | what he sees | built from (to confirm in the design pass) |
@@ -672,9 +677,9 @@ free geometry, so each one is built from those:
 | Scope | the waveform scrolling past a fixed playhead | built: one cell list of the RMS columns a stretch, the field panned at a constant rate |
 | Meter | two level bars over a fixed scale, with peak-hold ticks | built: five tracks — two fills whose width follows a table, one mask drawn once that cuts the seams through them, two ticks moved by one |
 | Pulse | one band in the strip over a faint rule, swelling in size and level on the beat in nine poses (level 4 at rest, 12 at the peak; on Global `Pulse`'s own schedule — the beats it keeps at its fitted times, made once a track with its visualizer data: every other beat above three a second, none under 15 a minute — and never two swells nearer than three a second, and whole ones only, as Global `Pulse` leaves out a swell that would start nearer the last it started, and begins no stretch inside a swell, at a seam between its stretches too; the loudness part held 120 ms, so a held note does not flip it between two poses) and in depth: at rest 8 px a side behind the strip's plane, one px a side nearer a pose, the peak AT the plane, never nearer (Music Mode has no planes: behind the screen plane, up to it on the beat) | built: two tracks on ONE table — the rule on level 0 and the band inside it, each one DRAW of a 1×1 record at the centre anchors; the table moves the band's width, height and level and both tracks' per-lens offset together; the peak's width is cut to Pulse's ink budget where that binds (0.32 of the strip: 512 px on a 48-row strip; a 64-row strip keeps 544, ink 0.25); below stage 5 and wherever the phone draws the frames, the same picture flat (size and level, no depth) |
-| Depth spectrum (ours) | bass, mids and highs on three depth planes, each coming forward on its hits | per-lens shifts by band group |
-| Rain in tempo (ours) | the Matrix rain, its speed and density following the track's energy | the rain record of §7.6 |
-| Speaker ring (ours) | rings that widen and come forward on the bass | a few pre-drawn frames, scaled |
+| Depth spectrum (ours) | bass, mids and highs (the 24 bands in three groups of eight, bass on the left) as three of Pulse's bands side by side, each swelling in size and level with its own group's loudness (the bars' gravity, held 120 ms as Pulse's) and its hits (a rise of 4 levels in a band frame, never two nearer than 350 ms; decaying over 250 ms), and in depth as Pulse: at rest 8 px a side behind the strip's plane, the peak AT it, never nearer — each band on its own group's pose | built: three tracks, a band a third of the strip, each one DRAW of a 1×1 record at the centre anchors on its OWN table moving its width, height, level and per-lens offset together; no rule; each peak cut to the ink promise over its third (0.32: three 168×18 peaks on a 48-row strip); below stage 5 and wherever the phone draws the frames, the same picture flat |
+| Rain in tempo (ours) | the Matrix rain in tempo: a fall from the strip's top on each of Global `Pulse`'s kept beats (every one where the track is loud, every other where it is quiet; with no beats in the track, one every 0.6–1.6 s by its loudness, none in silence), at most 2 s, its glyphs our own hex at levels 15 to 3 down a four-cell trail | built: ONE track, a GLYPHS RAIN of the §7.6 record (reveal 0, not in place) over the strip on level 0, on one table of the fall's place (`RainViz.e`, the one function the phone's streaks, the program and the rehearsal read); the strip's own set ends each stretch on a step the fall has drained (`StripSet.stretchSteps`), so a seam is a fall's own end; beside the Wipe the Wipe's stretch holds, and each Wipe stretch's last step shows no rain — one 33-ms step a lyric line (modeled: mid-fall in 93–98 % of them; accepted, his look on the glasses decides; fitting the Wipe's T to a drained step is not built: it would move the lyrics' timing); on the glasses the strip is dark between falls, before the first swell and in silence (the phone's streaks keep their resting marks), and a pause shows the phone's frozen streaks; no depth; below stage 5 and wherever the phone draws the frames, the same heads as streaks |
+| Speaker ring (ours) | a speaker at the strip's centre — three concentric oval rings, the innermost filled — small, dim (level 4) and 8 px a side behind the plane at rest, widening, brightening (12) and coming to the plane with the bass's loudness (bands 0–7, the bars' gravity, held 120 ms as Pulse's) and on each of its hits (`GroupPose`: never two hits nearer than 350 ms) | built: one track — one two-axis DRAW of ONE record (the rings at the peak's size, 2/3 of the strip wide) scaled down only, its width, height, level and per-lens shift on one table; the phone's frames are the same maps (one look across the ladder) |
 
 Out: anything that needs free geometry every frame (rotating shapes, fluid styles) beyond a small set of
 pre-drawn frames; LED matrix and Waterfall (several KB a second of link, modeled); more than 8 bars (a second chain,
@@ -705,7 +710,7 @@ needs no firmware: the phone repaints its digits once a second (A).
   each second; no visualizer program, no word effects.
 - Settings → Music: `Lyrics effect` is there (B), None (the phone's frame) · Wipe, Wipe as built. `Visualizer` gains each new entry as it is built (Off stays);
   `Visualizer rate` stays: it drives the phone's frames below stage 5 and for a lyric line that misses the
-  set beside the strip (Scope, Bars, Mirror bars, Meter and Pulse wherever their lane does not run). `Lyrics effect` is one chosen effect (his answer 4): None ·
+  set beside the strip (Scope, Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo and Speaker ring wherever their lane does not run). `Lyrics effect` is one chosen effect (his answer 4): None ·
   Wipe, then Bounce · Pop · Forward · Ball with D. Global gains `Pulse` with E.
 
 ### 14.4 Still open (reads and measurements; none needs a flash)

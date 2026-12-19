@@ -159,13 +159,22 @@ resumes after the video.
    by its own words ("no feature work until the code cleanup's steps are done"), and the order goes on with the items
    below: the C4 flash sitting, K5S and P7d.
 1. **The C4 flash sitting.** 0.87, C4's phone side, is on his PC and phone since 2026-12-14 (`REMINDER.md`, with the
-   candidate's evidence). Before the flash: the feature word no host build on hand runs (`0x3fdff`); the lists for
-   the image after C4; and the clips of the candidate's new effects: `anim1` carries capability bits 14–16 and 20
-   while no clip of their effects exists yet (`MOTION.md` §7: a clip he sees before an effect's engine code is
-   frozen). Stages AK1b-2 (Melt, Wobble, Fire, Squeeze-pop) and the Trails twin, which give those clips, are built on
-   `main`; the clips are the lead's to shoot and are not shot yet; whether the sitting waits for his look at them is
-   his call. Then the flash: his in-the-moment go, one lens at a time (`FORK.md` §7); stages 6 and 7 armed only on his
-   word.
+   candidate's evidence). Two images stand ready, and which is flashed is his choice at the sitting: the candidate
+   (`anim1`, image `7c856db8`, features `0x11fdff`: capability bits 14–16 and 20) and the same plus bit 17, the fall
+   Shatter plays on (`anim2`, image `d2424e9e`, features `0x13fdff`; built and read on the PC's host harness, nothing on
+   glass). The feature word no host build runs (`0x3fdff`) is closed by the lead's ruling of 2026-12-19: no build
+   reports exactly that set and none will, and every one of the 103 vector files that list it also lists `0x11fdff` and
+   runs at the candidate (host harness, measured: 376 of 381 files run, 5 not run by design, 0 otherwise). The lists
+   for the image after C4 are done for the candidate; the lists naming `0x13fdff` (342 files, measured to answer as
+   stored at the second image) are built and land with the next batch. The clips of the candidate's new effects (the
+   new transitions, Trails) and of Music's three own visualizers are
+   shot in the simulator and sent to him, and he has watched them (2026-12-18: "I did watch the videos of the
+   animations. They are great!"), so the sitting does not wait for a look. Still before the flash, on the PC's side:
+   host-only housekeeping on the candidate's branch (the image's bytes unchanged) and the sitting's sheet
+   (`private/build087/SITTING-candidate.md`), both done. Then the flash: his in-the-moment go, one lens at a time
+   (`FORK.md` §7). After it the image is used with the installed phone and PC builds (text rows at stage 6, Pulse at
+   stage 7; stages 6 and 7 armed only on his word); the release from `main` (the new transitions, Trails, the
+   visualizers, the scrolled bodies, the phone's reconnect cure) follows his use of the flashed image.
 2. **K5S, landed:** Global `Pulse` (stage 7) shows whole swells only and never starts two less than a third of a
    second apart; at 165–178 beats a minute with uneven beats about 1 swell in 13 is left out (rig, measured: 7.4 %).
 3. **P7d, landed:** a cached rect's growth stops at a nearer plane's lens boxes. A card closed over its ask: 3,246 /
@@ -173,15 +182,28 @@ resumes after the video.
 4. **P8** (`POPOVER.md` §8; its condition, "after C4's K3", is met: K3 is in 0.87): P8a and P8b, an ask's rows bound
    on the glasses, are built ahead on `main`; judged on the glasses after the flash, at stage 6.
 5. **The remaining animation families** (`MOTION.md` §7; each ends in a simulator clip he sees before its engine code
-   is frozen), Music's own visualizers (`MUSIC.md` §14 C) and Pulse. AK1b-2, the Trails twin and AK2a are built; what
-   remains of §12 and of Trails is AK2b (Shatter: its inputs wait for the fork's stage for bit 17, after the flash) and
-   one small stage, Trails on a document's pan (a document's pan takes no decay yet: `MOTION.md` §7, `FIRMWARE.md`
-   §14.9).
+   is frozen), Music's own visualizers (`MUSIC.md` §14 C) and Pulse. AK1b-2, the Trails twin, AK2a, AK2b (Shatter,
+   offered only where the glasses report bits 14 and 17) and Trails on a scrolled document's pan are built, and so are
+   Music's own visualizers (Depth spectrum, Rain in tempo, Speaker ring) — ahead of his look at the first visualizers
+   on the glasses, on his word of 2026-12-18: "I would build them now, I trust you, and if they are problematic we can
+   still revisit them." The fork's stage for bit 17 (PIECES model 3, the fall) is built ahead on a branch of the fork
+   of its own; its image is built and read (host harness, measured), and Shatter's eleven vector inputs are filled
+   from it and land with the next batch. It is not part of the
+   candidate image (`0x11fdff`, unchanged): it is the second of the two images step 1 names, so it reaches the glasses
+   at the sitting if he chooses that image, else with the image after the candidate; until glasses report bit 17,
+   Shatter is offered nowhere. What remains of the families is §13's and the rest of §14's (`FIRMWARE.md` §13, §14:
+   contract, not built).
 6. **The scrolled bodies, S2–S5** (Reader and Tmux; `private/build087/SCR-size.md`). S2, a window's scrolled
-   document bound on text rows, is built; S3 to S5 remain.
-   Steps 5 and 6 are being built ahead on `main` since 2026-12-16; a pack is written for Music's own visualizers, and
-   packs for AK2b, Trails on a document's pan, S3 and S4 are being written. What needs the glasses is judged after
-   the flash.
+   document bound on text rows, is on `main`; S3 (a document's figures staged at stage 6, the coarse picture first)
+   and S4a (Tmux's history bound on text rows) are built; S4b (Tmux's live pane offered as a document and bound on the
+   glasses while the pane is quiet) is being built ahead, to be judged at his stage-6 look; S5 remains, a later small
+   stage. For his eye at stage 6: a notch onto a figure that fits (the glasses draw it), a dense full-page figure (the
+   phone's notch, coarse first), the text after a tall figure (bound again), and a history's entry read in the journal
+   by its gaps — the entry, then `scrollback: … laid out` (the phone draws), then `liststage`'s `staged` (the glasses
+   draw).
+   Steps 5 and 6 are being built ahead on `main` since 2026-12-16; packs are written for what is still to build in
+   them, S4b (being built) and S5. What needs the glasses (stage 6, the new transitions, Trails, the visualizers) is judged after the
+   flash; stage 6 is armed on his word.
 7. **The windows' verdict stops** (§18.3 step 4; §16.1's K2–K4, each verdict taken once on glass: K2 Files, Torrents
    with the keyboard; K3 Music with the grants (`DAILY.md`), Tmux, Feed with its polish; K4 Games, `HOLDEM.md` §17.4),
    then **the consistency pass** (`FORK.md` Phase 8).
@@ -231,7 +253,7 @@ resumes after the video.
   scrambles or rains the same way each time reads as repetition; Scramble's noise after a row's text changes.
 - **His looks owed on built items:** S1-5 and the health view (0.85); Feed's and Tmux's pages; no browser approved yet.
 - **His calls, besides `CLAUDE.md`'s:** location "Allow all the time"; the wear-detection switch; a phone-side Silent
-  Mode write; rotating the token; the three firmware calls at their flashes (`FIRMWARE.md`, above §5); the lead's
+  Mode write; rotating the token; the lead's
   calls at §84.2, §80, §79 and S1-3's four at §89.5; the private claude.ai page (§79.8); the TV check; the helper's
   token; the appliances back on the hub; §77.10 items 2–10, §76.10; the Feed tapper; the fork's records to `c1`; which
   alerts are urgent; the phone's old `feed/` folder; from the code cleanup: whether the fast/slow split and the count

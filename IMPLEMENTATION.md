@@ -198,8 +198,10 @@ mouse, on a pixel-exact replica.*
   stack; `sim` / `ble` / `remote` build one transport each. `--transport remote` is the explicit claim-and-drive dev
   override.
 - **The phone**: `BleTransport` on G2CC's driver + the reference's sequence (RIGHT then LEFT, `retry(10, 500)`,
-  MTU 512 checked ≥ 245, priority HIGH, cached pair addresses, RSSI poll); `ShellService` on the keeper (a seam
-  claim pauses it, a release resumes it); the **Target** switch in `Prefs`; `LensView` draws the mirror.
+  MTU 512 checked ≥ 245, priority HIGH, cached pair addresses, RSSI poll); a stop's disconnects, the connect's
+  pre-clean and every lane write wait in `RadioWait` (core) until the request's answer or the arm's link-down report,
+  with no time bound, and an arm already down is not asked; `ShellService` on the keeper (a seam claim pauses it, a
+  release resumes it; a rebuild logs its start and its end); the **Target** switch in `Prefs`; `LensView` draws the mirror.
 - **PC-direct BLE** (`desktop/BlueZLink.kt`, `BlueZTransport.kt`): `bluez-dbus` 0.3.5 + `dbus-java` 5.2.0 (both
   MIT) on the system bus; `Device1.Connect` called raw so a refusal keeps its reason; MTU from
   `Properties.Get`; notifications from `PropertiesChanged(Value)`; `Connected=false` ends the session.
@@ -824,7 +826,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   bumps and grab progress as `wpush` frames).
 - **The leaf modules** (`Plugins.kt`): `Resolver` (three lanes; `ClaudeOneShot`, `EmbedQuery`), `LyricsFetch`
   (tags · `.lrc` · LRCLIB · NetEase · Musixmatch behind the toggle; a FAULT throws, a MISS is null), `YouTube`,
-  `Viz` (Bars · Mirror bars · Scope · Pulse · Meter), `Enrich`; on the phone `MusicListener` + `SpotifyRemote`.
+  `Viz` (Bars · Mirror bars · Scope · Pulse · Meter · Depth spectrum · Rain in tempo · Speaker ring), `Enrich`; on the phone `MusicListener` + `SpotifyRemote`.
 - **The player** — `QueueEngine` (pure; `qid` identity) and `PlayerCore` (hold-my-volume: a drop ≥ 25 points not
   ours is the limiter, re-set at most 3× in 10 min, then said; the Spotify fallback, switchback deliberate) over
   a `Sink`: `SimMusicPlayer`, `AndroidMusicPlayer` (ExoPlayer + a media3 `MediaSession` over a `ForwardingPlayer`
@@ -838,7 +840,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   **Phone notifications** (off).
 - 🔴 **Music Mode's bands hold what they draw** (§27.2): `paintExclusive` is the one place a window declares its
   own damage rects, so every band is sized from MEASURED ink, never a guessed offset.
-- **At ladder stage 5** the progress bar, Music Mode's Scope, Bars, Mirror bars, Meter and Pulse and the lyric Wipe are held lanes the glasses play
+- **At ladder stage 5** the progress bar, Music Mode's Scope, Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo and Speaker ring and the lyric Wipe are held lanes the glasses play
   (`MUSIC.md` §14.2; "The phone's halves of C1–C4" below).
 - **Harnesses**: `ScriptedMusic` (the selfcheck walk incl. Music Mode with the queue ADVANCING, then at 130 % and
   the tallest face; snapshot scenes 30–39); `--music-check` (read-only; asserts a track the catalog FLAGS as
@@ -1164,7 +1166,7 @@ The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
 C3, 12–13 C4); §12's bits 14–17 are modeled; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
-where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17, which no build reports yet). C2's guards are under
+where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17, which the glasses' build does not report; a fork build on a branch does, `0x13fdff`). C2's guards are under
 "Review hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
@@ -1274,7 +1276,7 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   checked and offered; each act leaves it out, saying why, until the write is counted). **Shatter**
   (`Transitions.shatter`, §12.12): PIECES model 3 on layer old, an 8 × 6 grid of slanted, offset cuts with their edges
   — the out half lights the cracks band by band from the bottom and holds, nothing moving; the in half drops the bands
-  from the bottom on a gravity table, the pieces drifting apart, the edges flashing as they break off, the new screen
+  from the bottom on a gravity table, the pieces drifting apart, each band's edges at the crack level on its first moving step and at the edge level after it, the new screen
   coming up behind (one seed both halves: the same cuts); its stagger the same fractions of each half at every count
   (modeled). Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
   in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
@@ -1317,22 +1319,24 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   (`WindowLanes.flushDone`); a PLAY-AFTER landing over 100 ms late restarts the chain, and so does a next stretch not
   ready 100 ms past its due step 1 (`WindowLanes.next`: its area unproven, no plan); three refusals in a session
   turn the lanes off, and so does the stage lane going off for the session (`lanesInForce` reads `stageFailed`). Music: the bar (`MusicMotion.barLanes`), Scope's strip in Music Mode (`scopeLanes`), Bars, Mirror
-  bars, Meter and Pulse (`stripLanes` over the strip's set, `BarsSet`, `MeterSet` or `PulseSet`, and in the Wipe's set beside a line that fits it,
+  bars, Meter, Pulse, Depth spectrum, Rain in tempo and Speaker ring (`stripLanes` over the strip's set, `BarsSet`, `MeterSet`, `PulseSet`, `DepthSet`, `RainSet` or `RingSet` — a set
+  may end a stretch short of the room's T, `StripSet.stretchSteps`: the rain's ends where its fall is drained — and in the Wipe's set beside a line that fits it,
   decided once a line by `chooseSet`, the one function the window, the rehearsal and the rig ask; beside one that does not, the
   Wipe's own set and the strip the phone's frames; the window paints the strip as the set plays it, `paintBars`,
-  `MeterViz.paintMeter` and `PulseViz.paintPulse`, which are also their phone frames; Pulse's lane rests `PULSE_REST_BACK` = 8 px
+  `MeterViz.paintMeter`, `PulseViz.paintPulse`, `RainViz.paint` and `RingViz.paintRing`, which are also their phone frames; Pulse's lane (and the ring's) rests `PULSE_REST_BACK` = 8 px
   a side behind the strip's plane and is at it at the peak — `pulseBack` — while the window's paint stays flat at the plane;
   its pose's loudness part is the envelope's greatest over `PulseViz.HOLD_MS`, its beat part the last of Global Pulse's own
   schedule over the track — `PulseFit.swells`, K5's chain walked once from the track's start, made at the data's decode as
-  `VizData.pulseSwells`, under the chain's own limit), the
+  `VizData.pulseSwells`, under the chain's own limit; Depth spectrum is three of Pulse's bands, a band group each — `GroupPose`, the
+  band frames' loudness and hits — on a table each, `DepthViz.paintDepth` its truth and its phone frames), the
   lyric Wipe (`wipeLanes`: a planner may name pictures of its own in its area, give a stretch its own length, send the next
   one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`); nothing is laid behind a
   seek the window has not painted; with a lane held, what is round it is sent beside it — a declared copy over it is
   damage, the pre-merge keeps to a side of it, a cached string's box grown into it goes as pixels), the
   time text each second (`MusicGlasses.scheduleTimeTick`); `MpvSink` ages its place by the time since its last
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
-  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicBarsTest`, `MusicMeterTest`, `MusicPulseTest`, `MusicLaneVectorsTest`,
-  `--motion-check`'s `music-scope-*`, `music-wipe-*`, `music-bars-*`, `music-mirror-*`, `music-meter-*` and `music-pulse-*` strips.
+  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicBarsTest`, `MusicMeterTest`, `MusicPulseTest`, `MusicDepthTest`, `MusicRainTest`, `MusicRingTest`, `MusicLaneVectorsTest`,
+  `--motion-check`'s `music-scope-*`, `music-wipe-*`, `music-bars-*`, `music-mirror-*`, `music-meter-*`, `music-pulse-*`, `music-depth-*`, `music-rain-*` and `music-ring-*` strips.
 - **Text rows** (C4 K3–K4; stage 6 with DamageCaps bit 12; the records `FIRMWARE.md` §8.4–§8.5, the phone's rules
   §8.9): where `ResidentRows.notInForce` gives no reason — bit 12, stage 6 armed with EFFECTS in force, Global `Cached
   text` on, a 256 KiB session with BIND — a list's rows go to the glasses as text. `motion/RowRecords.kt` describes each
@@ -1391,11 +1395,12 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   and the later track that waits out a move (§12.8) — bit 14; SHRINK's carry, row profile and quiver — bit 15; BURN
   (verb 8: a fire front rising from the bottom) — bit 16; 15 and 16 each with 14 (`GlassFirmwareSim.FEATURE_FLOW`,
   `FEATURE_SQUEEZE`, `FEATURE_BURN`); PIECES model 3 (the fall, bit 17: `EffectsSim.Fall`, the DSL's model-3 fields,
-  `FEATURE_FALL`); its seven v7 inputs wait for the fork's fill. Melt, Wobble, Fire, Squeeze-pop and Shatter (the
+  `FEATURE_FALL`); its seven v7 files and Shatter's four were filled by the fork's runner on the build reporting `0x13fdff`
+  (`v7-order-fall-c5d` on `0xdff`, where model 3 is refused). Melt, Wobble, Fire, Squeeze-pop and Shatter (the
   transitions, below) name them, only where the session reports their bits (`FIRMWARE.md` §12.11);
   no scroll effect names these pieces.
-  The v7 set (40 files: vacate, profile, flow old and new, after, shrink path and profile, burn, order, budget,
-  table-close, the sixteen acts (`V7ActsVectorsTest`) and their fold pairs; filled by the fork) pins the model
+  The v7 set (51 files: vacate, profile, flow old and new, after, shrink path and profile, burn, fall old and new,
+  order, budget, table-close, the twenty acts (`V7ActsVectorsTest`) and their fold pairs; filled by the fork) pins the model
   against the fork's C on both lenses at every step; the v3–v6 vectors carry the new feature sets with their
   expectations unchanged (`v5-pieces-old` and `v5-shrink` keep the sets without bit 14, §12.13); the differential
   fuzz draws them under `firmware/fuzz_vectors.py --c5a`. `ReshapeSimTest`, `BurnSimTest`, `Version2MotionTest`,

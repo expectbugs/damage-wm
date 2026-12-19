@@ -32,10 +32,16 @@ import wm.damage.core.windows.music.MusicMotion
  * table, the bar — with a phone write between the bar and the line while it wipes, drawn to its end; `v5-mml-wipe-chain`, the line alone (its dim line a track of its own), a PLAY from the middle of a line and two
  * PLAY-AFTERs, the second over an empty line. Their expectations are the fork's runner's.
  *
+ * `v5-mml-rain`, Rain in tempo alone (a GLYPHS RAIN on a table that falls back to 0 at each fall), one stretch, and
+ * `v5-mml-rain-wipe`, the rain in the Wipe's shared set beside the card's bar, one stretch.
  * Stage V1c (D245): `v5-mml-pulse`, Pulse alone, one stretch, and `v5-mml-pulse-wipe`, Pulse in the Wipe's shared set beside the
  * card's bar, one stretch.
+ * `v5-mml-depth`, Depth spectrum alone, one stretch, and `v5-mml-depth-wipe`, Depth spectrum in the Wipe's shared set
+ * beside the card's bar, one stretch.
  * Stage V1b (D218): `v5-mml-meter`, Meter alone, one stretch, and `v5-mml-meter-wipe`, the meter in the Wipe's shared set
  * beside the card's bar; the chain is the bars' (`v5-mml-bars-chain`: an area a link, a PLAY and PLAY-AFTERs), so none of its own.
+ * The speaker ring: `v5-mml-ring`, the ring alone, one stretch (its one record scaled down, its size, level and per-lens shift on
+ * one table), and `v5-mml-ring-wipe`, the ring in the Wipe's shared set beside the card's bar, one stretch.
  * `DAMAGE_MML_DUMP=DIR` writes them; otherwise each committed file's inputs must equal what the builder sends today.
  */
 class MusicLaneVectorsTest {
@@ -194,7 +200,7 @@ class MusicLaneVectorsTest {
 
     /** Stage V1a: Mirror bars beside the card's bar (6 bars under the pass-through over their box), one stretch. */
     private fun barsMirror(): JsonObject {
-        val r = LaneRig(21, 34, 255, fixed = true, record = true, bars = "Mirror", joined = true)
+        val r = LaneRig(21, 34, 255, fixed = true, record = true, bars = "Mirror bars", joined = true)
         r.pump()
         while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
         r.frozen = true
@@ -310,12 +316,111 @@ class MusicLaneVectorsTest {
         return r.vector("v5-mml-pulse-wipe")
     }
 
+    /** Depth spectrum alone — its three tracks, a band a group, each on its own table (each one DRAW of the 1×1 unit at
+     *  the centre anchors over its third of the strip: the band's width, height and level and its per-lens shift eased together),
+     *  one stretch of the engine's 255 steps over the rig's band frames at the rig's disparity. The stretch ends in the rig's quiet
+     *  seconds (9–11 s of each 20), the bands near rest there: the far-full pose (q0 = 8, the width and level falling). */
+    private fun depth(): JsonObject {
+        val r = LaneRig(28, 34, 255, fixed = true, record = true, bars = "Depth spectrum")
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        r.runUntil(r.nowMs + 255 * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-depth")
+    }
+
+    /** The shared set — the lyric line wiping beside the card's bar and Depth spectrum, one program a stretch (the
+     *  line's records, its table and the three bands' tables in one area: six tracks), one stretch. */
+    private fun depthWipe(): JsonObject {
+        val r = LaneRig(29, 34, 60, fixed = true, record = true, wipe = true, joined = true, bars = "Depth spectrum",
+            song = listOf(0L to 1, 2_700L to 1, 4_200L to 2, 5_400L to 1, 14_000L to 1))
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        val t = r.tagT.getValue(r.sent[0][0].toInt())
+        assertTrue(r.tagPics.getValue(r.sent[0][0].toInt()) >= 2, "the program names the lines' records: ${r.notes}")
+        assertTrue(r.notes.any { "a chain starts" in it && "3 lane(s)" in it }, "the line, the card's bar and Depth spectrum in one set: ${r.notes}")
+        r.runUntil(r.nowMs + 10 * stepMs)
+        assertTrue(r.wipeShown(), "the first line, from its middle, is wiping")
+        assertEquals(null, r.wipeMiss(), "the line heard, as far as it is sung — ${r.notes}")
+        r.runUntil(r.nowMs + t * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-depth-wipe")
+    }
+
+    /** The speaker ring alone — its one track: ONE two-axis DRAW of its one record (the rings at the peak's size) at the centre
+     *  anchors, the drawn width and height, the level and the per-lens shift eased together on ONE table — one stretch of the
+     *  engine's 255 steps over the rig's band frames, at the rig's disparity. Placed by a seek so that the stretch ends in the rig's
+     *  quiet frames (29–31 s): the far-FULL pose (the record drawn shrinking from the peak toward the rest). */
+    private fun ring(): JsonObject {
+        val r = LaneRig(30, 34, 255, fixed = true, record = true, bars = "Speaker ring")
+        r.seek(20_500)                                        // the first pump, at 21.5 s: the stretch's last second quiet
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        r.runUntil(r.nowMs + 255 * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-ring")
+    }
+
+    /** The shared set — the lyric line wiping beside the card's bar and the speaker ring, one program a stretch (the line's records,
+     *  its table, the ring's record and its one table in one area: four tracks), one stretch. */
+    private fun ringWipe(): JsonObject {
+        val r = LaneRig(31, 34, 60, fixed = true, record = true, wipe = true, joined = true, bars = "Speaker ring",
+            song = listOf(0L to 1, 2_700L to 1, 4_200L to 2, 5_400L to 1, 14_000L to 1))
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        val t = r.tagT.getValue(r.sent[0][0].toInt())
+        assertTrue(r.tagPics.getValue(r.sent[0][0].toInt()) >= 2, "the program names the lines' records: ${r.notes}")
+        assertTrue(r.notes.any { "a chain starts" in it && "3 lane(s)" in it }, "the line, the card's bar and the ring in one set: ${r.notes}")
+        r.runUntil(r.nowMs + 10 * stepMs)
+        assertTrue(r.wipeShown(), "the first line, from its middle, is wiping")
+        assertEquals(null, r.wipeMiss(), "the line heard, as far as it is sung — ${r.notes}")
+        r.runUntil(r.nowMs + t * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-ring-wipe")
+    }
+
+    /** Rain in tempo alone — its one GLYPHS RAIN track (reveal 0) on ONE table whose E falls back to 0 at each fall's
+     *  start (a tooth a fall, `FIRMWARE.md` §5.4: "E may leave 0..4096"; §7.6's head reads E alone), its record, the codes' alphabet
+     *  and the area's font of the sixteen glyphs; one stretch of the set's own length (it ends where the rain is drained) over the
+     *  rig's envelope with a beat about every half second, at the rig's disparity. Placed by a seek as Pulse's. */
+    private fun rain(): JsonObject {
+        val r = LaneRig(28, 34, 255, fixed = true, record = true, bars = "Rain in tempo")
+        r.seek(25_000)
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        r.runUntil(r.nowMs + 255 * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-rain")
+    }
+
+    /** The shared set — the lyric line wiping beside the card's bar and the rain, one program a stretch (the line's
+     *  records, its table, the rain's table, record and alphabet and the area's font in one area: four tracks), one stretch. */
+    private fun rainWipe(): JsonObject {
+        val r = LaneRig(29, 34, 60, fixed = true, record = true, wipe = true, joined = true, bars = "Rain in tempo",
+            song = listOf(0L to 1, 2_700L to 1, 4_200L to 2, 5_400L to 1, 14_000L to 1))
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        val t = r.tagT.getValue(r.sent[0][0].toInt())
+        assertTrue(r.tagPics.getValue(r.sent[0][0].toInt()) >= 2, "the program names the lines' records: ${r.notes}")
+        assertTrue(r.notes.any { "a chain starts" in it && "3 lane(s)" in it }, "the line, the card's bar and the rain in one set: ${r.notes}")
+        r.runUntil(r.nowMs + 10 * stepMs)
+        assertTrue(r.wipeShown(), "the first line, from its middle, is wiping")
+        assertEquals(null, r.wipeMiss(), "the line heard, as far as it is sung — ${r.notes}")
+        r.runUntil(r.nowMs + t * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-rain-wipe")
+    }
+
     private fun ops(v: JsonObject): List<String> = v["steps"]!!.jsonArray.map { it.jsonObject["ops"].toString() }
 
     @Test
     fun theLanesShapesAreVectorInputsTheBuilderSendsToday() {
         val dump = System.getenv("DAMAGE_MML_DUMP")?.let { Path.of(it).toAbsolutePath() }
-        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain(), bars(), barsMirror(), barsChain(), barsWipe(), meter(), meterWipe(), pulse(), pulseWipe())
+        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain(), bars(), barsMirror(), barsChain(), barsWipe(), meter(), meterWipe(), pulse(), pulseWipe(), depth(), depthWipe(), ring(), ringWipe(), rain(), rainWipe())
         for (v in made) assertTrue(v["steps"]!!.jsonArray.size > 10, "${v["name"]}: a vector of its steps")
         if (dump != null) {
             Files.createDirectories(dump)
