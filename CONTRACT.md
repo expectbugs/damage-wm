@@ -853,6 +853,7 @@ Every converted window draws through its `XGlasses` adapter and menus through `M
 | `WindowView.CanvasView(paint, onScroll, onTap)` | ✓ | | the canvas models (§3.4); scroll and tap map to its actions |
 | `ListModel.cursor`, `DocModel.topLine` | ✓ for paint | | stored as item-id and document anchors, through the shared helper (§11.1) |
 | `ShellServices.requestRender(w)` | ✓ for presenter-only effects | | the source's change flow |
+| `ShellServices.boundListsInForce()` (beside `lanesInForce()`) | ✓ read at a paint: true while this session can hold a window's rows or document bound on the glasses (ladder stage 6's bound lists; with Global Cached text off it stays true though nothing is staged, and a document then stands unbound), answered by the same check the shell makes before it offers a window's document; a window whose form differs there follows it at its next render (Tmux's live pane is a document only while it is true, the canvas below it) | | |
 | `setOperation(op)` | the op cell | | `jobs` and answers |
 | `notifyInternal(…)` | | ✓ | `raise(Notice)` on the PC (§7); `answer = true` → an Answer (§4.4) |
 | `openMenu(spec, owner)` / `openKeyboard(spec, owner)` | `MenuSurface` / `KeyboardSurface` until K | | the item's actions by id / a `text` parameter |

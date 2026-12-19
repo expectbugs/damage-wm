@@ -923,7 +923,7 @@ exact targeting, no `-C` attach); the desk's terminal attaches one `tmux -C` cli
   (phone) reconnects keeper-style and surfaces `PC unreachable since H:MM`; alerts are the PC's, raised into the
   notice record (`TmuxCore`, above). Config (quick keys/snippets/patterns) is
   served WITH the session list — `~/.damage/config.json` on the PC is the one tuning point.
-- **`TmuxGlasses`** over `TmuxCore` (`TmuxWindow(…)` the factory) — SESSIONS → LIVE (canvas; **scroll-up IS scrollback**) → HISTORY → KEYS → SNIPPETS / WINDOWS
+- **`TmuxGlasses`** over `TmuxCore` (`TmuxWindow(…)` the factory) — SESSIONS → LIVE (canvas below ladder stage 6, a document where bound lists are in force; **scroll-up IS scrollback**) → HISTORY → KEYS → SNIPPETS / WINDOWS
   (targets `=s:idx`, never `select-window`) / SESSION_ACTIONS (mute · Fit pane 64×22 · select · rename · kill).
   **Typed text always asks in the shell's one confirm** (`ShellServices.openConfirm`, Cancel at rest), and a kill asks
   twice there; a quiet host says so on every level and

@@ -712,6 +712,7 @@ class Shell(
 
         /** Stage L: read at a paint, on the loop (the transport's state one read). */
         override fun lanesInForce(): Boolean = lanesInForce(transport.state.value)
+        override fun boundListsInForce(): Boolean = windowRowsInForce()
         override fun lanesHeld(): Boolean = lanes.open
         override fun laneSay(why: String) = this@Shell.laneSay(why)
         override fun flushMs(bytes: Int): Long = transport.state.value.let { Math.round(it.floorMsEma + it.transferMsPerKbEma * bytes / 1024) }
@@ -3018,9 +3019,23 @@ class Shell(
         override fun notKept(st: LinkState, ms: ListStaging): String? {
             elsewhere(st, ms)?.let { return it }
             if (allChanged === ms) return "$allChangedWhat on screen draws otherwise than its staged copy — another list under the same key: a new staging"
-            windowFront()?.let { f -> if (stagedFor?.second != f.id) return "another list is in front (${f.id.words()}): its staging replaces this one" }
+            val f = windowFront()
+            if (f != null && stagedFor?.second != f.id) return "another list is in front (${f.id.words()}): its staging replaces this one"
+            if (f == null) docReplaced(ms)?.let { return it }
             docMoved(ms)?.let { return it }
             return null
+        }
+
+        /** §7.11 "A document": a document's staging whose window stands in front at the staged level showing a document
+         *  of another model, with no list in front (it is unbound: a busy pane's newer capture, another file opened on a
+         *  figure) — the staged lines are no longer shown, so the staging goes rather than write on, each piece a frame
+         *  may wait behind. The same model keeps it: its own lines, unbound for now (a figure's frame in view). */
+        private fun docReplaced(ms: ListStaging): String? {
+            if (ms.docShape == null || mode != Mode.WINDOW) return null
+            val id = stagedFor?.takeIf { it.first === ms }?.second ?: return null
+            val w = current?.takeIf { it.id == id.window && it.levelDepth() == id.level } ?: return null
+            val v = w.view() as? WindowView.DocView ?: return null
+            return if (v.model.lines !== id.model) "${id.words()} shows a document of another model: its staging goes" else null
         }
 
         /** §8.9 "A document on text rows": why a document's staging gives way to a new one round its top line — its

@@ -45,7 +45,10 @@ import wm.damage.core.util.Log
  *                    logical lines
  *                    (`-J`), wrapped at our width through the per-app
  *                    font/size/style, SGR -> levels, rule lines drawn as
- *                    rules, a tail cursor marker; the GRID (TermRender)
+ *                    rules, a tail cursor marker; where the shell says bound
+ *                    lists are in force a document, its top line following
+ *                    the end, whose notches the glasses draw while the pane
+ *                    is quiet. The GRID (TermRender, a canvas)
  *                    is kept only for alternate-screen TUIs. Scroll-up
  *                    enters history, tap descends to keys
  *   HISTORY (document: the phone's slide moves it below ladder stage 6,
@@ -130,7 +133,12 @@ class TmuxGlasses(
     /** What HISTORY shows, ONE object per entry and null outside it (shell loop only). The PC's answer and a
      *  wrap on their way name the object they were started for, so once he has left — or is in another session's
      *  history — there is nothing for them to land in. */
-    private class Hist {
+    private class Hist(
+        /** Its place, the top line. Entered from LIVE's document it is LIVE's model until the PC's answer stands — one
+         *  document, one level, so LIVE's staging holds; from then on a model of its own, so that bound on the glasses each
+         *  history is a staging of its own (`FIRMWARE.md` §7.11 "A document": the staging is keyed on the model). */
+        var model: DocModel = DocModel(),
+    ) {
         /** The PC's answer, until its lines are laid out. */
         var answer: List<String>? = null
         /** The frozen logical lines, the same laid out at [width], and whether a font change left that stale. */
@@ -149,11 +157,27 @@ class TmuxGlasses(
          *  it did not join): the lines stand from here, so at ladder stage 6 they may be staged (`local`). Before it the
          *  phone draws every notch, so an entry is staged once, not again when the PC's lines join above. */
         var answered = false
-        /** Its place, the top line: a model of its own, so that bound on the glasses each history is a staging of its
-         *  own (`FIRMWARE.md` §7.11 "A document": the staging is keyed on the model). */
-        val model = DocModel()
+        /** The line LIVE drew its cursor marker after, while these are the lines LIVE showed; -1: none. */
+        var cursorAt = -1
+        /** Entered from LIVE's document while the pane was quiet: LIVE's staging holds until the PC's answer stands. */
+        var quiet = false
     }
     private var hist: Hist? = null
+
+    // ---- LIVE as a document (normal screen; shell loop only) ----
+    /** LIVE's place and the key of its staging: a fresh one for each pane content LIVE shows ([liveFor]), so a staging is
+     *  never another capture's rows offered again; handed to the history at the first notch up. */
+    private var liveModel = DocModel()
+    /** The frame whose content [liveModel]'s document shows. */
+    private var liveFor: PaneFrame? = null
+    /** The lines LIVE's document was last built over, the width they were wrapped at, the cursor marker's line and the top
+     *  line it set (the end): a top line the shell moved off it is a notch up ([settle]). Null once a history took them. */
+    private var liveShown: List<FlowRender.DLine>? = null
+    private var liveWidth = 0
+    private var liveCursorAt = -1
+    private var liveTop = 0
+    /** When the pane last changed in front of him (on [clock]); null: not since it was opened. */
+    private var changedAt: Long? = null
 
     // ---- windows level ----
     private var wins: List<TmuxWinInfo> = emptyList()
@@ -186,6 +210,16 @@ class TmuxGlasses(
     private fun mutedKey(s: TmuxSessionInfo) = "${s.host}/${s.name}"
     private fun mutedKey(t: TmuxTarget) = "${t.host}/${t.session}"
 
+    /** A live pane that changed within this long is not bound on the glasses (its document's `unbound`, said once per
+     *  change), and the phone draws it; quiet this long, the glasses draw its notches. Tmux's own, never the shared
+     *  re-stage pace: his look on the glasses at ladder stage 6 sets it. */
+    internal val LIVE_QUIET_MS = 5_000L
+
+    private fun liveBusy(): Boolean = changedAt.let { it != null && clock() - it < LIVE_QUIET_MS }
+
+    /** What LIVE's document shows of a frame: its lines, whether the cursor shows, which screen. */
+    private fun sameContent(a: PaneFrame, b: PaneFrame) = a.lines == b.lines && a.cursorVisible == b.cursorVisible && a.alternate == b.alternate
+
     private val listener = object : TmuxProvider.Listener {
         override fun status(sessions: List<TmuxSessionInfo>, cfg: TmuxConfig) {
             onShell("status") {
@@ -205,6 +239,9 @@ class TmuxGlasses(
         override fun frame(target: TmuxTarget, frame: PaneFrame) {
             onShell("frame") {
                 if (target != this@TmuxGlasses.target) return@onShell
+                settle()               // a notch taken into LIVE's document freezes the lines it showed before a newer capture
+                val was = this@TmuxGlasses.frame
+                if (was != null && !sameContent(was, frame)) changedAt = clock()
                 this@TmuxGlasses.frame = frame
                 if (level == Level_.LIVE) services?.requestRender(this@TmuxGlasses)
             }
@@ -416,13 +453,9 @@ class TmuxGlasses(
     }
 
     // ------------------------------------------------------------------ views
-    override fun view(): WindowView = when (level) {
+    override fun view(): WindowView = settle().let { when (level) {
         Level_.SESSIONS -> sessionsView()
-        Level_.LIVE -> WindowView.CanvasView(
-            paint = { g, r -> paintLive(g, r) },
-            onScroll = { d -> if (d < 0) enterHistory() },   // scroll-up = time; down at live = no-op
-            onTap = { level = Level_.KEYS; keysModel.cursor = 0 },
-        )
+        Level_.LIVE -> liveView()
         // a single tap in scrollback does nothing: a swipe read as a tap would open the keys, and backing out of
         // them lands on live, losing his place. Double-tap or a scroll past the end leaves it.
         Level_.HISTORY -> historyView()
@@ -438,7 +471,7 @@ class TmuxGlasses(
         Level_.SESSION_ACTIONS -> listView(actModel, { actionRows().size },
             { g, i, r, dim -> paintPlainRow(g, actionRows()[i], i, r, dim) },
             { g, r, i -> paintPlainLens(g, r, actionRows().getOrElse(i) { "" }) }, { i -> actionCommit(i) })
-    }
+    } }
 
     private fun listView(model: ListModel, count: () -> Int,
         row: (Gray8, Int, Rect, Boolean) -> Unit, lens: (Gray8, Rect, Int) -> Unit,
@@ -505,9 +538,18 @@ class TmuxGlasses(
         }
     }
 
+    /** Another pane in front: no frame yet, a document of its own, quiet until it changes. */
+    private fun newPane() {
+        frame = null
+        liveModel = DocModel()
+        liveFor = null
+        liveShown = null
+        changedAt = null
+    }
+
     private fun open(t: TmuxTarget) {
         target = t
-        frame = null
+        newPane()
         hist = null
         level = Level_.LIVE
         renameArmed = false
@@ -531,6 +573,60 @@ class TmuxGlasses(
     }
 
     // ------------------------------------------------------------------ live
+    /** LIVE is the canvas: the wait for the first capture, the alternate screen's grid, or no bound lists this session (below
+     *  ladder stage 6 the canvas is the live pane in every byte; read at each look, so the form follows the shell's answer). */
+    private fun liveIsCanvas(): Boolean = frame.let { it == null || it.alternate } || services?.boundListsInForce() != true
+
+    /**
+     * LIVE on the normal screen: a document of the capture's lines (the flow), its top line following the end, `local`
+     * (`FIRMWARE.md` §7.11 "A document"): at ladder stage 6 its lines are staged as text rows while the pane is quiet, so the
+     * first notch up is the glasses'; a pane that changed within [LIVE_QUIET_MS] is `unbound`, said, and the phone draws it.
+     * Scroll-up is time: the notch moves the top line off the end and [settle] begins the history on these lines; a notch
+     * down at the end does nothing. Tap: the keys. The wait for the first capture, the alternate screen and a session
+     * without bound lists ([liveIsCanvas]) are the canvas, which keeps nothing of the document: a later one is a fresh model.
+     */
+    private fun liveView(): WindowView {
+        val f = frame
+        if (f == null || liveIsCanvas()) {
+            liveShown = null
+            liveFor = null
+            return WindowView.CanvasView(
+                paint = { g, r -> paintLive(g, r) },
+                onScroll = { d -> if (d < 0) enterHistory() },   // scroll-up = time; down at live = no-op
+                onTap = { level = Level_.KEYS; keysModel.cursor = 0 },
+            )
+        }
+        val width = wrapWidth()
+        val lines = flow.wrap(f.lines, width)
+        if (liveFor.let { it == null || !sameContent(it, f) }) { liveModel = DocModel(); liveFor = f }
+        val cursorAt = if (f.cursorVisible) lines.indexOfLast { it is FlowRender.DLine.Text } else -1
+        liveShown = lines
+        liveWidth = width
+        liveCursorAt = cursorAt
+        liveTop = lastTop(lines.size)
+        liveModel.topLine = liveTop
+        return WindowView.DocView(liveModel, { lines.size }, flow.lineH(),
+            { g, i, r -> lines.getOrNull(i)?.let { flow.paintLine(g, it, r, cursor = i == cursorAt) } },
+            onTap = { level = Level_.KEYS; keysModel.cursor = 0 }, stepLines = { HIST_STEP }, local = true,
+            unbound = { if (liveBusy()) "the pane changed within ${LIVE_QUIET_MS / 1000} s" else null })
+    }
+
+    /**
+     * LIVE's document and the history before the PC's lines are one document: the shell moves the model's top line (his
+     * notch, drawn by the phone or adopted from the glasses) and the level is read from it here, before anything reads or
+     * replaces the lines (the view, the title, a frame). Off the end LIVE set: the history begins, on the lines LIVE showed
+     * (frozen — history never yanks). Back at that frozen end before the PC's answer stands: LIVE again.
+     */
+    private fun settle() {
+        when (level) {
+            Level_.LIVE -> liveShown?.let { if (liveModel.topLine != liveTop) enterHistory(it) }
+            Level_.HISTORY -> hist?.let { h ->
+                if (h.model === liveModel && h.lines != null && !h.stale && h.model.topLine >= histMaxTop(h)) leaveHistory()
+            }
+            else -> {}
+        }
+    }
+
     private fun paintLive(g: Gray8, rect: Rect) {
         g.fillRect(rect, Level.BG)
         val f = frame
@@ -557,20 +653,36 @@ class TmuxGlasses(
     }
 
     // ------------------------------------------------------------------ history
-    private fun enterHistory() {
+    /** Into the history: from LIVE's document ([shown], its lines; the notch already taken, on its model), or from the
+     *  canvas, one notch back. The PC's 1,000 lines go above the pane's own when they arrive. */
+    private fun enterHistory(shown: List<FlowRender.DLine>? = null) {
         val t = target ?: return
-        val h = Hist()
-        val f = frame
-        // a normal pane's capture carries lines above its screen — the first notch moves in those (already
-        // wrapped: the live pane's own layout), and the PC's 1,000 lines go above them when they arrive
-        if (f != null && !f.alternate && f.contextRows > 0) {
-            h.raw = f.lines
-            h.context = f.contextRows
-            h.width = wrapWidth()
-            h.lines = flow.wrap(f.lines, h.width)
+        val lf = liveFor
+        val h: Hist
+        if (shown != null && lf != null) {
+            h = Hist(liveModel)
+            // a capture with lines above its screen is the local part the PC's lines join above; without any, the PC's
+            // answer replaces the frozen lines when it lands (as from the canvas)
+            if (lf.contextRows > 0) { h.raw = lf.lines; h.context = lf.contextRows }
+            h.width = liveWidth
+            h.lines = shown
+            h.cursorAt = liveCursorAt
+            h.quiet = !liveBusy()
+            liveShown = null
+        } else {
+            h = Hist()
+            val f = frame
+            // a normal pane's capture carries lines above its screen — the first notch moves in those (already
+            // wrapped: the live pane's own layout), and the PC's 1,000 lines go above them when they arrive
+            if (f != null && !f.alternate && f.contextRows > 0) {
+                h.raw = f.lines
+                h.context = f.contextRows
+                h.width = wrapWidth()
+                h.lines = flow.wrap(f.lines, h.width)
+            }
+            h.model.topLine = maxOf(0, histMaxTop(h) - HIST_STEP)          // one notch into the past
         }
         hist = h
-        h.model.topLine = maxOf(0, histMaxTop(h) - HIST_STEP)          // one notch into the past
         level = Level_.HISTORY
         bg.launch {
             try {
@@ -611,7 +723,8 @@ class TmuxGlasses(
                     h.width = width
                     h.answer = null
                     h.stale = false
-                    if (answer != null) h.answered = true
+                    h.cursorAt = -1
+                    if (answer != null) { h.answered = true; if (h.model === liveModel) h.model = DocModel() }     // LIVE's document: one of its own from here
                     h.model.topLine = (if (below != null) lines.size - below else histMaxTop(h) - HIST_STEP).coerceIn(0, histMaxTop(h))
                     if (unjoined) {
                         Log.w("tmux", "scrollback: the capture's ${answer!!.size} lines do not hold the pane's top lines — not joined")
@@ -632,8 +745,10 @@ class TmuxGlasses(
         onShell {
             if (hist !== h || (ask != null && ask != h.ask)) return@onShell       // he left it, or a newer wrap runs: the log has it
             val said = "$what failed: ${e.message?.take(90)}"
-            if (h.lines != null && !h.stale) { h.said = said; h.answered = true }     // the lines he is reading are the history's
-            else { leaveHistory(); notice = said }
+            if (h.lines != null && !h.stale) {     // the lines he is reading are the history's
+                h.said = said; h.answered = true
+                if (h.model === liveModel) h.model = DocModel().also { it.topLine = h.model.topLine }
+            } else { leaveHistory(); notice = said }
             services?.requestRender(this)
         }
     }
@@ -644,8 +759,10 @@ class TmuxGlasses(
     }
 
     /** The document's last top line: the live edge at the foot of the content. */
-    private fun histMaxTop(h: Hist): Int =
-        maxOf(0, (h.lines?.size ?: 0) - (services?.docContentHeight() ?: 384) / flow.lineH())
+    private fun histMaxTop(h: Hist): Int = lastTop(h.lines?.size ?: 0)
+
+    /** The last top line of [n] lines in the document's body (the kit's visible lines). */
+    private fun lastTop(n: Int): Int = maxOf(0, n - (services?.docContentHeight() ?: 384) / flow.lineH())
 
     /**
      * Scroll IS time both ways: up goes older, down toward now — and the notch that reaches the live edge RETURNS TO LIVE
@@ -654,7 +771,9 @@ class TmuxGlasses(
      * that come in — not a whole canvas painted, searched for its shift and compared. No content key: no strip of it is
      * staged; no acceleration. At ladder stage 6 the glasses draw its notches once the PC's answer has landed or ended
      * (`local`: its lines staged on text rows, `FIRMWARE.md` §7.11 "A document"); before that, and for the notch that
-     * reaches the live edge, the phone draws them, and the phone runs the hook.
+     * reaches the live edge, the phone draws them, and the phone runs the hook. Entered from LIVE's document, before the
+     * answer it is LIVE's document (its model, every line counted, no hook): bound where the pane was quiet, and the notch
+     * back to the frozen end is the glasses' pan, then LIVE ([settle]).
      * Until it has lines to show it is a canvas that says why; a notch down leaves that too.
      */
     private fun historyView(): WindowView {
@@ -667,10 +786,11 @@ class TmuxGlasses(
             },
             onScroll = { d -> if (d > 0) leaveHistory() },
         )
+        val live = h.model === liveModel
         return WindowView.DocView(h.model, { h.lines?.size ?: 0 }, flow.lineH(),
-            { g, i, r -> h.lines?.getOrNull(i)?.let { flow.paintLine(g, it, r) } },
-            onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() }, local = true,
-            unbound = { if (h.answered) null else "the PC's lines are not in yet" })
+            { g, i, r -> h.lines?.getOrNull(i)?.let { flow.paintLine(g, it, r, cursor = i == h.cursorAt) } },
+            onTap = {}, stepLines = { HIST_STEP }, onPastEnd = if (live) null else ({ leaveHistory() }), local = true,
+            unbound = { if (h.answered || live && h.quiet) null else "the PC's lines are not in yet" })
     }
 
     // ------------------------------------------------------------------ keys
@@ -778,7 +898,7 @@ class TmuxGlasses(
         // VIEW the window — non-invasive (TMUX.md: select-window is an explicit
         // Session… action; viewing targets `=session:idx` without selecting)
         target = t.copy(window = if (w.active) -1 else w.idx)
-        frame = null
+        newPane()
         level = Level_.LIVE
         resubscribe()
     }
@@ -898,6 +1018,7 @@ class TmuxGlasses(
         // §4.1: the Title is "what is inside this window right now" — the
         // chrome already draws the window NAME, so never repeat "Tmux" here
         // (the Reader precedent: "library", not "Reader · library")
+        settle()
         val base = when (level) {
             Level_.SESSIONS -> "sessions"
             Level_.LIVE -> target?.label ?: "sessions"
@@ -908,12 +1029,12 @@ class TmuxGlasses(
             Level_.SESSION_ACTIONS -> "${target?.label} · session"
         }
         (hist?.said ?: notice)?.let { return "$base · ! $it" }
-        // §10.5's staleness surface reaches EVERY level: the live pane paints
-        // `provState` itself, but on the sessions list — and in Main's row — a
+        // §10.5's staleness surface reaches EVERY level: the live pane's canvas paints
+        // `provState` itself (its document does not), but on the sessions list — and in Main's row — a
         // host that stopped answering would say nothing at all as long as one
         // other host is alive, which is the silent failure the surface exists
         // to prevent
-        if (level != Level_.LIVE && provState.isNotEmpty()) return "$base · ! $provState"
+        if (!(level == Level_.LIVE && liveIsCanvas()) && provState.isNotEmpty()) return "$base · ! $provState"
         return base
     }
 
@@ -940,7 +1061,9 @@ class TmuxGlasses(
     override fun levelDepth(): Int = when (level) {
         Level_.SESSIONS -> 1
         Level_.LIVE -> 2
-        Level_.HISTORY, Level_.KEYS -> 3
+        // before the PC's lines a history entered from LIVE's document is that document: one level, so its staging holds
+        Level_.HISTORY -> if (hist?.model === liveModel) 2 else 3
+        Level_.KEYS -> 3
         Level_.SNIPPETS, Level_.WINDOWS, Level_.SESSION_ACTIONS -> 4
     }
 

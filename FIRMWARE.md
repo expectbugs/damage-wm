@@ -2559,7 +2559,8 @@ one-period wait; with this it is drawn a few ms late.
   form, and the band itself goes with the cells P3 holds to the motion's end. It plays None, Depth, Slide and Fall;
   asked for Crush it plays Slide, for any other effect Depth. It is kept while Main, the clock or a screen that is not a list is
   in front — the batch that brings it back carries its SETs and §6.7's DISCARD naming the row, no LIST and no record —
-  and is replaced when another window's list is in front; a change of its own view's row count, of the layout or of
+  and is replaced when another window's list is in front (a document's staging also goes when its own window, at the
+  staged level, shows a document of another model with no list in front, §7.11); a change of its own view's row count, of the layout or of
   its planes makes a new staging with a new mark. A staging of Main's that reaches into its space drops it (Main
   wins); one already staged where the wheel's block is laid out yields: its entries are CLEARed in a flush before any
   write of the block's, and it is staged again below the block.
@@ -2576,17 +2577,24 @@ one-period wait; with this it is drawn a few ms late.
   rule). A notch past a staged end is the staged edge (§6.4). With the window's scroll acceleration on (Reader's
   `Accel`) the document is not bound — a SET's step is one number — and the phone draws every notch, said. So too where
   the window gives a reason (`unbound`): Files' image and PDF page (its lines are strips of a picture) and Torrents'
-  details (a moving transfer's numbers change at each snapshot, faster than its lines are staged again); the reason is
-  said once while it stands, naming the window by its id. Reader, Files' text (its text and its PDF text), Games'
-  character, bankroll and hand history, Music's track info, Torrents' tracker page and Tmux's history may be bound (where
-  their lines run past the visible ones and a notch). **A document with an end hook** (Tmux's history: the notch toward
+  details (a moving transfer's numbers change at each snapshot, faster than its lines are staged again) and Tmux's live
+  pane while it changed within Tmux's own pace (its output changes faster than its lines are staged again; one constant
+  of Tmux's, never the shared re-stage pace); the reason is said once while it stands, naming the window by its id.
+  Reader, Files' text (its text and its PDF text), Games' character, bankroll and hand history, Music's track info,
+  Torrents' tracker page and Tmux's live pane (the normal screen, its top line following the end; a document only while
+  the shell says bound lists are in force, `ShellServices.boundListsInForce`, the canvas below) and history may be
+  bound (where their lines run past the visible ones and a notch). **A document with an end hook** (Tmux's history: the notch toward
   the end that reaches its last top line returns to the live pane, `onPastEnd`) is a list of its lines less the last:
   its last line is never staged, so its last top line lies outside every window's count, and the notch that reaches it
   is the staged edge (§6.4); the phone runs the hook as below stage 6, and the glasses never draw the last top line.
-  Tmux offers a history as a list once the PC's answer has been laid out or has ended (the capture or its layout
-  failed, or its lines did not join); until then the phone draws its notches as at stage 5, so an entry is staged once —
-  the history is `local` from its entry, its `unbound` "the PC's lines are not in yet", so `liststage` says when it starts waiting. A site opens a fresh `DocModel` for
-  each document it shows (another file, character, hand, release, track or history): the staging is keyed on the model,
+  From the live pane until the PC's answer has been laid out or has ended (the capture or its layout failed, or its
+  lines did not join), the live pane and its history are one document — one model, one level, every line counted, no
+  end hook: its lines freeze at the first notch up, and the notch back to their end is the glasses' pan, then the live
+  pane. Entered from a pane that changed within the pace, or from the alternate screen's canvas, that history is
+  `unbound` "the PC's lines are not in yet", so the phone draws its notches as at stage 5 and an entry is staged once.
+  Once the answer stands the history is a document of its own (a fresh model, its level), with the end hook above. A
+  site opens a fresh `DocModel` for each document it shows (another file, character, hand, release, track, history or
+  pane content): the staging is keyed on the model,
   so another document with the same line count is a new staging, never the last one's rows offered again. Reader keeps one model for every book: another book is a
   relayout, which changes the line count or the line height, so the poll drops the staging.
   **A figure's coarse picture** (decisions D108; the sizing read's form, 4×4 blocks of 16 levels): where the phone

@@ -12,7 +12,7 @@ original (`/home/user/G2CC/server/src/windows/<app>.ts`) — read-only, interact
 **The seven worked precedents** — read them before writing an eighth (the five converted ones are `XGlasses`
 presenters over an `XCore`, `XWindow(…)` each one's compatibility factory in `core/…/windows/*/*Glasses.kt`;
 `MusicWindow` and `GamesWindow` are classes): `ReaderGlasses` (List → Document →
-Actions, async content, per-item sub-records, images) · `TmuxGlasses` (Canvas, a live provider over the content
+Actions, async content, per-item sub-records, images) · `TmuxGlasses` (Canvas below ladder stage 6, a document where bound lists are in force; a live provider over the content
 port, quick keys, typed text with confirm, alerts) · `FilesGlasses` (the tap-=-context-menu grammar
 via `MenuSurface`, the §16.10 window channel, viewers as DocViews, paced-retry failure discipline,
 `Draw.fit`/`dn()`) · `TorrentsGlasses` (`TORRENTS.md`: no original, built whole; the keyboard as a requester,
