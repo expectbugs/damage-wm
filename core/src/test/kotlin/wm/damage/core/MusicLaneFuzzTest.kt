@@ -33,7 +33,7 @@ class MusicLaneFuzzTest {
      *  and 5 bars, its lines decided once each — beside the bars, on the Wipe's own set (the strip the phone's) or none (the
      *  bars' own set): the walk's standing checks cover each switch. Stage V1b adds METERBAR and METERWIPE: Meter under the card's
      *  bar (7 tracks) and beside the Wipe and the card's bar (8), its lines decided as the bars' are. Stage V1c adds PULSEBAR and
-     *  PULSEWIPE: Pulse under the card's bar (4 tracks) and beside the Wipe and the card's bar (5), the same way. Stage V2a adds
+     *  PULSEWIPE: Pulse under the card's bar (4 tracks) and beside the Wipe and the card's bar (5), the same way.
      *  DEPTHBAR and DEPTHWIPE: Depth spectrum under the card's bar (5 tracks) and beside the Wipe and the card's bar (6). RINGBAR
      *  and RINGWIPE: the speaker ring under the card's bar (3 tracks) and beside the Wipe and the card's bar (4), the same way. RAINBAR
      *  and RAINWIPE: Rain in tempo under the card's bar (3 tracks; each stretch ending where the rain is drained, so of its own

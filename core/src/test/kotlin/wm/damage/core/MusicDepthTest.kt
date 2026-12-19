@@ -22,7 +22,7 @@ import wm.damage.core.windows.music.Viz
 import wm.damage.core.windows.music.VizData
 
 /**
- * Music's stage MUS-V2a: Depth spectrum as a program the glasses play — the bass, the mids and the highs as three of Pulse's
+ * Depth spectrum as a program the glasses play — the bass, the mids and the highs as three of Pulse's
  * bands side by side, each on its own table moving its width, height, level and per-lens shift together (the rulings' 1, 4–6,
  * 8, 9): its three tracks in every layout (3 alone, 5 beside the card's bar or the Wipe, 6 beside both), read from the program
  * and printed with T, the area's bytes and the step's cost; each table landing every step on its group's pose exactly; each band

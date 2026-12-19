@@ -527,8 +527,8 @@ class Version2MotionTest {
         // stage S: Scope's two (one stretch, and a chain writing an area at each link); stage L2: the pass-through's two and
         // Scope's with the card's bar; stage W: the lyric Wipe's two; stage V1a: Bars' one stretch and chain, Mirror bars' with the card's bar;
         // MUS-V1aF: the bars beside the Wipe and the card's bar, one set; MUS-V1b: Meter alone and beside the Wipe and the card's bar;
-        // MUS-V1c: Pulse alone and beside the Wipe and the card's bar; MUS-V2a: Depth spectrum alone and beside the Wipe and the card's bar;
-        // the speaker ring alone and beside the Wipe and the card's bar; then Rain in tempo alone and beside the Wipe and the card's bar
+        // MUS-V1c: Pulse alone and beside the Wipe and the card's bar; then Depth spectrum, Rain in tempo and the speaker ring, each
+        // alone and beside the Wipe and the card's bar
         val mml = 23                                        // v5-mml-bar, -chain, -scope, -scope-chain, -pass, -pass-chain, -bar-scope, -wipe, -wipe-chain, -bars, -bars-mirror, -bars-chain, -bars-wipe, -meter, -meter-wipe, -pulse, -pulse-wipe, -depth, -depth-wipe, -ring, -ring-wipe, -rain, -rain-wipe
         // C3 DW-3: the wheel's acts (in `acts()`) and the hand-made v5-dw-fire (its programs pinned by [theWheelsProgramsInVDwFireAreTheProductsBytes_DW3])
         val dw = ShipVectors.wheelActs().size

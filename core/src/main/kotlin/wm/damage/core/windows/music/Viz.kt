@@ -41,8 +41,9 @@ import kotlin.math.roundToInt
  * 608x96 = 19 % of the panel, so a 0.36 strip is ~4 % of the view. Budgets are
  * measured, not guessed — `VizTest.inkStaysUnderBudget` drives a full-scale
  * synthetic signal through every renderer at every shell height and fails if a
- * renderer creeps over what it promises. They all sit in one band on purpose
- * (0.31–0.35 at full scale, 0.10–0.32 on varied signal): switching visualizers
+ * renderer creeps over what it promises. They sit near one level on purpose
+ * (the most ink at full scale, as that test prints it on the strips 48 px and
+ * taller: 0.27–0.35, Rain in tempo 0.13–0.21): switching visualizers
  * should change the look, not how much of the view is lit.
  */
 interface VizRenderer {
@@ -351,8 +352,8 @@ object ScopeViz : VizRenderer {
 object PulseViz : VizRenderer {
     override val name = "Pulse"
 
-    /** 0.25–0.32 at the peak pose (the width cut to it: [Geo.aW]), ~0.10 averaged over a track — by far the
-     *  among the quietest, and the reason it is the one to leave on. */
+    /** 0.25–0.32 at the peak pose (the width cut to it: [Geo.aW]), ~0.10 averaged over a track — among the quietest, and the
+     *  reason it is the one to leave on. */
     override val inkBudget = 0.32
 
     /** The swell decays over ~250 ms — long enough to see at 8 fps, short

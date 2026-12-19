@@ -1918,7 +1918,7 @@ class MusicLaneShellTest {
         } finally { r.stop() }
     }
 
-    // ------------------------------------------------------------------------------------------------ MUS-V2a: Depth spectrum
+    // ------------------------------------------------------------------------------------------------ Depth spectrum
     /** Depth spectrum's data — band frames, no envelope (100 s): a kick on the bass every half second, the mids sweeping every 4 s,
      *  the highs ticking four times a second. */
     private val DEPTH_DATA = wm.damage.core.windows.music.BarsRehearsal.bands(2_000) { fr, b -> when (b / 8) {
@@ -1931,7 +1931,7 @@ class MusicLaneShellTest {
     private fun depthViz(): wm.damage.core.windows.music.VizRenderer =
         wm.damage.core.windows.music.Viz.byName("Depth spectrum") ?: fail("no visualizer of the word \"Depth spectrum\"")
 
-    /** MUS-V2a (rulings 1, 4, 8; the twin of [pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo]): Depth spectrum in
+    /** Rulings 1, 4, 8 (the twin of [pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo]): Depth spectrum in
      *  Music Mode at stage 5 is the glasses' own — its strip held beside the card's bar and alone, the phone writing nothing into it
      *  while RIGHT's panel moves, every pixel beside the held rects the truth; a seek starts a new chain, a pause ends it and
      *  RIGHT's strip is Depth spectrum's own paint at the paused place, and a notice over the set's box ends it. */
@@ -1975,7 +1975,7 @@ class MusicLaneShellTest {
         } finally { r.stop() }
     }
 
-    /** MUS-V2a (ruling 4, D248's rule for each band): in Music Mode — no planes, every chain at disparity 0 — each of Depth
+    /** Ruling 4, D248's rule for each band: in Music Mode — no planes, every chain at disparity 0 — each of Depth
      *  spectrum's three bands rests 8 px a side BEHIND the plane and its peak pose is AT it, one px a side nearer a pose of its
      *  OWN group, on both lenses. Every picture the engine draws into each lens's strip ([LensRec]) is, written here from the
      *  ruling's words (the strip cut in three as the bars cut it, Pulse's band in each third, a band's level 4 + its pose), each
@@ -2025,7 +2025,7 @@ class MusicLaneShellTest {
         } finally { r.stop() }
     }
 
-    /** MUS-V2a (ruling 8; the twin of [belowStage5PulseIsThePhonesFramesInTheLanesPicture]): below stage 5 Depth spectrum is the
+    /** Ruling 8 (the twin of [belowStage5PulseIsThePhonesFramesInTheLanesPicture]): below stage 5 Depth spectrum is the
      *  phone's frames in the lanes' own picture — no lanes, RIGHT's strip moving in the phone's shadow, and each of eight pictures
      *  of it the word's one paint at a place up to 1.5 s before the song's. */
     @Test
