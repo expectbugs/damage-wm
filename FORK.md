@@ -358,7 +358,8 @@ not the session in progress: the flags already armed stay set on the glasses unt
 lease's lapse (87.9 s after the phone's last renewal) — so before a lens that already runs a build with local input
 (a rollback, a fix flash) receives a flash, a session has started after the probe or the phone's Bluetooth has been
 off for 90 s (the C2 flash review, reader B, 2026-11-19: a bound gesture in that first minute would still draw and
-send a 115 beside the transfer). Dry-run staircase, per lens with `--lens`: `--stop-before heartbeat` (connect and discovery, nothing sent) →
+send a 115 beside the transfer). `python3 tools/ladder.py 0` does both: it sends the probe, then starts a session
+(rest on, then off), so stage 0 is armed. Dry-run staircase, per lens with `--lens`: `--stop-before heartbeat` (connect and discovery, nothing sent) →
 `--stop-before file_check` (notifications and the stock authentication, nothing stored) → `--stop-before flash` only
 directly before that lens's full flash (its begin step writes and removes a 4 KiB storage test file; its file check
 empties `firmware/codec.bin` until the flash rewrites it). An interrupted flash, or this last rung not followed

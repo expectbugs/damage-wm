@@ -925,6 +925,12 @@ exact targeting, no `-C` attach); the desk's terminal attaches one `tmux -C` cli
   served WITH the session list — `~/.damage/config.json` on the PC is the one tuning point.
 - **`TmuxGlasses`** over `TmuxCore` (`TmuxWindow(…)` the factory) — SESSIONS → LIVE (canvas below ladder stage 6, a document where bound lists are in force; **scroll-up IS scrollback**) → HISTORY → KEYS → SNIPPETS / WINDOWS
   (targets `=s:idx`, never `select-window`) / SESSION_ACTIONS (mute · Fit pane 64×22 · select · rename · kill).
+  At ladder stage 6 HISTORY is bound on text rows once the PC's lines have been laid out or have failed, its lines
+  less the last (the end hook). Where `ShellServices.boundListsInForce()` is true, LIVE on the normal screen is a
+  `DocView` over the capture's wrapped lines, its top line at the end: unbound while the pane changed within
+  `LIVE_QUIET_MS` (5 s), offered at the shell's next pump once quiet; the first notch up freezes the shown lines and
+  hands LIVE's model to the history (one document until the PC's answer). Elsewhere LIVE, its first notch up and its
+  history are the canvas's in every byte; the alternate screen stays a canvas.
   **Typed text always asks in the shell's one confirm** (`ShellServices.openConfirm`, Cancel at rest), and a kill asks
   twice there; a quiet host says so on every level and
   in Main's row (§30); the alert's tap opens the session (§29). Settings → Tmux: Context rows · Alerts · Update
@@ -933,7 +939,7 @@ exact targeting, no `-C` attach); the desk's terminal attaches one `tmux -C` cli
   accepts, `Transport.injectText` → `TransportEvent.Text` across every transport and the seam (`"typed"`); entry
   points: the desktop preview (key T), the browser replica's text bar, the phone strip's `type` button.
 - **Harnesses**: `ScriptedTmux` (the tmux selfcheck checks, snapshot scenes 09b–09e); `TmuxTest.kt` (with
-  `TmuxScrollbackTapTest`).
+  `TmuxScrollbackTapTest`); `TmuxHistoryRowsShellTest` (the history and LIVE at stage 6, the canvas's digests below).
 
 On-glass verdicts still owed (`REPLAN.md`, The order from here, step 7): the flow view's default size/wrap feel,
 quick-key order, alert-pattern tuning against real Claude sessions, ssh-host latency feel.
@@ -1120,8 +1126,11 @@ fork's C (`~/damage-cfw`).
 - **Conformance vectors** — `firmware/make_vectors.py` writes the inputs (the documented v1 message formats);
   the fork's `host/run_vectors.py --write` fills the expectations from its C; `ConformanceVectorTest` runs
   every file through `GlassFirmwareSim` per lens (shadow CRC-32 and every return code), C1–C3's vectors and the ship
-  vectors (what the shell sends at stages 4 and 5, `ShipVectors.kt`) among them (`HANDOFF.md` §77.4, §101.3); the
-  count and the last comparison are `REMINDER.md`'s.
+  vectors (what the shell sends at stages 4 and 5, `ShipVectors.kt`) among them (`HANDOFF.md` §77.4, §101.3); tests
+  in `core` write and hold the other acts' inputs: `V7ActsVectorsTest` (`v7-acts-*`), `DocDecayVectorsTest`
+  (`v7-decay-doc-*`) and `DocShipVectorsTest` (`v6-doc-*`: a scrolled document's ship acts at 352, recorded from the
+  real shell with Reader and Tmux in front); the eight `v6-pan-*` have no writer in the tree. The count and the last
+  comparison are `REMINDER.md`'s.
 - **`DamageMsg` + the simulator's `damageContract`** — the Phase 1 settings extension from the contract text:
   DamageCaps parsed at the capability gate, telemetry parsed on any sid-0x09 frame before the §47 answer
   matching, flags modeled with the texture cache's release points, field 4 a status register (the last
@@ -1373,6 +1382,19 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   `MainTextRowsShellTest`, `MainFinalLayoutTest`, `WindowRowsTest`, `WindowRowsShellTest`, `ResidentRowsTest`,
   `ResidentListsShellTest`, `ShipRowsTest` (with `ShipRowsListTest`, `ShipRowsRingTest`, `ShipRowsResidentTest`),
   `--local-check`'s and `--motion-check`'s stage-6 cases, the `v6-ship-*` vectors.
+- **A window's scrolled document** (S2–S5; `FIRMWARE.md` §7.11 "A document", §8.9 "A document on text rows";
+  `WindowView.DocView`, `Shell.WindowListBind`, `ListStaging`): at stage 6, where text rows are in force, a document
+  is staged as text rows, so a notch is drawn by the lens: Reader's prose (the last partial notch the edge, a rebase
+  over retired lines once no motion draws, prose past Latin-1 as pieces), Files' text viewer, Games' character sheet,
+  Torrents' release page, Music's track info; Files' image and PDF page and Torrents' details stay the phone's. Every
+  way into a document makes a fresh model; a changed or grown one is staged again before its next notch; one not bound
+  says why once in the journal; a document's staging goes when its window shows a document of another model at the
+  staged level (`WindowListBind.notKept`). A figure's line is staged as one PIECE of its line (S3); a face block past
+  reach steps the document's window down its sizes, 48 then 32, said; a window over a figure that fits none is not
+  bound, and where the phone draws a figure it sends it coarse first (4×4 blocks of 16 levels), then whole, at every
+  stage. Tmux's history and live pane: the Tmux section. Below stage 6 nothing changes. `DocumentRowsShellTest`,
+  `DocumentSitesShellTest`, `DocumentFiguresShellTest`, `ReaderFiguresTest`, `TmuxHistoryRowsShellTest`, the
+  `v6-pan-*` and `v6-doc-*` vectors.
 - **Global Pulse** (C4 K5; stage 7, DamageCaps bit 13; `FIRMWARE.md` §8.6, §8.9): `shell/PulseChain.kt` (`PulseFit`: one
   period fitted over the beats ahead, each within 32 ticks, at most 4 s, never a swell less than 342 ticks after the
   last one started — a nearer one left out, the stretch named from the next beat ahead — and none begun inside a swell
@@ -1405,6 +1427,14 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   expectations unchanged (`v5-pieces-old` and `v5-shrink` keep the sets without bit 14, §12.13); the differential
   fuzz draws them under `firmware/fuzz_vectors.py --c5a`. `ReshapeSimTest`, `BurnSimTest`, `Version2MotionTest`,
   `ConformanceVectorTest`, `V7ActsVectorsTest`.
+- **`Trails`** (DamageCaps bit 20, `FIRMWARE.md` §14.2, §14.9, §14.11; the Scroll tier's row, off by default): with
+  the row on and the bit reported, a version-2 pan's level-0 tracks take the decay backdrop 0x22, so what a step
+  leaves fades over the next steps; Matrix's whole-list track takes it and its rows and band none, and at depth 8 the
+  band's columns past that track get a decay track of their own; with the row off every program is byte-identical.
+  Main's version-1 pans play as they are, and the row says so. A scrolled document's bound pan draws its one track on
+  the decay (10, 1), the fit taking the body's area once as the decay's term (TRD). The model's decay
+  (`sim/MotionSim.kt`, `EffectsSim.kt`) and the DSL's backdrop 0x22. `TrailsTest`, `TrailsShellTest`, `DecayDslTest`,
+  `DecaySimTest`, `DocDecayVectorsTest`, the `v7-decay*` vectors.
 - **`Animations`** (`shell/SettingsWindow.kt`; the fields in `ShellSettings`, on the PC record): a category on a BIND
   build, one row per tier opening its sub menu (0.84): Scroll (`Scroll effect`, `Scroll length` 300 ms, `Scroll
   frames` Auto); at stage 5 Select, Close / Back, Lock Screen (450 ms, 10 frames, a checkbox per effect; Depth, Depth,

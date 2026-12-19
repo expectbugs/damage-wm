@@ -165,8 +165,8 @@ resumes after the video.
    glass). The feature word no host build runs (`0x3fdff`) is closed by the lead's ruling of 2026-12-19: no build
    reports exactly that set and none will, and every one of the 103 vector files that list it also lists `0x11fdff` and
    runs at the candidate (host harness, measured: 376 of 381 files run, 5 not run by design, 0 otherwise). The lists
-   for the image after C4 are done for the candidate; the lists naming `0x13fdff` (342 files, measured to answer as
-   stored at the second image) are built and land with the next batch. The clips of the candidate's new effects (the
+   for the image after C4 are done for the candidate, and those naming `0x13fdff` (342 files, measured to answer as
+   stored at the second image) are on `main`. The clips of the candidate's new effects (the
    new transitions, Trails) and of Music's three own visualizers are
    shot in the simulator and sent to him, and he has watched them (2026-12-18: "I did watch the videos of the
    animations. They are great!"), so the sitting does not wait for a look. Still before the flash, on the PC's side:
@@ -187,23 +187,25 @@ resumes after the video.
    Music's own visualizers (Depth spectrum, Rain in tempo, Speaker ring) — ahead of his look at the first visualizers
    on the glasses, on his word of 2026-12-18: "I would build them now, I trust you, and if they are problematic we can
    still revisit them." The fork's stage for bit 17 (PIECES model 3, the fall) is built ahead on a branch of the fork
-   of its own; its image is built and read (host harness, measured), and Shatter's eleven vector inputs are filled
-   from it and land with the next batch. It is not part of the
-   candidate image (`0x11fdff`, unchanged): it is the second of the two images step 1 names, so it reaches the glasses
-   at the sitting if he chooses that image, else with the image after the candidate; until glasses report bit 17,
+   of its own; its image is built and read (host harness, measured), and the eleven vectors of the fall and of Shatter,
+   filled from it by the fork's runner, are on `main`. It is not part of the candidate image (`0x11fdff`,
+   unchanged): it is the second of the two images step 1 names, so it reaches the glasses at the sitting if he
+   chooses that image, else with the image after the candidate; until glasses report bit 17,
    Shatter is offered nowhere. What remains of the families is §13's and the rest of §14's (`FIRMWARE.md` §13, §14:
    contract, not built).
-6. **The scrolled bodies, S2–S5** (Reader and Tmux; `private/build087/SCR-size.md`). S2, a window's scrolled
-   document bound on text rows, is on `main`; S3 (a document's figures staged at stage 6, the coarse picture first)
-   and S4a (Tmux's history bound on text rows) are built; S4b (Tmux's live pane offered as a document and bound on the
-   glasses while the pane is quiet) is being built ahead, to be judged at his stage-6 look; S5 remains, a later small
-   stage. For his eye at stage 6: a notch onto a figure that fits (the glasses draw it), a dense full-page figure (the
-   phone's notch, coarse first), the text after a tall figure (bound again), and a history's entry read in the journal
+6. **The scrolled bodies, S2–S5** (Reader and Tmux; `private/build087/SCR-size.md`), all on `main`: S2, a window's
+   scrolled document bound on text rows; S3, a document's figures staged at stage 6, the coarse picture first; S4a,
+   Tmux's history bound on text rows; S4b, Tmux's live pane offered as a document and bound on the glasses while the
+   pane is quiet (the canvas below stage 6); S5, the scrolled document's ship acts at 352 as four conformance vectors.
+   Nothing of this step is left to build ahead; what remains is judged on the glasses at ladder stage 6 after the
+   flash. For his eye at stage 6: a notch onto a figure that fits (the glasses draw it), a dense full-page figure (the
+   phone's notch, coarse first), the text after a tall figure (bound again), a history's entry read in the journal
    by its gaps — the entry, then `scrollback: … laid out` (the phone draws), then `liststage`'s `staged` (the glasses
-   draw).
-   Steps 5 and 6 are being built ahead on `main` since 2026-12-16; packs are written for what is still to build in
-   them, S4b (being built) and S5. What needs the glasses (stage 6, the new transitions, Trails, the visualizers) is judged after the
-   flash; stage 6 is armed on his word.
+   draw) — and Tmux's live pane as a document: 14 lines at 352, the 5 s pace, a busy pane's first notch drawn by the
+   phone, and a capture or the PC's lines joining before a notch's report (the pan, a short hold, a jump back, then
+   the phone's slide: read from the simulator and the rules).
+   What needs the glasses (stage 6, the new transitions, Trails, the visualizers) is judged after the flash; stage 6
+   is armed on his word.
 7. **The windows' verdict stops** (§18.3 step 4; §16.1's K2–K4, each verdict taken once on glass: K2 Files, Torrents
    with the keyboard; K3 Music with the grants (`DAILY.md`), Tmux, Feed with its polish; K4 Games, `HOLDEM.md` §17.4),
    then **the consistency pass** (`FORK.md` Phase 8).
