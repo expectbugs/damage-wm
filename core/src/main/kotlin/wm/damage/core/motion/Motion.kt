@@ -5,6 +5,7 @@ import wm.damage.core.geom.LintError
 import wm.damage.core.geom.Rect
 import wm.damage.core.sim.EffectsSim
 import wm.damage.core.sim.MotionSim
+import wm.damage.core.sim.TilesSim
 import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.DamageMsg
 
@@ -53,6 +54,8 @@ object Motion {
     const val AXIS_V = 0; const val AXIS_H = 1
     /** §12.6 (DamageCaps bit 16): verb 8 BURN. */
     const val BURN = 8
+    /** §13.3 (DamageCaps bit 18): verb 9 TILES. */
+    const val TILES = 9
     /** §12.5 (bit 15): SHRINK's opt bit 0 the carry, bit 1 the row profile. */
     const val SHRINK_CARRY = 0x01; const val SHRINK_PROFILE = 0x02
     /** §12.2 (bit 14): a vacate's v — 0x10 `new` at rest, 0x11 `new` attached (SHRINK, FLOW layer old); the high byte of
@@ -140,6 +143,38 @@ object Motion {
         }
         /** The bytes the walk reads (the padding is not in the read range). */
         val length: Int get() = 2 + 2 * p.size
+    }
+
+    /** §13.3 (bit 18): a TILES segment's tile record at [off4], 48 B — the fields by §13.3's table; refused here by the
+     *  walk's own rules ([TilesSim.refusal], every one 5). [schedule], [path] and [draw] are the form's fields; the streak,
+     *  the bolt column, an overlay (`ov` ≠ 0xFFFF), `slag` and `vb` need bit 19, which no build the phone drives carries yet. */
+    class TileRecord(val off4: Int, val tw: Int, val th: Int, val flags: Int = 0, val schedule: Int = TilesSim.RANDOM,
+                     val path: Int = TilesSim.FLOCK, val draw: Int = TilesSim.DOT, val lift0: Int = 0, val land0: Int = 0, val span: Int = 0,
+                     val jit: Int = 0, val lag: Int = 0, val lspan: Int = 0, val cx: Int = 0, val cy: Int = 0, val life: Int = 1,
+                     val nlife: Int = 1, val flight: Int = 1, val lv: Int = 0, val sw: Int = 1, val sh: Int = 1, val m: Int = 1,
+                     val dep: Int = 0, val g: Int = 0, val sb: Int = 0, val p: IntArray = IntArray(8), val slag: Int = 0,
+                     val ov: Int = TilesSim.OV_NONE, val vb: Int = 0) {
+        /** The record as written (48 B, already 4-B aligned). */
+        val bytes: ByteArray = ByteArray(TilesSim.RECORD_BYTES).also { b ->
+            if (off4 !in 0..0xFFFF) throw LintError("a tile record at off4 $off4 is outside the u16 field")
+            if (p.size != 8) throw LintError("§13.3: a tile record's P holds 8 entries, not ${p.size}")
+            val bytes8 = listOf(tw, th, flags, schedule or (path shl 2) or (draw shl 4))
+            if (bytes8.any { it !in 0..255 } || listOf(span, jit, lag, lspan, life, nlife, flight, lv, sw, sh, m, slag, dep, g).any { it !in 0..255 } ||
+                listOf(lift0, land0, ov, sb, vb).any { it !in 0..0xFFFF } || listOf(cx, cy).plus(p.toList()).any { it !in -32768..32767 })
+                throw LintError("§13.3: a tile record's field is outside its byte, u16 or s16")
+            bytes8.forEachIndexed { i, v -> b[i] = v.toByte() }
+            put16(b, 4, lift0); put16(b, 6, land0)
+            b[8] = span.toByte(); b[9] = jit.toByte(); b[10] = lag.toByte(); b[11] = lspan.toByte()
+            put16(b, 12, cx and 0xFFFF); put16(b, 14, cy and 0xFFFF)
+            b[16] = life.toByte(); b[17] = nlife.toByte(); b[18] = flight.toByte(); b[19] = lv.toByte()
+            b[20] = sw.toByte(); b[21] = sh.toByte(); b[22] = m.toByte(); b[23] = slag.toByte()
+            b[24] = dep.toByte(); b[25] = g.toByte(); put16(b, 26, ov); put16(b, 28, sb); put16(b, 30, vb)
+            p.forEachIndexed { i, v -> put16(b, 32 + 2 * i, v and 0xFFFF) }
+            TilesSim.refusal(b, 0)?.let { throw LintError("§13.3: the tile record at off4 $off4 — $it — refused (5)") }
+        }
+        /** As the glasses walk it. */
+        internal val walked: TilesSim.Record = TilesSim.walk(bytes, 0)!!
+        fun has(bit: Int) = flags and bit != 0
     }
 
     /** What DRAW and REVEAL draw: a v2 image record already in the cache, the area's own pixels, a solid level, or
@@ -456,7 +491,7 @@ object Motion {
         val xL: Int, val xR: Int, val y: Int, val dxL: Int, val dxR: Int, val dy: Int, val lvl0: Int, val lvl1: Int,
         val opt: Int, val prefs: List<Pref>, val source: Source?, val h0: Int = 0, val h1: Int = 0, val anchor: Int = 0,
         val w0: Int = 0, val w1: Int = 0, val aux0: Int = 0, val aux1: Int = 0, val cells: CellTable? = null, val rain: Rain? = null,
-        val rows: RowTable? = null, val profile: Profile? = null) {
+        val rows: RowTable? = null, val profile: Profile? = null, val tiles: TileRecord? = null) {
         fun bytes(v2: Boolean = false): ByteArray {
             val b = ByteArray(if (v2) SEGMENT2_BYTES else SEGMENT_BYTES)
             b[0] = verb.toByte(); b[1] = steps.toByte(); b[2] = ease.code.toByte(); b[3] = kind.toByte()
@@ -472,9 +507,9 @@ object Motion {
             if (v2) { put16(b, 32, w0); put16(b, 34, w1); put16(b, 36, aux0); put16(b, 38, aux1) }
             return b
         }
-        /** §7.2: PIECES layer old, SHRINK, or a rain whose record has reveal 1 or 2; §12.4: FLOW layer old. */
+        /** §7.2: PIECES layer old, SHRINK, or a rain whose record has reveal 1 or 2; §12.4: FLOW layer old; §13.3: TILES. */
         val inPlace: Boolean get() = (verb == PIECES && kind == LAYER_OLD) || verb == SHRINK || (verb == FLOW && kind == LAYER_OLD) ||
-            (verb == GLYPHS && (rain?.reveal ?: 0) != 0)
+            (verb == GLYPHS && (rain?.reveal ?: 0) != 0) || verb == TILES
     }
 
     class Track internal constructor(val areaL: Rect, val areaR: Rect, val perLens: Boolean, val backdrop: Backdrop, val segments: List<Segment>) {
@@ -483,7 +518,7 @@ object Motion {
         /** §7.2: a `new` source (DRAW, REVEAL, PIECES layer new) or backdrop; a rain with reveal 1 reads the
          *  shadow too, and so does a vacate of 0x10 or 0x11 (§12.2). Not BURN's below: BURN's own rules (OWN only, no RETARGET) decide first. */
         val usesNew: Boolean get() = backdrop is Backdrop.New || segments.any { ((it.verb in DRAW..PIECES || it.verb == FLOW) && it.kind == KIND_NEW) ||
-            it.rain?.reveal == 1 || (it.inPlace && it.verb != GLYPHS && it.src and 0xFF >= VACATE_NEW) }
+            it.rain?.reveal == 1 || (it.inPlace && it.verb != GLYPHS && it.verb != TILES && it.src and 0xFF >= VACATE_NEW) }
         val inPlace: Boolean get() = segments.any { it.inPlace }
         /** §5.5's pair form: the bounding box of the track's rects over both lenses. */
         val box: Rect get() = areaL.union(areaR)
@@ -662,6 +697,21 @@ object Motion {
                 aux1 = scorch or (flicker shl 8), profile = edge))
         }
 
+        /** §13.3–§13.6 (DamageCaps bit 18), TILES, version 2, OWN programs only, in place: the area cut into [rec]'s grid of
+         *  tiles, each standing (old lit, before its lift), landed (LAND, from its land on: the shadow's, GLOW brightening
+         *  it [rec]'s G steps) or cleared, on §13.5's schedule seeded by [seed] (σ, h0); the specks (§13.7) at [density] in 256
+         *  (w0) and [stars] free stars (w1), their level eased [lvl0] → [lvl1]; τ = [tau0] (aux0) + j. A parameter may set h0,
+         *  the levels, w0, w1, aux0 and the steps; the record is the builder's. */
+        fun tiles(rec: TileRecord, n: Int, seed: Int = 0, lvl0: Int = 15, lvl1: Int = 15, ease: Ease = Ease.Linear, density: Int = 0,
+                  stars: Int = 0, tau0: Int = 0, mixTag: Boolean = false, prefs: List<Pref> = emptyList()) {
+            v2Only("TILES")
+            if (seed !in 0..0xFFFF || tau0 !in 0..0xFFFF || density !in 0..0xFFFF || stars !in 0..0xFFFF) throw LintError("TILES' seed, τ0, density and S are u16")
+            prefs.firstOrNull { it.target !in setOf(Field.H0, Field.LVL0, Field.LVL1, Field.W0, Field.W1, Field.AUX0, Field.STEPS) }?.let {
+                throw LintError("TILES: a parameter on ${it.target} is not built (the record is the builder's; every other field is 0, 5)") }
+            add(Segment(TILES, n, ease, 0, rec.off4, 0, 0, 0, 0, 0, 0, lvl0, lvl1, if (mixTag) 0x80 else 0, prefs, null, h0 = seed,
+                w0 = density, w1 = stars, aux0 = tau0, tiles = rec))
+        }
+
         /** §12.2: a vacate is a level 0..15 with no ramp byte, or 0x10 (and 0x11 where the verb defines it, [attached])
          *  with a ramp of 0..255 steps (r ≤ n is checked against the steps after substitution) — else 12. */
         private fun vacateOk(verb: String, vacate: Int, ramp: Int, attached: Boolean) {
@@ -820,7 +870,7 @@ object Motion {
             if (!own && t.segments.any { it.verb == BURN }) throw LintError("§12.6: track $i holds BURN — only in an OWN program (5)")
             if (t.segments.any { it.verb == BURN && !nonDecreasing(it.ease) }) throw LintError("§12.6: track $i's BURN has an ease that falls — refused (5)")
             if (!own && t.usesNew) throw LintError("§7.2: track $i reads `new` (a source, the backdrop or a rain's reveal 1) — only in an OWN program (5)")
-            if (!own && t.inPlace) throw LintError("§7.2: track $i is in place (PIECES layer old, SHRINK, a rain with reveal 1 or 2) — only in an OWN program (5)")
+            if (!own && t.inPlace) throw LintError("§7.2: track $i is in place (PIECES layer old, SHRINK, a rain with reveal 1 or 2, TILES) — only in an OWN program (5)")
         }
         val ip = tracks.indices.filter { tracks[it].inPlace }
         for (i in ip) {
@@ -847,14 +897,16 @@ object Motion {
         val bytes = byteArrayOf(2, tracks.size.toByte(), (length and 0xFF).toByte(), (length shr 8).toByte(), flags.toByte(), 0, 0, 0) + body.toByteArray()
         val tables = tracks.flatMap { t -> t.segments.mapNotNull { it.ease as? Ease.Table } }.distinctBy { it.off4 }
         val glyphTables = LinkedHashMap<Int, ByteArray>()
-        // §12.3: the line profiles FLOW, SHRINK and BURN (its ragged edge) name are the program's tables too (written with it)
+        // §12.3: the line profiles FLOW, SHRINK and BURN (its ragged edge) name are the program's tables too (written with it);
+        // §13.3: so are TILES' tile records
         val profiles = tracks.flatMap { t -> t.segments.mapNotNull { it.profile } }.distinctBy { it.off4 }
+        val tileRecs = tracks.flatMap { t -> t.segments.mapNotNull { it.tiles } }.distinctBy { it.off4 }
         for (t in tracks) for (s in t.segments) {
             s.cells?.let { c -> glyphTables[c.off4] = c.bytes; for (l in c.lists) { glyphTables[l.off4] = l.bytes; glyphTables[l.alphabet.off4] = l.alphabet.bytes } }
             s.rain?.let { r -> glyphTables[r.off4] = r.bytes; glyphTables[r.alphabet.off4] = r.alphabet.bytes }
             s.rows?.let { tb -> glyphTables[tb.off4] = tb.bytes; for (r in tb.rows) glyphTables[r.off4] = r.bytes; tb.alphabet?.let { glyphTables[it.off4] = it.bytes } }
         }
-        val prog = MotionProgram(at, bytes, tracks, tables.map { it.off4 to it.record } + profiles.map { it.off4 to it.bytes } + glyphTables.toList(), records.associateBy { it.off4 },
+        val prog = MotionProgram(at, bytes, tracks, tables.map { it.off4 to it.record } + profiles.map { it.off4 to it.bytes } + tileRecs.map { it.off4 to it.bytes } + glyphTables.toList(), records.associateBy { it.off4 },
             version = 2, own = own, land = land)
         prog.resolve(IntArray(4), staticOnly = true)
         // decisions AF: the walk bound, on the program whatever its parameters pick (every CELLS segment at its largest list)
@@ -885,6 +937,8 @@ object Motion {
     internal fun waits(segs: List<List<Pair<Int, Int>>>, i: Int, moving: Boolean, meets: Boolean): Boolean {
         if (i == 0 || !moving || !meets) return false
         val ip = segs[0]
+        // §13.3: the waiting track is not taken over TILES
+        if (ip.firstOrNull { it.first != WAIT }?.first == TILES) return false
         val se = ip.takeWhile { it.first == WAIT }.sumOf { it.second } + (ip.firstOrNull { it.first != WAIT }?.second ?: 0)
         return segs[i].takeWhile { it.first == WAIT }.sumOf { it.second } >= se
     }
@@ -896,6 +950,7 @@ object Motion {
         PIECES -> !(w1.toShort().toInt() == 0 || ((aux1 and 3).let { it == UNIFORM || it == RANDOM } && dxL == 0 && dxR == 0 && dy == 0))
         SHRINK -> w0 != 0 || w1 != 0 || h0 != 0 || h1 != 0
         FLOW -> w1.toShort() != w0.toShort()
+        TILES -> true                                                       // §13.3: at every step
         else -> false
     }
 
@@ -1097,10 +1152,10 @@ object Motion {
                     path: StepPath? = null): ByteArray {
         program.resolve(p, staticOnly = false)
         val stride = Geometry.PANEL_W / 2
-        // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16/17 build does (no refusal by
+        // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16/17 build does, and §13's TILES as a bit-18 one (no refusal by
         // capability; the phone's offer gate decides), so a waiting track (§12.8) is drawn here, not refused 12
         val model = MotionSim(scaled = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true }, decay = { true },
-            fall = { true })
+            fall = { true }, tiles = { true })
         // the program's own records (the program, its easing tables, its GLYPHS tables) go into a copy of [cache], so the
         // model walks exactly what this program writes; [cache] holds the rest (image records, fonts, glyphs)
         val withProg = cache.copyOf()
@@ -1215,6 +1270,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             s.record?.let { r -> add(s.src * 4, s.src * 4 + r.bytes) }
             (s.ease as? Motion.Ease.Table)?.let { tb -> add(tb.off4 * 4, tb.off4 * 4 + 2 + 2 * tb.e.size) }
             s.profile?.let { pr -> add(pr.off4 * 4, pr.off4 * 4 + pr.length) }           // §12.3: the padding is not read
+            s.tiles?.let { tr -> add(tr.off4 * 4, tr.off4 * 4 + TilesSim.RECORD_BYTES) }
             s.cells?.let { c ->
                 add(c.off4 * 4, c.off4 * 4 + 4 + 2 * c.lists.size)
                 val l = c.lists[s.aux0]
@@ -1324,6 +1380,8 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                 val tmax = s.aux0 and 0xFF; val kw = if (tmax == 0) 1 else s.aux0 shr 8; val nl = (wa + 1) / 2
                 3 * a + 10 * wa * minOf(((s.aux1 and 0xFF) + tmax).toLong(), ha) + 64 * (nl + (nl + kw - 1) / kw + 1)
             }
+            // §13.9 (ruled: §7.12's 1,024 a track, no second): 4·A + 128·T_n, 10·A with GLOW, the specks'
+            Motion.TILES -> TilesSim.cost(s.tiles!!.walked, a, wa, ha)
             else -> s.rows?.let { rowsTerm(s, it, wa, ha) } ?: s.cells?.let { tb ->
                 val l = tb.lists[s.aux0]
                 l.cells.sumOf { cell ->
@@ -1372,7 +1430,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         var y: Int, var dxL: Int, var dxR: Int, var dy: Int, var lvl0: Int, var lvl1: Int, val opt: Int, var record: Motion.Source.Record?,
         var h0: Int = 0, var h1: Int = 0, val anchor: Int = 0, var w0: Int = 0, var w1: Int = 0, var aux0: Int = 0, var aux1: Int = 0,
         val cells: Motion.CellTable? = null, val rain: Motion.Rain? = null, val touched: Set<Motion.Field> = emptySet(),
-        val rows: Motion.RowTable? = null, val profile: Motion.Profile? = null)
+        val rows: Motion.RowTable? = null, val profile: Motion.Profile? = null, val tiles: Motion.TileRecord? = null)
 
     /** Every segment with [p] substituted, checked as §5.5's values position does (12) and the record walk (5). With
      *  [staticOnly] only what no parameter can change is checked (a field a parameter replaces is skipped). */
@@ -1381,7 +1439,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         val out = tracks.mapIndexed { ti, t -> t.segments.map { s ->
             val touched = s.prefs.map { it.target }.toSet()
             val r = Resolved(s.verb, s.steps, s.ease, s.kind, s.src, s.xL, s.xR, s.y, s.dxL, s.dxR, s.dy, s.lvl0, s.lvl1, s.opt,
-                s.source as? Motion.Source.Record, s.h0, s.h1, s.anchor, s.w0, s.w1, s.aux0, s.aux1, s.cells, s.rain, touched, s.rows, s.profile)
+                s.source as? Motion.Source.Record, s.h0, s.h1, s.anchor, s.w0, s.w1, s.aux0, s.aux1, s.cells, s.rain, touched, s.rows, s.profile, s.tiles)
             if (!staticOnly) for (pr in s.prefs) {
                 val v = p[pr.param]
                 when (pr.target) {
@@ -1513,6 +1571,15 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             if (t.areaL.x and 1 != 0 || t.areaR.x and 1 != 0) throw LintError("track $ti: BURN with an odd left edge (${t.areaL.x}, ${t.areaR.x}) (§12.6) — refused (12)")
             if (!vacateForm(r, attached = false))
                 throw LintError("track $ti: BURN's below 0x${r.src.toString(16)} is not of §12.2's form (a level, or 0x10 with r ≤ ${r.steps}) — refused (12)")
+        }
+        if (r.verb == Motion.TILES) {
+            // §13.9's TILES values (12): w0 above 256, w1 above 255, S ≥ 1 with the fragment, an odd left edge, an eased level
+            val t = tracks[ti]
+            if (!skip(Motion.Field.W0) && r.w0 > 256) throw LintError("track $ti: TILES' density ${r.w0} passes 256 (§13.9) — refused (12)")
+            if (!skip(Motion.Field.W1) && r.w1 > 255) throw LintError("track $ti: TILES' S ${r.w1} passes 255 (§13.9) — refused (12)")
+            if (!skip(Motion.Field.W1) && r.w1 >= 1 && r.tiles!!.draw == TilesSim.FRAGMENT) throw LintError("track $ti: TILES' S ${r.w1} with the fragment draw (§13.9) — refused (12)")
+            if (t.areaL.x and 1 != 0 || t.areaR.x and 1 != 0) throw LintError("track $ti: TILES with an odd left edge (${t.areaL.x}, ${t.areaR.x}) (§13.9) — refused (12)")
+            if (levelsBad(e)) throw LintError("track $ti: TILES' level leaves 0..15 along its ease (§13.9) — refused (12)")
         }
         if (r.verb == Motion.GLYPHS) {
             if (levelsBad(e)) throw LintError("track $ti: GLYPHS' level leaves 0..15 along its ease (§7.2) — refused (12)")
