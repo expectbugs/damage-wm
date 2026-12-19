@@ -21,20 +21,22 @@ work: `REPLAN.md`.
 
 ## On `main`, not on his devices
 
-- Popover P5–P7c (the Claude path, `Popover width`, `desktop --popover-check`), P7n (three body lines in a notice
-  and an ask: his "3 is good"), P7d, P8a, P8b (an ask's rows bound at stage 6: a notch 164 / 210 → 78 / 76 B a lens;
-  simulator, measured). K5S (Global `Pulse` in whole swells).
-- Music's visualizers played by the glasses: Bars, Mirror bars, Meter, Pulse, and MUS V2's Depth spectrum, Rain in
-  tempo and Speaker ring.
-- AK1b-2: Melt, Wobble, Fire, Squeeze-pop, offered with their bits (14–16); the `Trails` row (off), bit 20's decay
-  behind version-2 pans, and TRD on a scrolled document's pan. AK2a, AK2b: the fall (bit 17) in the model, and
-  Shatter on it, offered only with bits 14 and 17 (no glasses report 17).
+- The version is 0.88 (versionCode 88): not built for him, not staged.
+- Popover P5–P7c (the Claude path, `Popover width`, `desktop --popover-check`), P7n (three body lines: his "3 is
+  good"), P7d, P8a, P8b (an ask's rows bound at stage 6: a notch 164 / 210 → 78 / 76 B a lens; simulator,
+  measured). K5S (Global `Pulse` in whole swells).
+- Music's visualizers played by the glasses: Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo, Speaker
+  ring.
+- AK1b-2: Melt, Wobble, Fire, Squeeze-pop (bits 14–16); `Trails` (off; bit 20), on a scrolled document's pan too
+  (TRD). AK2a, AK2b: the fall (bit 17) and Shatter on it, offered only with bits 14 and 17 (no glasses report 17).
 - At stage 6: S2, a window's scrolled document on text rows (Files' text at 352, a notch 3,331 → 130 B: simulator,
-  measured); S3, its figures staged, the coarse picture first; S4a, Tmux's history once the PC's lines have joined.
-- KPR-1: the phone's radio waits end on the lens's link-down report too (the stop of 2026-12-16 after a lens reset
-  loop, cause not known). With the next APK; until then a force stop clears such a stop.
-- Small cures: the music check counts the whole library; a held alert's release after quiet hours said and journaled
-  once as its release; the Tmux provider's start order. The code cleanup (`archive/CLEANUP.md`).
+  measured); S3, its figures, the coarse picture first; S4a, Tmux's history; S4b, its live pane bound while quiet.
+- Vectors: 396 files; 356 lists name `0x13fdff` (VW2's 342, ten of SHF's fall and Shatter files, S5's four
+  `v6-doc-*`).
+- KPR-1: the phone's radio waits end on the lens's link-down report too (the stop of 2026-12-16, cause not known).
+  With the next APK; until then a force stop clears such a stop.
+- Small cures: the music check, a held alert's release, the Tmux provider's start order; `tools/ladder.py` takes `0`.
+  The code cleanup (`archive/CLEANUP.md`).
 - Two firmware images stand ready, the choice his at the sitting. Neither is in `fws/`; nothing is prepared for
   flashing; none of it is measured on the glasses (below: the PC's host harness, measured):
   - the candidate, the fork's `anim1`: image `7c856db8…01b5` (4,448,875 B, features `0x11fdff`), the same bytes at
@@ -54,7 +56,7 @@ work: `REPLAN.md`.
 ## Waiting on Adam
 
 - The C4 flash sitting (`REPLAN.md` step 1; he has watched the clips): his in-the-moment go and his choice of
-  image, one lens at a time; any change of the ladder's stage.
+  image, one lens at a time; any change of the ladder's stage; staging and installing 0.88 after his use of the image.
 - His look at the first notches after a window opens; `final_form.md` §15's open points; his other calls and looks:
   `REPLAN.md`, Open, not ordered.
 
@@ -64,8 +66,7 @@ work: `REPLAN.md`.
    time.
 1. The C4 flash sitting; what is built ahead and needs the glasses (stage 6, the new transitions, Trails, the
    visualizers) is judged after it, stage 6 armed on his word; the release from `main` follows his use of the image.
-   Landing with the next batch: Shatter's vectors as the fork filled them, the lists naming `0x13fdff`. Being built
-   ahead: S4b (Tmux's live pane bound while quiet), small cures. To build: S5. The rest: `REPLAN.md`.
+   Nothing of `REPLAN.md` step 6 is left to build ahead. The rest: `REPLAN.md`.
 
 ## Counts
 

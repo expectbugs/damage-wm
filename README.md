@@ -57,7 +57,8 @@ report their capability bits (stage AK1b-2), and the `Trails` row, a fading back
 engine (stage AK2a) and Shatter, a transition played on it, offered only where the glasses report bits 14 and 17,
 which none does yet (stage AK2b); a window's scrolled document (Reader, Files' text, Games' character sheet, Torrents'
 release page, Music's track info) drawn by the glasses from text rows at stage 6 (stage S2), its figures staged there
-too, the coarse picture first (stage S3), and Tmux's history (stage S4a); the phone's radio waits at a link stop
+too, the coarse picture first (stage S3), Tmux's history (stage S4a) and its live pane while the pane is quiet
+(stage S4b); the phone's radio waits at a link stop
 ending on the lens's link-down report as well as on the answer (stage KPR-1); small cures to the music check and to
 how a held alert's release after quiet hours is said and journaled. The code cleanup is finished
 and changed nothing the glasses show (its record: [`archive/CLEANUP.md`](archive/CLEANUP.md)).

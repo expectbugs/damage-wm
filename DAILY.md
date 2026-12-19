@@ -403,7 +403,8 @@ phone's working copy and queue — pull the phone's journal before, `python3 too
   stage's 256 KiB only at a start after about 103 s with no lease renewal — in daily use the first start after a
   night in the case.
 - **Without a Claude session:** `python3 tools/ladder.py state` says what RIGHT reports now; `python3 tools/ladder.py
-  4` (or `5`, `6`, `7`) stores the stage and starts a session so it arms — the display blanks for about two seconds. Stage 5
+  4` (or `0`, `5`, `6`, `7`) stores the stage and starts a session so it arms — the display blanks for about two
+  seconds; `0` with its session is `FORK.md` §7 step 7 before a flash. Stage 5
   (EFFECTS: the transitions, the ring list, the fast DRAW path) is stage 4's bytes plus one flag; 4 is the way back.
   Stage 6 sends exactly stage 5's bytes; 5 is its way back. Stage 7 is stage 6's bytes plus one flag; 6 is its way back.
 - **Other probes** (same door): `local=state` (what is armed and why not), `local=rearm` (the Settings row `Local
