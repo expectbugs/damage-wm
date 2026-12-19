@@ -368,8 +368,8 @@ class VizTest {
      *  puts poses 3 and 4) keeps its pose, because the loudness part is the greatest gravity over the frames of Pulse's
      *  [PulseViz.HOLD_MS]. Read where the glasses read it — at every step's place of 255-step stretches (P 34) from 2 s to 92 s,
      *  through the two sets that draw the bass group's pose (Depth spectrum's bass band and the speaker ring): a level stepping
-     *  11, 12, 11, … frame to frame changes no pose; [BarsRehearsal.wobble]'s hashed ±1 at most 3 times a second (simulator,
-     *  with the hold: 0 and 2.6 a second; without it 20 and 10). */
+     *  11, 12, 11, … frame to frame changes no pose; [BarsRehearsal.wobble]'s hashed ±1 at most 3 times a second (measured,
+     *  PC rig, the test prints it: with the hold 0 and 2.43 a second; without it 19.99 and 10.04). */
     @Test
     fun aHeldBassThatWobblesALevelOnAPoseEdgeKeepsItsPose() {
         val stepMs = 34 * 1000.0 / 1024

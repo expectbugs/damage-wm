@@ -1869,7 +1869,7 @@ class MusicGlasses(
                     if (vizName == "Off" || !mmViz) continue
                     // KEYED (as the 1 Hz tick): a stop leaves `exclusive` and the
                     // generation as they were, and an unkeyed post would queue 8 messages a second while the shell is down
-                    // not while the strip's chain is open (Scope, Bars, Mirror bars, Meter, Pulse) — the glasses draw it; it repaints once a second
+                    // not while the strip's chain is open (Scope's or a set's) — the glasses draw it; it repaints once a second
                     onShell("vizframe") { if (exclusive && gen == mmVizGen && st.play == PlayState.PLAYING && !stripHeld()) { mmVizDue = true; render() } }
                 }
             }
@@ -1924,7 +1924,7 @@ class MusicGlasses(
      *  have held it since, its picture in the truth as old as that paint (a seek's release paint, then a chain held
      *  until a pause inside the same second, with no once-a-second paint between). */
     private var stripLaned = false
-    /** [lanes]' last answer held the visualizer's strip (Scope's or the bars' set). */
+    /** [lanes]' last answer held the visualizer's strip (Scope's or a set's). */
     private var stripInSet = false
     /** The bars' form the strip was last painted in as its truth — the count and the look; a new form is painted at once. */
     private var mmBarsForm: List<Any>? = null
@@ -1973,7 +1973,7 @@ class MusicGlasses(
     override fun lanes(content: Rect): LaneSpec? = lanesNow().also {
         lanesAnswered = it != null
         stripInSet = it != null && mmLayoutCache?.viz?.let { v -> v in it.rects } == true
-        if (stripInSet) stripLaned = true      // the strip is in the set (Scope's or the bars')
+        if (stripInSet) stripLaned = true      // the strip is in the set (Scope's or a set's)
     }
 
     /** Music Mode's visualizer strip as the last layout placed it (MusicLaneShellTest's pin: the case's strip). */

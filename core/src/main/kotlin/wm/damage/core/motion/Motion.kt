@@ -562,8 +562,9 @@ object Motion {
          *  exclusive-ors the instance's tag into it. §12.7 (bit 17) [FALL], the fall: band j's rows fall by dy·f_j and its
          *  pieces drift from [x] by the gain [dx] (1/4096) on the band's own step ([stagger] spreads the bands, the bottom first
          *  on layer old); [y] is the cut offset bound B (0..255), [slant] the slant bound A (1/256 px a row, h1 bits 0–7),
-         *  [edges] draws the pieces' edges (aux1 bit 7) at [crackLevel] for the first or last [crackSteps] steps (m, aux1 bits
-         *  2–6) and [edgeLevel] otherwise (h1 bits 8–11 and 12–15). Models 0–2 keep h1 and aux1 bits 2–7 zero. */
+         *  [edges] draws the pieces' edges (aux1 bit 7) at [crackLevel] for [crackSteps] steps (m, aux1 bits 2–6) — on layer
+         *  old the m − 1 drawn steps 1 ≤ t_j < m, on layer new the last m (t_j > n′ − m) — and [edgeLevel] otherwise (h1 bits
+         *  8–11 and 12–15). Models 0–2 keep h1 and aux1 bits 2–7 zero. */
         fun pieces(layer: Int, n: Int, ease: Ease = Ease.Linear, gw: Int = 1, gh: Int = 1, model: Int = UNIFORM, stagger: Int = 0,
                    x: Int = 0, y: Int = 0, dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null, lvl0: Int = 15, lvl1: Int = 15,
                    seed: Int = 0, f0: Int = 0, f1: Int = 4096, vacate: Int = 0, transparent: Boolean = false, reseed: Boolean = false,

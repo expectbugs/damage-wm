@@ -144,10 +144,10 @@ object MotionCheck {
         return failures
     }
 
-    /** Bars, Mirror bars, Meter, Pulse, Depth spectrum, the speaker ring and Rain in tempo played at 1x on the model of a C3 build
+    /** Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo and the speaker ring played at 1x on the model of a C3 build
      *  ([wm.damage.core.windows.music.BarsRehearsal]: the product's own builders, three stretches through the ring of areas;
      *  beside the Wipe with the PC's face) — `DIR/music-bars-SCENE.png` and `music-mirror-*`, every third step and each
-     *  stretch's last, the left lens above the right, at true 1x (`music-meter-*` for Meter, `music-pulse-*` for Pulse, `music-depth-*` for Depth spectrum, `music-ring-*` for the speaker ring, `music-rain-*` for Rain in tempo, each at its scene's disparity) — and its `.txt` (the set, T, the area writes, the checks). */
+     *  stretch's last, the left lens above the right, at true 1x (`music-meter-*` for Meter, `music-pulse-*` for Pulse, `music-depth-*` for Depth spectrum, `music-rain-*` for Rain in tempo, `music-ring-*` for the speaker ring, each at its scene's disparity) — and its `.txt` (the set, T, the area writes, the checks). */
     private fun musicBars(outDir: Path, out: java.io.PrintStream): List<String> {
         val failures = ArrayList<String>()
         val line = wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText())[1].line
