@@ -1,6 +1,7 @@
 package wm.damage.core
 
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -165,6 +166,8 @@ class ShellKeeperTest {
         }
     }
 
+    /** The keeper writes its TERMINAL state, says so, then tells the host: the wait is on the telling, the last of
+     *  the three, and the state is read after it (a wait on the state can end before the host is told). */
     @Test
     fun aCapabilityRefusalIsTerminal(): Unit = runBlocking {
         val tmp = Files.createTempDirectory("damage-keeper2")
@@ -175,11 +178,11 @@ class ShellKeeperTest {
             val t = FragileTransport(glass, scope)
             val clock = Shell.LocalClock(12, 0, "12:00", "PM")
             val shell = Shell(FakeText(), t, Persistence(tmp.resolve("s.json")), null, scope) { clock }
-            var terminal: String? = null
-            val keeper = ShellKeeper(shell, t, scope, onTerminal = { terminal = it }, retryPauseMs = 50)
+            val terminal = AtomicReference<String?>()
+            val keeper = ShellKeeper(shell, t, scope, onTerminal = { terminal.set(it) }, retryPauseMs = 50)
             keeper.start()
-            until("terminal state") { keeper.state == ShellKeeper.State.TERMINAL }
-            assertTrue(terminal != null, "the host was told")
+            until("the host was told") { terminal.get() != null }
+            assertEquals(ShellKeeper.State.TERMINAL, keeper.state, "terminal when the host is told")
             delay(300)
             assertEquals(1, keeper.attempts, "no retry after a refusal")
             assertTrue(!t.state.value.started)
