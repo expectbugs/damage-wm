@@ -244,14 +244,22 @@ class FlowRender(private val text: TextRasterizer) {
             if (dl is DLine.Text) { lastText = dl; lastY = y }
             y += lh
         }
-        if (frame.cursorVisible && lastText != null) {
-            val cx = rect.x + PAD_X + minOf(lastText.width + 4, widthPx)
-            g.fillRect(cx, lastY + lh - 4, maxOf(4, lh / 3), 2, Level.BODY)
-        }
+        if (frame.cursorVisible && lastText != null) cursorAfter(g, lastText, rect.x + PAD_X, lastY, widthPx)
     }
 
-    /** One line of the scrollback's document in the kit's line rect: the SAME flow as the live tail. */
-    fun paintLine(g: Gray8, dl: DLine, rect: Rect) = draw(g, dl, rect.x + PAD_X, rect.y, rect.w - 2 * PAD_X)
+    /** One line of the pane's document (LIVE's, the scrollback's) in the kit's line rect: the SAME flow as the live tail;
+     *  [cursor]: the tail's cursor marker after it, inside the line's box. */
+    fun paintLine(g: Gray8, dl: DLine, rect: Rect, cursor: Boolean = false) {
+        val w = rect.w - 2 * PAD_X
+        draw(g, dl, rect.x + PAD_X, rect.y, w)
+        if (cursor && dl is DLine.Text) cursorAfter(g, dl, rect.x + PAD_X, rect.y, w)
+    }
+
+    /** The small underscore that stands in for the cursor, after [t]'s text in the line box at [y]. */
+    private fun cursorAfter(g: Gray8, t: DLine.Text, x0: Int, y: Int, widthPx: Int) {
+        val lh = lineH()
+        g.fillRect(x0 + minOf(t.width + 4, widthPx), y + lh - 4, maxOf(4, lh / 3), 2, Level.BODY)
+    }
 
     private fun draw(g: Gray8, dl: DLine, x0: Int, y: Int, widthPx: Int) {
         val lh = lineH()
