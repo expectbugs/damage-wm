@@ -813,8 +813,7 @@ object MusicMotion {
      *  may hold it, §7.2) on ONE table of [RainViz.e]. A rain segment ends at E[n] = 4096 (§5.4), its step T lighting nothing
      *  (§7.6), so its own set ends each stretch where the function itself is drained ([stretchSteps]: a fall's last step or
      *  the dark) — no step at a seam is without the rain the song has there. Beside the Wipe the Wipe's lines set the
-     *  stretch, and its step T is drained whatever the song has. [laid] keeps the stretches it drew last, read by the
-     *  rehearsal's check ([BarsRehearsal]); the stretch asked last is kept as every set keeps it. */
+     *  stretch, and its step T is drained whatever the song has. [eases] keeps the stretch asked last, as every set keeps it. */
     class RainSet(override val strip: Rect, val data: VizData) : StripSet {
         init {
             if (strip.w < Viz.MIN_W || strip.h < Viz.MIN_H || strip != Rect(Geometry.snapX(strip.x), Geometry.snapY(strip.y), Geometry.snapX(strip.w), Geometry.snapY(strip.h)))
@@ -836,21 +835,10 @@ object MusicMotion {
             rainTrack(b, this, font ?: throw LintError("Rain in tempo's set has no font in its area"), eases(h0, steps, stepMs), d, steps, take)
         /** Step [j]'s place (1..T) in a stretch whose step 1 shows [h0]. */
         fun place(h0: Long, j: Int, stepMs: Double): Long = h0 + Math.round((j - 1) * stepMs)
-        /** One stretch as drawn: step 1's place, the period and E[1..T]. */
-        class Laid(val h0: Long, val stepMs: Double, val e: IntArray)
-        /** The stretches drawn last (four: the drawing one, the one laid after it, and room for a re-plan), newest last. */
-        val laid = ArrayDeque<Laid>()
-        /** The stretch drawn last that holds [pos] within half a step, and the step there (1..T); null: none. */
-        fun laidAt(pos: Long): Pair<Laid, Int>? = laid.reversed().firstNotNullOfOrNull { l ->
-            val j = Math.round((pos - l.h0) / l.stepMs).toInt() + 1
-            if (j in 1..l.e.size && kotlin.math.abs(pos - place(l.h0, j, l.stepMs)) <= l.stepMs / 2) l to j else null
-        }
+        private var last: Triple<Long, Int, IntArray>? = null
         /** E[1..T] (step j at the place h0 + (j − 1)·P): [RainViz.e] there, and 4096 at step T (§5.4). */
-        fun eases(h0: Long, steps: Int, stepMs: Double): IntArray = laid.lastOrNull()?.takeIf { it.h0 == h0 && it.e.size == steps && it.stepMs == stepMs }?.e
-            ?: IntArray(steps) { j -> if (j == steps - 1) 4096 else RainViz.e(data, place(h0, j + 1, stepMs)) }.also { e ->
-                laid.removeAll { it.h0 == h0 }
-                laid.addLast(Laid(h0, stepMs, e)); while (laid.size > 4) laid.removeFirst()
-            }
+        fun eases(h0: Long, steps: Int, stepMs: Double): IntArray = last?.takeIf { it.first == h0 && it.second == steps }?.third
+            ?: IntArray(steps) { j -> if (j == steps - 1) 4096 else RainViz.e(data, place(h0, j + 1, stepMs)) }.also { last = Triple(h0, steps, it) }
     }
 
     /** Rain's track at disparity [d] over the strip on level 0: one GLYPHS RAIN of [steps] steps on the table of [e] — its record

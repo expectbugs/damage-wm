@@ -12,8 +12,8 @@ import wm.damage.core.gfx.Pack
  * (`music-pulse-*`, made-up envelopes and beats; `MusicPulseTest`), its whole picture panned by each step's own per-lens shift;
  * Depth spectrum (`music-depth-*`, made-up band frames; `MusicDepthTest`), each of its three bands panned by its own group's;
  * the speaker ring as Pulse (`music-ring-*`, made-up band frames with kicks under a bass line; `MusicRingTest`).
- * Rain in tempo (`music-rain-*`, made-up envelopes and beats; `MusicRainTest`), each step the rain §7.6 draws at that step's own
- * E and local step (the set's laid stretches), from the contract's text.
+ * Rain in tempo (`music-rain-*`, made-up envelopes and beats; `MusicRainTest`), each step the rain the song has at its place as
+ * §7.6 draws it at the step's own local step, from the contract's text (beside the Wipe a stretch's last step dark, by name).
  * Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device, and the band frames
  * are made up ([scenes]: never a file of his).
  *
@@ -204,7 +204,7 @@ object BarsRehearsal {
         if (lane == null) {
             val heard = ScopeRehearsal.heardFrom(scene.fromMs)
             val spec = MusicMotion.stripLanes("rehearsal", set, bar, heard)
-            val p = ScopeRehearsal.chain(spec, stretches, 3, heard, d = scene.d) { place, got -> stripMiss(set, place, got, scene.d) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got, scene.d) } }
+            val p = ScopeRehearsal.chain(spec, stretches, 3, heard, d = scene.d) { place, got, step, _ -> stripMiss(set, place, got, scene.d, step) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got, scene.d) } }
             return Result(scene, strip, n, spec.steps, p.frames, p.checked, p.writes, p.notes, p.failures, box)
         }
         // the window's answer at a place: 0 beside the bars, 1 the Wipe's own set, 2 no set holds the line (the bars' own set),
@@ -230,8 +230,8 @@ object BarsRehearsal {
             if (leg == 0) steps = spec.steps
             val i = LyricsSync.lineAt(lane.lines, from + MusicMotion.WIPE_SNAP_MS)
             if (leg > 0 || kind != 0) notes += "from $from ms, line ${i + 1} (its record ${lane.pic(i).record.size} B): ${say[kind]}"
-            val p = ScopeRehearsal.chain(spec, 64, 3, heard, until, scene.d) { place, got ->
-                (if (kind != 1) stripMiss(set, place, got, scene.d) else null) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got, scene.d) }
+            val p = ScopeRehearsal.chain(spec, 64, 3, heard, until, scene.d) { place, got, step, t ->
+                (if (kind != 1) stripMiss(set, place, got, scene.d, step, darkT = kind == 0 && step == t) else null) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got, scene.d) }
                     ?: (if (kind != 2) WipeRehearsal.miss(lane, place, got, scene.d) else null)
             }
             val tag = "${leg + 1}:"
@@ -257,8 +257,10 @@ object BarsRehearsal {
     internal fun barsMiss(g: MusicMotion.BarsGeo, data: VizData, place: Long, got: List<ByteArray>, d: Int = ScopeRehearsal.D): String? =
         miss(g.a, { c, p -> MusicMotion.paintBars(c, g, data, p) }, place, got, d) { "the window's ${g.n} bars (steps there ${(0 until g.n).map { g.stepAt(data, it, place) }})" }
 
-    /** [barsMiss] for any strip in a set (the meter's truth is [MeterViz.paintMeter]). */
-    internal fun stripMiss(set: MusicMotion.StripSet, place: Long, got: List<ByteArray>, d: Int = ScopeRehearsal.D): String? = when (set) {
+    /** [barsMiss] for any strip in a set (the meter's truth is [MeterViz.paintMeter]); [step] the step (1..T) the panels show
+     *  (the rain's glyphs change with it), [darkT] the step is a stretch's last beside the Wipe (the rain's alone reads it). */
+    internal fun stripMiss(set: MusicMotion.StripSet, place: Long, got: List<ByteArray>, d: Int = ScopeRehearsal.D, step: Int = 1,
+                           darkT: Boolean = false): String? = when (set) {
         is MusicMotion.BarsSet -> barsMiss(set.geo, set.data, place, got, d)
         // the truth panned PER STEP and per lens: the plane's disparity and, behind it,
         // 8 px less one px a pose a side (the left image left, the right image right; at the peak the plane's), written here from
@@ -294,13 +296,16 @@ object BarsRehearsal {
             miss(set.strip, { c, p -> RingViz.paintRing(c, set.geo, set.data, p) }, place, got, d, offs,
                 pan = { p, left -> if (left) -d - back(p) else d + back(p) }) {
                 "the window's speaker ring (pose ${RingViz.pose(set.data, place)} of ${RingViz.POSES}, ${back(place)} px a side behind the plane)" } }
-        // the rain as §7.6 draws it at the step's own E and local step (the stretch the set laid that holds the place): each lit
-        // cell's glyph at its cell's corner through its level, clipped to its cell — written here from the contract's text, not
-        // read from the product's heads; no depth (D248's rule is not the rain's), so each lens the plane's ±d alone
+        // the rain the song has at the place ([RainViz.e] there, the one function) as §7.6 draws it at the step: each lit cell's
+        // glyph at its cell's corner through its level, clipped to its cell — written here from the contract's text, not read
+        // from the product's heads; every place within the tolerance whose heads differ is looked at; no depth (D248's rule is
+        // not the rain's), so each lens the plane's ±d alone. Dark by name at one place only: a stretch's last step beside the
+        // Wipe ([darkT]), whose lines set the stretch — a RAIN segment's step T is E 4096 (§5.4), every head past the strip
         is MusicMotion.RainSet -> {
-            val (l, j) = set.laidAt(place) ?: return "no stretch the rain set laid holds $place ms"
-            miss(set.strip, { c, _ -> paintRainSeen(c, set, l.e[j - 1], j) }, place, got, d, listOf(0L)) {
-                "the rain at E ${l.e[j - 1]} (step $j of ${l.e.size}, the function ${RainViz.e(set.data, place)} at the place)" } }
+            fun e(p: Long) = if (darkT) 4096 else RainViz.e(set.data, p)
+            val offs = (-PLACE_TOL_MS..PLACE_TOL_MS).distinctBy { RainViz.heads(set.geo, e(place + it)).toList() }
+            miss(set.strip, { c, p -> paintRainSeen(c, set, e(p), step) }, place, got, d, offs) {
+                "the rain at E ${e(place)} (step $step${if (darkT) ", a stretch's last beside the Wipe: dark" else ""})" } }
         else -> "a strip the rehearsal does not know: $set"
     }
 

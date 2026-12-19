@@ -180,7 +180,8 @@ class MusicRainTest {
                 (from until to step 10).firstOrNull { q -> MusicMotion.chooseSet(face, q, bar, set).let { it.line to it.strip } != first }?.let {
                     moved += "line ${i + 1} (${face.pic(i).record.size} B) is $first at its start and the answer moves at $it ms" }
                 val t = if (first == (true to true)) { place = maxOf(0L, from); WindowLanes.area(spec, region.first, 8, fx, place, stepMs, first = false).first.program.T } else null
-                if (t != null) { beside++; if (RainViz.e(set.data, set.place(set.laid.last().h0, t, stepMs)) != 4096) cut++ }
+                // a later stretch beside the Wipe is laid from the place heard at its step 1, here [place]
+                if (t != null) { beside++; if (RainViz.e(set.data, set.place(place, t, stepMs)) != 4096) cut++ }
                 said += "${i + 1} ${face.pic(i).record.size} B ${when (first) { true to true -> "beside (T $t)"; true to false -> "Wipe's own"; else -> "none" }}"
             }
             println("MusicRainTest: beside the rain${if (bar != null) " and the card's bar" else ""}, the face-sized lines: ${said.joinToString()}; " +
@@ -201,16 +202,17 @@ class MusicRainTest {
             val set = MusicMotion.RainSet(strip, sc.data)
             val bar = if (sc.bar) card else null
             val heard = ScopeRehearsal.heardFrom(sc.fromMs)
-            val p = ScopeRehearsal.chain(MusicMotion.stripLanes("look", set, bar, heard), 2, 1, heard, d = 0) { _, _ -> null }
+            val places = ArrayList<Long>()                          // each step's place, a frame a step (every = 1)
+            val p = ScopeRehearsal.chain(MusicMotion.stripLanes("look", set, bar, heard), 2, 1, heard, d = 0) { place, _, _, _ -> places += place; null }
             val t1 = p.frames.filter { it.label.startsWith("1/") }.maxOf { it.label.substringAfter("/").toInt() }
-            val frames = p.frames.filter { f -> val (k, j) = f.label.split("/").map { it.toInt() }; (k == 1 && j > t1 - 12) || (k == 2 && j <= 12) }
+            val frames = p.frames.zip(places).filter { (f, _) -> val (k, j) = f.label.split("/").map { it.toInt() }; (k == 1 && j > t1 - 12) || (k == 2 && j <= 12) }
             val rows = frames.size
             val img = java.awt.image.BufferedImage(2 * strip.w + 8, rows * (strip.h + 2), java.awt.image.BufferedImage.TYPE_INT_RGB)
-            for ((i, f) in frames.withIndex()) {
-                val (k, j) = f.label.split("/").map { it.toInt() }
+            for ((i, fp) in frames.withIndex()) {
+                val (f, place) = fp
                 for (y in 0 until strip.h) for (x in 0 until strip.w) img.setRGB(x, i * (strip.h + 2) + y, (ScopeRehearsal.level(f.l, strip.x + x, strip.y + y) * 17) shl 8)
                 val g = Gray8(640, 480)
-                RainViz.paint(g, strip, sc.data, set.place(set.laid.first().h0, if (k == 1) j else t1 + j, stepMs))
+                RainViz.paint(g, strip, sc.data, place)
                 for (y in 0 until strip.h) for (x in 0 until strip.w) img.setRGB(strip.w + 8 + x, i * (strip.h + 2) + y, (Pack.level(g[strip.x + x, strip.y + y]) * 17) shl 8)
             }
             javax.imageio.ImageIO.write(img, "png", dir.resolve("${sc.name}.png").toFile())
