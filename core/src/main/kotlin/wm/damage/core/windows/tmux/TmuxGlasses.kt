@@ -40,14 +40,15 @@ import wm.damage.core.util.Log
  *
  *   SESSIONS (list)  every host's sessions, waiting-first; wrap-to-end rows
  *                    create a session per host (auto-named g2-N)
- *   LIVE (document)  the pane as FLOWED TEXT (the terminal is text, and
+ *   LIVE (canvas)    the pane as FLOWED TEXT (the terminal is text, and
  *                    flowed text presents it better than a character grid):
  *                    logical lines
  *                    (`-J`), wrapped at our width through the per-app
  *                    font/size/style, SGR -> levels, rule lines drawn as
- *                    rules, a tail cursor marker; its top line follows the
- *                    end, and at ladder stage 6 the glasses draw its notches
- *                    while the pane is quiet. The GRID (TermRender, a canvas)
+ *                    rules, a tail cursor marker; where the shell says bound
+ *                    lists are in force a document, its top line following
+ *                    the end, whose notches the glasses draw while the pane
+ *                    is quiet. The GRID (TermRender, a canvas)
  *                    is kept only for alternate-screen TUIs. Scroll-up
  *                    enters history, tap descends to keys
  *   HISTORY (document: the phone's slide moves it below ladder stage 6,
@@ -177,11 +178,6 @@ class TmuxGlasses(
     private var liveTop = 0
     /** When the pane last changed in front of him (on [clock]); null: not since it was opened. */
     private var changedAt: Long? = null
-    /** A change whose quiet the next status message wakes LIVE for. */
-    private var wakeOwed = false
-    /** LIVE on the normal screen is a document; false keeps it the canvas it was (the form is one switch, so his look can
-     *  take it back whole). */
-    internal var liveDocument = true
 
     // ---- windows level ----
     private var wins: List<TmuxWinInfo> = emptyList()
@@ -237,8 +233,6 @@ class TmuxGlasses(
                 this@TmuxGlasses.cfg = cfg
                 dirty = alertsOn && sessions.any { it.waiting && mutedKey(it) !in muted }
                 if (changed && level == Level_.SESSIONS) services?.requestRender(this@TmuxGlasses)
-                // the wake of a pane gone quiet: one render at LIVE offers its document to the glasses again
-                if (wakeOwed && !liveBusy()) { wakeOwed = false; if (level == Level_.LIVE) services?.requestRender(this@TmuxGlasses) }
             }
         }
 
@@ -247,7 +241,7 @@ class TmuxGlasses(
                 if (target != this@TmuxGlasses.target) return@onShell
                 settle()               // a notch taken into LIVE's document freezes the lines it showed before a newer capture
                 val was = this@TmuxGlasses.frame
-                if (was != null && !sameContent(was, frame)) { changedAt = clock(); wakeOwed = true }
+                if (was != null && !sameContent(was, frame)) changedAt = clock()
                 this@TmuxGlasses.frame = frame
                 if (level == Level_.LIVE) services?.requestRender(this@TmuxGlasses)
             }
@@ -551,7 +545,6 @@ class TmuxGlasses(
         liveFor = null
         liveShown = null
         changedAt = null
-        wakeOwed = false
     }
 
     private fun open(t: TmuxTarget) {
@@ -580,23 +573,29 @@ class TmuxGlasses(
     }
 
     // ------------------------------------------------------------------ live
-    /** LIVE is the canvas: the wait for the first capture, the alternate screen's grid, or the canvas form kept whole. */
-    private fun liveIsCanvas(): Boolean = frame.let { it == null || it.alternate } || !liveDocument
+    /** LIVE is the canvas: the wait for the first capture, the alternate screen's grid, or no bound lists this session (below
+     *  ladder stage 6 the canvas is the live pane in every byte; read at each look, so the form follows the shell's answer). */
+    private fun liveIsCanvas(): Boolean = frame.let { it == null || it.alternate } || services?.boundListsInForce() != true
 
     /**
      * LIVE on the normal screen: a document of the capture's lines (the flow), its top line following the end, `local`
      * (`FIRMWARE.md` §7.11 "A document"): at ladder stage 6 its lines are staged as text rows while the pane is quiet, so the
      * first notch up is the glasses'; a pane that changed within [LIVE_QUIET_MS] is `unbound`, said, and the phone draws it.
      * Scroll-up is time: the notch moves the top line off the end and [settle] begins the history on these lines; a notch
-     * down at the end does nothing. Tap: the keys. The wait for the first capture and the alternate screen stay the canvas.
+     * down at the end does nothing. Tap: the keys. The wait for the first capture, the alternate screen and a session
+     * without bound lists ([liveIsCanvas]) are the canvas, which keeps nothing of the document: a later one is a fresh model.
      */
     private fun liveView(): WindowView {
         val f = frame
-        if (f == null || liveIsCanvas()) return WindowView.CanvasView(
-            paint = { g, r -> paintLive(g, r) },
-            onScroll = { d -> if (d < 0) enterHistory() },   // scroll-up = time; down at live = no-op
-            onTap = { level = Level_.KEYS; keysModel.cursor = 0 },
-        )
+        if (f == null || liveIsCanvas()) {
+            liveShown = null
+            liveFor = null
+            return WindowView.CanvasView(
+                paint = { g, r -> paintLive(g, r) },
+                onScroll = { d -> if (d < 0) enterHistory() },   // scroll-up = time; down at live = no-op
+                onTap = { level = Level_.KEYS; keysModel.cursor = 0 },
+            )
+        }
         val width = wrapWidth()
         val lines = flow.wrap(f.lines, width)
         if (liveFor.let { it == null || !sameContent(it, f) }) { liveModel = DocModel(); liveFor = f }
@@ -725,7 +724,7 @@ class TmuxGlasses(
                     h.answer = null
                     h.stale = false
                     h.cursorAt = -1
-                    if (answer != null) { h.answered = true; h.model = DocModel() }     // a document of its own from here
+                    if (answer != null) { h.answered = true; if (h.model === liveModel) h.model = DocModel() }     // LIVE's document: one of its own from here
                     h.model.topLine = (if (below != null) lines.size - below else histMaxTop(h) - HIST_STEP).coerceIn(0, histMaxTop(h))
                     if (unjoined) {
                         Log.w("tmux", "scrollback: the capture's ${answer!!.size} lines do not hold the pane's top lines — not joined")
@@ -746,8 +745,10 @@ class TmuxGlasses(
         onShell {
             if (hist !== h || (ask != null && ask != h.ask)) return@onShell       // he left it, or a newer wrap runs: the log has it
             val said = "$what failed: ${e.message?.take(90)}"
-            if (h.lines != null && !h.stale) { h.said = said; h.answered = true; h.model = DocModel().also { it.topLine = h.model.topLine } }     // the lines he is reading are the history's
-            else { leaveHistory(); notice = said }
+            if (h.lines != null && !h.stale) {     // the lines he is reading are the history's
+                h.said = said; h.answered = true
+                if (h.model === liveModel) h.model = DocModel().also { it.topLine = h.model.topLine }
+            } else { leaveHistory(); notice = said }
             services?.requestRender(this)
         }
     }

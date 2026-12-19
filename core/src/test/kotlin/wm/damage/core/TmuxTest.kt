@@ -53,39 +53,6 @@ private class MonoFake : TextRasterizer {
     override fun covers(text: String, font: FontSpec) = text.none { it.code > 0x2FFF }
 }
 
-
-/** A notch up as the shell gives it: a canvas's own scroll hook; a document's top line one step back (from LIVE's
- *  document the window reads the history from it at its next look). */
-private fun scrollUp(w: TmuxWindow) {
-    when (val v = w.view()) {
-        is WindowView.CanvasView -> v.onScroll!!(-1)
-        is WindowView.DocView -> v.model.topLine = maxOf(0, v.model.topLine - v.stepLines())
-        else -> {}
-    }
-    w.title()
-}
-
-/** A tap in the live pane, either form. */
-private fun tapLive(w: TmuxWindow) {
-    when (val v = w.view()) {
-        is WindowView.CanvasView -> v.onTap!!()
-        is WindowView.DocView -> v.onTap()
-        else -> error("no live pane in front: $v")
-    }
-}
-
-/** The live pane painted into [r], either form (a document as the kit lays its lines: pad 16, the rail's 12 px). */
-private fun paintLive(w: TmuxWindow, g: Gray8, r: Rect) {
-    when (val v = w.view()) {
-        is WindowView.CanvasView -> v.paint(g, r)
-        is WindowView.DocView -> for (i in 0 until (r.h - 32) / v.lineHeight) {
-            val idx = v.model.topLine + i
-            if (idx < v.lineCount()) v.paintLine(g, idx, Rect(r.x, r.y + 16 + i * v.lineHeight, r.w - 12, v.lineHeight))
-        }
-        else -> {}
-    }
-}
-
 class SgrTest {
 
     @Test
@@ -756,17 +723,17 @@ class TmuxWindowTest {
         assertEquals("claude", w.title())
         assertEquals(listOf<TmuxTarget?>(TmuxTarget("local", "claude")), p.subscribed.toList())
         p.pushFrame(TmuxTarget("local", "claude"), frame())
+        val live = w.view() as WindowView.CanvasView
         val g = Gray8(640, 480)
-        paintLive(w, g, Rect(16, 34, 608, 416))
+        live.paint(g, Rect(16, 34, 608, 416))
         var ink = 0
         for (y in 34 until 450) for (x in 16 until 624) if (g[x, y].toInt() != 0) ink++
         assertTrue(ink > 200, "the live grid painted")
         // scroll-up = time: the frozen history arrives, rendered through the
         // LIVE fit (same face/size/width), one notch into the past — as a
         // document on the kernel's slide (SCR S1a H)
-        scrollUp(w)
+        live.onScroll!!(-1)
         assertTrue(w.title().contains("history"))
-        await { w.levelDepth() == 3 }        // the PC's lines in: the history a document of its own
         await { runCatching {
             val hv = w.view() as WindowView.DocView
             val hg = Gray8(640, 480)
@@ -778,11 +745,11 @@ class TmuxWindowTest {
         // the notch toward now at the live edge RETURNS TO LIVE seamlessly
         (w.view() as WindowView.DocView).onPastEnd!!()
         assertEquals("claude", w.title(), "scroll-down at the live edge returns to live")
-        scrollUp(w)   // re-enter, then back out via double-tap
+        live.onScroll!!(-1)   // re-enter, then back out via double-tap
         assertTrue(w.title().contains("history"))
         assertTrue(w.back(), "back leaves history")
         // tap descends to keys; a quick key sends and drops back to LIVE
-        tapLive(w)
+        (w.view() as WindowView.CanvasView).onTap!!()
         val keys = w.view() as WindowView.ListView
         assertEquals(TmuxConfig.DEFAULT_QUICK_KEYS.size + 4, keys.rowCount())
         keys.onCommit(1)   // "y"
@@ -860,7 +827,7 @@ class TmuxWindowTest {
             p.pushFrame(TmuxTarget("local", "claude"),
                 PaneFrame(List(22) { "Xrow $it" }, 80, 22, 0, 0, true, alternate, 0))
             val g = Gray8(640, 480)
-            paintLive(w, g, Rect(16, 34, 608, 416))
+            (w.view() as WindowView.CanvasView).paint(g, Rect(16, 34, 608, 416))
             var ink = 0
             for (y in 34 until 450) for (x in 16 until 30) if (g[x, y].toInt() != 0) ink++
             return ink
@@ -893,11 +860,11 @@ class TmuxWindowTest {
         (w.view() as WindowView.ListView).onCommit(0)
         p.pushFrame(TmuxTarget("local", "claude"), frame())
         p.histFails = true
-        scrollUp(w)
+        (w.view() as WindowView.CanvasView).onScroll!!(-1)
         await { w.title().startsWith("claude") && w.title().contains("failed") }
         // and the window is NOT stranded: the next scroll-up works
         p.histFails = false
-        scrollUp(w)
+        (w.view() as WindowView.CanvasView).onScroll!!(-1)
         await { w.title().contains("history") }
     }
 
@@ -984,7 +951,7 @@ class TmuxScrollbackTapTest {
             settle("the session list") { w.title() == "sessions" }
             shell.postGesture(wm.damage.core.wire.EvenHubMsg.EV_CLICK)
             settle("live") { w.title() == "claude" }
-            p.pushFrame(TmuxTarget("local", "claude"), PaneFrame(List(30) { "row $it" }, 80, 30, 0, 0, true, false, 0))
+            p.pushFrame(TmuxTarget("local", "claude"), PaneFrame(List(22) { "row $it" }, 80, 22, 0, 0, true, false, 0))
             settle("the live frame painted") { rec.drawn.any { it.first.startsWith("row ") } }
             shell.postGesture(wm.damage.core.wire.EvenHubMsg.EV_SCROLL_TOP)          // scroll-up IS scrollback
             settle("the scrollback painted") { rec.drawn.any { it.first.startsWith("history line") } }

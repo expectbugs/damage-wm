@@ -712,6 +712,7 @@ class Shell(
 
         /** Stage L: read at a paint, on the loop (the transport's state one read). */
         override fun lanesInForce(): Boolean = lanesInForce(transport.state.value)
+        override fun boundListsInForce(): Boolean = windowRowsInForce()
         override fun lanesHeld(): Boolean = lanes.open
         override fun laneSay(why: String) = this@Shell.laneSay(why)
         override fun flushMs(bytes: Int): Long = transport.state.value.let { Math.round(it.floorMsEma + it.transferMsPerKbEma * bytes / 1024) }

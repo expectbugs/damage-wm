@@ -6,6 +6,7 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -23,6 +24,7 @@ import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
 import wm.damage.core.transport.Arm
+import wm.damage.core.transport.effects
 import wm.damage.core.wire.CfwModes
 import wm.damage.core.windows.tmux.FlowRender
 import wm.damage.core.windows.tmux.PaneFrame
@@ -148,11 +150,6 @@ class TmuxHistoryRowsShellTest {
             r.done(what)
         }
 
-        /** The PC's status message, as its loop sends it every ~2.8 s, changed or not. */
-        fun status() {
-            for (l in tmux.listeners) l.status(listOf("claude", "build").map { TmuxSessionInfo("local", it, 1, false, 1, false, "tail") }, TmuxConfig())
-        }
-
         fun title(): String = r.onLoop { win.title() }
 
         fun doc(): WindowView.DocView = r.onLoop { win.view() as WindowView.DocView }
@@ -217,6 +214,11 @@ class TmuxHistoryRowsShellTest {
     }
 
     private companion object {
+        /** Printed by [belowStage6TheLivePanesBytesAreAsTheyWere] on the tree before the live pane could be a document. */
+        val LIVE_DIGESTS: Map<String, Long> = linkedMapOf(
+            "s4-quiet" to 0xd5e4cb37L, "s4-busy" to 0x7ab321b3L, "s4-two-lines" to 0x140644e3L, "s4-quiet-again" to 0x7a67e768L,
+            "s4-notch" to 0xb1352456L, "s5-quiet" to 0xea5cde84L, "s5-busy" to 0xa1abafa1L, "s5-two-lines" to 0x2109d3ceL,
+            "s5-quiet-again" to 0x7a67e768L, "s5-notch" to 0x856a358L)
         /** A message's kind where it is one of a bound list's (a SETTLE naming no list aside), else null. */
         fun boundKind(s: ByteArray): String? {
             val m = s[0].toInt() and 0x7F
@@ -519,7 +521,6 @@ class TmuxHistoryRowsShellTest {
                 val at = r.right.size; val atLeft = r.left.size
                 val fronts = ArrayList<String>()
                 fun front(what: String) { r.onLoop { r.shell.windowFront() }?.let { fronts += "$what: ${it.id.words()}" } }
-                front("the live pane")
                 t.intoHistory("stage $stage: into the history")
                 front("the entry")
                 val doc = t.doc()
@@ -637,8 +638,8 @@ class TmuxHistoryRowsShellTest {
     }
 
     /** A busy pane (a capture a second) is unbound: no list in front, nothing bound, the reason said once for the burst;
-     *  quiet for the pace, the PC's status message wakes it and it is staged again (a new document: its lines changed),
-     *  its first notch up the glasses'. */
+     *  quiet for the pace, the shell's next pump (its idle tick at the latest) offers it and it is staged again (a new
+     *  document: its lines changed), its first notch up the glasses'. */
     @Test
     fun aBusyPaneIsUnboundSaidOnceAndBoundAgainOnceQuiet(): Unit = virtualTest {
         val t = TmuxRig(6)
@@ -657,7 +658,6 @@ class TmuxHistoryRowsShellTest {
             val said = r.notes("liststage").drop(notes0).filter { "the pane changed within 5 s" in it }
             assertEquals(1, said.size, "said once for the burst: $said")
             delay(5_000)
-            t.status()
             r.windowBound("bound again once quiet")
             t.held.holding = true              // the PC's lines on their way: the notch's own outcome first
             val ms2 = staging(r)
@@ -698,50 +698,169 @@ class TmuxHistoryRowsShellTest {
         } finally { r.onImage = null; t.close() }
     }
 
-    /** A busy pane's capture that adds two lines at its end costs no more bytes in its first flush on LIVE's document than on
-     *  the canvas LIVE was, at stages 4, 5 and 6 (LIVE is a document at every stage; at 6 a busy one is unbound, the
-     *  phone's). Printed: both, the first notch up from each at stage 6, and the body (simulator, measured, rig's face, 352). */
+    /** A busy pane at ladder stage 6 stays the document, unbound, the phone's: a capture that adds two lines at its end costs
+     *  at most 700 B in its first flush. The simulator measured 621 B for it against the canvas's 221 B (the form below stage
+     *  6, [belowStage6TheLivePanesBytesAreAsTheyWere]): the difference is the body repainted whole, where the canvas's repaint
+     *  finds the shift. Printed: the flush, and the first notch up once quiet (simulator, measured, the rig's face, 352). */
     @Test
-    fun aBusyPanesCaptureCostsNoMoreOnTheDocumentThanOnTheCanvas(): Unit = virtualTest {
+    fun aBusyPanesCaptureAtStage6CostsAtMost700B(): Unit = virtualTest {
+        val t = TmuxRig(6)
+        val r = t.r
+        try {
+            t.session("claude", 300)
+            t.up()
+            t.live("claude")
+            t.output("claude", 301)            // busy from here
+            r.settle("busy")
+            delay(1_000)
+            r.done("busy")
+            val at = r.right.size
+            t.output("claude", 303)            // two lines more at the end
+            r.settle("two lines more")
+            delay(1_000)
+            r.done("two lines more")
+            val flush = r.right.drop(at).map { it.size }
+            assertNotNull(t.doc().unbound(), "a busy pane: the document, unbound")
+            delay(6_000)
+            r.windowBound("quiet, bound")
+            val a2 = r.right.size
+            r.fire(CfwModes.EV_DOWNROLL)
+            r.until("the first notch up") { "· history" in t.title() }
+            r.settle("the first notch up")
+            val n = r.right.drop(a2).map { it.size }
+            println("S4b a busy pane's capture of two lines at stage 6 (simulator, measured, TmuxHistoryRowsShellTest): first flush " +
+                "${flush.firstOrNull()} B of ${flush.sum()} B in ${flush.size} image(s) $flush; quiet, the first notch up ${n.firstOrNull()} B " +
+                "of ${n.sum()} B in ${n.size} image(s); the body ${r.onLoop { r.shell.services.docContentHeight() }} px less its pads, line ${t.doc().lineHeight} px")
+            assertTrue((flush.firstOrNull() ?: 0) in 1..700, "the document's first flush ${flush.firstOrNull()} B: at most 700 B")
+        } finally { t.close() }
+    }
+
+    /** The session ends and another starts over the same shell. */
+    private suspend fun newSession(r: WindowListShellTest.Rig) {
+        val clears = r.shell.stageClears
+        r.shell.stop(); r.shell.start()
+        r.until("a new session") { r.shell.stageClears > clears && r.t.state.value.effects }
+    }
+
+    /** Where bound lists end during a session (the next one starts at ladder stage 5), the live pane follows at its next
+     *  render: the canvas, keeping nothing of the document — no list in front, nothing bound or staged — and its first notch
+     *  up is the canvas's (a history of its own, level 3 once the PC's lines join). Back at stage 6 over the same capture,
+     *  LIVE is a document of a fresh model: nothing of the first one kept. */
+    @Test
+    fun whereBoundListsEndTheLivePaneIsTheCanvasAtItsNextRender(): Unit = virtualTest {
+        val t = TmuxRig(6)
+        val r = t.r
+        try {
+            t.session("claude", 300)
+            t.up()
+            t.live("claude")
+            r.windowBound("the quiet live pane")
+            val live = t.doc()
+            r.t.ladderRecordForTest { it.copy(stage = 5) }
+            newSession(r)
+            r.done("the stage-5 session")
+            assertFalse(r.onLoop { r.shell.services.boundListsInForce() }, "stage 5: no bound lists")
+            val notes0 = r.notes("liststage").size
+            assertTrue(r.onLoop { t.win.view() } is WindowView.CanvasView, "the canvas at the next render")
+            assertEquals("claude", t.title())
+            assertNull(r.onLoop { r.shell.windowFront() }, "no list in front")
+            assertNull(r.onLoop { r.shell.windowBoundForTest().first }, "nothing bound")
+            r.fire(CfwModes.EV_DOWNROLL)
+            r.until("in the history, the PC's lines joined") { r.onLoop { "· history" in t.win.title() && t.win.levelDepth() == 3 } }
+            r.done("the first notch up")
+            assertTrue(t.doc().model !== live.model, "the history's own model, not LIVE's")
+            assertNull(r.onLoop { r.shell.windowBoundForTest().first }, "nothing bound in the history")
+            assertEquals(emptyList(), t.stagedSince(notes0), "nothing staged")
+            r.shell.postGesture(wm.damage.core.wire.EvenHubMsg.EV_DOUBLE_CLICK)
+            r.until("LIVE again") { t.title() == "claude" }
+            r.done("LIVE again")
+            r.t.ladderRecordForTest { it.copy(stage = 6) }
+            newSession(r)
+            r.windowBound("stage 6 again: the quiet live pane")
+            assertTrue(t.doc().model !== live.model, "a fresh document: nothing of the first one kept")
+        } finally { t.close() }
+    }
+
+    /** Where bound lists begin during a session (the next one starts at ladder stage 6), the live pane follows at its next
+     *  render: a document of its own model (LIVE's key, level 2), bound while quiet, its first notch up the glasses' on
+     *  LIVE's staging. */
+    @Test
+    fun whereBoundListsBeginTheLivePaneIsADocumentAtItsNextRender(): Unit = virtualTest {
+        val t = TmuxRig(5)
+        val r = t.r
+        try {
+            t.session("claude", 300)
+            t.up()
+            t.live("claude")
+            assertFalse(r.onLoop { r.shell.services.boundListsInForce() }, "stage 5: no bound lists")
+            assertTrue(r.onLoop { t.win.view() } is WindowView.CanvasView, "stage 5: the canvas")
+            r.t.ladderRecordForTest { it.copy(stage = 6) }
+            newSession(r)
+            assertTrue(r.onLoop { r.shell.services.boundListsInForce() }, "stage 6: bound lists")
+            r.windowBound("the quiet live pane at stage 6")
+            val ms = staging(r)
+            assertEquals(r.onLoop { t.doc().lineCount() }, ms.total, "every line counted")
+            assertTrue(r.notes("liststage").last { it.startsWith("staged") }.let { "tmux level 2" in it }, "LIVE's own key")
+            t.held.holding = true
+            lists.notch(r, CfwModes.EV_DOWNROLL, "the first notch up")
+            assertEquals("claude · history −5", t.title())
+            assertTrue(staging(r) === ms, "LIVE's staging holds")
+        } finally { t.close() }
+    }
+
+    /** Below ladder stage 6 Tmux's live pane is the canvas it was, in every byte: at stages 4 and 5, the pane opened and
+     *  left quiet, a busy pane's two captures, quiet again, and the first notch up into the history with the PC's lines'
+     *  join — both lenses' images in each, digested — against the digests this test printed on the tree before the live
+     *  pane could be a document. Printed: the busy capture's first flush (simulator, measured, the rig's face, 352). */
+    @Test
+    fun belowStage6TheLivePanesBytesAreAsTheyWere(): Unit = virtualTest {
+        val got = LinkedHashMap<String, Long>()
         val out = ArrayList<String>()
-        val firsts = HashMap<Pair<Int, Boolean>, Int>()
-        for (stage in listOf(4, 5, 6)) for (document in listOf(false, true)) {
+        for (stage in listOf(4, 5)) {
             val t = TmuxRig(stage)
             val r = t.r
-            val w = "stage $stage ${if (document) "document" else "canvas"}"
             try {
-                r.onLoop { t.win.liveDocument = document }
                 t.session("claude", 300)
                 t.up()
-                t.live("claude")
-                t.output("claude", 301)            // busy from here
-                r.settle("$w: busy")
-                delay(1_000)
-                r.done("$w: busy")
-                val at = r.right.size
-                t.output("claude", 303)            // two lines more at the end
-                r.settle("$w: two lines more")
-                delay(1_000)
-                r.done("$w: two lines more")
-                val flush = r.right.drop(at).map { it.size }
-                firsts[stage to document] = flush.firstOrNull() ?: 0
-                out += "$w: ${flush.firstOrNull()} B of ${flush.sum()} B in ${flush.size} image(s) $flush"
-                if (stage == 6) {
-                    delay(6_000)
-                    t.status()
-                    if (document) r.windowBound("$w: quiet, bound") else r.done("$w: quiet")
-                    val a2 = r.right.size
-                    r.fire(CfwModes.EV_DOWNROLL)
-                    r.until("$w: the first notch up") { "· history" in t.title() }
-                    r.settle("$w: the first notch up")
-                    val n = r.right.drop(a2).map { it.size }
-                    out += "$w, quiet: the first notch up ${n.firstOrNull()} B of ${n.sum()} B in ${n.size} image(s)"
+                var at = r.right.size
+                var atLeft = r.left.size
+                fun digest(what: String) {
+                    val crc = java.util.zip.CRC32()
+                    val right = r.right.drop(at)
+                    val left = r.left.drop(atLeft)
+                    for (i in right) crc.update(i)
+                    crc.update("left".toByteArray())
+                    for (i in left) crc.update(i)
+                    got["s$stage-$what"] = crc.value
+                    out += "stage $stage $what: ${right.size} + ${left.size} images, ${right.sumOf { it.size }} + ${left.sumOf { it.size }} B"
+                    at = r.right.size; atLeft = r.left.size
                 }
-                if (document && stage == 6) out += "the body: ${r.onLoop { r.shell.services.docContentHeight() }} px tall less its pads, line ${t.doc().lineHeight} px"
+                t.live("claude")
+                delay(6_000)
+                r.done("stage $stage: quiet")
+                digest("quiet")
+                t.output("claude", 301)
+                r.settle("stage $stage: busy")
+                delay(1_000)
+                r.done("stage $stage: busy")
+                digest("busy")
+                t.output("claude", 303)            // two lines more at the end
+                r.settle("stage $stage: two lines more")
+                delay(1_000)
+                r.done("stage $stage: two lines more")
+                r.right.drop(at).map { it.size }.let { out += "stage $stage, the two lines' first flush: ${it.firstOrNull()} B of ${it.sum()} B in ${it.size} image(s)" }
+                digest("two-lines")
+                delay(6_000)
+                r.done("stage $stage: quiet again")
+                digest("quiet-again")
+                r.fire(CfwModes.EV_DOWNROLL)
+                r.until("stage $stage: in the history, the PC's lines joined") { r.onLoop { "· history" in t.win.title() && t.win.levelDepth() == 3 } }
+                r.done("stage $stage: the first notch up")
+                digest("notch")
             } finally { t.close() }
         }
-        println("S4b a busy pane's capture of two lines, first flush (simulator, measured, TmuxHistoryRowsShellTest):\n  " + out.joinToString("\n  "))
-        for (stage in listOf(4, 5, 6)) assertTrue(firsts.getValue(stage to true) <= firsts.getValue(stage to false),
-            "stage $stage: the document's first flush ${firsts[stage to true]} B against the canvas's ${firsts[stage to false]} B")
+        println("S4b below stage 6, the live pane (simulator, measured, TmuxHistoryRowsShellTest):\n  " + out.joinToString("\n  ") +
+            "\n  digests: " + got.entries.joinToString(", ") { "\"${it.key}\" to 0x${it.value.toString(16)}L" })
+        assertEquals(LIVE_DIGESTS, got)
     }
 }

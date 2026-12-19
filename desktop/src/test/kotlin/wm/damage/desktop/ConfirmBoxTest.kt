@@ -82,7 +82,7 @@ class ConfirmBoxTest {
         fun list() = w.view() as WindowView.ListView
         w.open("session:beardos:claude")
         assertTrue(w.onTypedText("ls") && w.onTypedText(longLine), "a typed line asks")
-        when (val v = w.view()) { is WindowView.DocView -> v.onTap(); is WindowView.CanvasView -> v.onTap!!(); else -> error("LIVE: $v") }
+        (w.view() as WindowView.CanvasView).onTap!!()
         list().let { it.onCommit(it.rowCount() - 1) }                    // Session…
         list().let { it.onCommit(it.rowCount() - 2) }                    // Kill session…, the row over "‹ back"
         list().let { it.onCommit(it.rowCount() - 3) }                    // Rename

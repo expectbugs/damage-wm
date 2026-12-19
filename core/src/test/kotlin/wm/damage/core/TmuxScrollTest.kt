@@ -216,7 +216,7 @@ class TmuxScrollTest {
     @Test
     fun aNotchInTheScrollbackIsACopyAndTextDraws() = withRig { r ->
         r.tmux.answer = (1..300).map { ScrollTmux.line(it) }
-        r.up(ScrollTmux.pane(300, context = 0, rows = 40))       // more lines than the body shows: LIVE's document has a notch up
+        r.up(ScrollTmux.pane(300, context = 0))
         r.notch(-1)
         r.settle("in the scrollback") { "history" in r.win.title() }
         r.rest("the scrollback is up")
@@ -324,16 +324,7 @@ class TmuxScrollTest {
         }
     }
 
-    /** A notch up from the live pane as the shell gives it: a canvas's scroll hook; LIVE's document, its top line one
-     *  step back (the window reads the history from it at its next look). */
-    private fun up(w: TmuxWindow, svc: LoopServices) = svc.on {
-        when (val v = w.view()) {
-            is WindowView.CanvasView -> v.onScroll!!(-1)
-            is WindowView.DocView -> v.model.topLine = maxOf(0, v.model.topLine - v.stepLines())
-            else -> {}
-        }
-        w.title()
-    }
+    private fun up(w: TmuxWindow, svc: LoopServices) = svc.on { (w.view() as WindowView.CanvasView).onScroll!!(-1) }
 
     /** The strings the window's content draws now. */
     private fun content(w: TmuxWindow, svc: LoopServices, spy: WrapSpy): List<String> = svc.on {
