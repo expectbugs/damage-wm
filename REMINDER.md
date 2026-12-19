@@ -1,7 +1,7 @@
 # Where we are, and what to do next
 
-The entry point for a fresh session. History is in git and `archive/`; where it is going is `final_form.md`; the
-order of work is `REPLAN.md`.
+The entry point for a fresh session. History: git and `archive/`; where it is going: `final_form.md`; the order of
+work: `REPLAN.md`.
 
 ## On the glasses
 
@@ -21,19 +21,20 @@ order of work is `REPLAN.md`.
 
 ## On `main`, not on his devices
 
-- The popover stages P5–P7c (the Claude path through `tools/damage-show`, `Popover width`,
-  `desktop --popover-check`) and Music's Bars, Mirror bars, Meter and Pulse, played by the glasses.
-- P7n (his "3 is good" of 2026-12-12): three body lines again in a notice at Clear Sans 85/100 % and Fira Sans
-  115 %, and in an ask (at 352: 3 + 6). K5S (Global `Pulse` in whole swells) and P7d (a cached rect's growth stopped
-  at a nearer plane's lens boxes): `REPLAN.md` steps 2–3.
-- P8a, P8b: an ask's rows bound at stage 6 (a notch 164 / 210 → 78 / 76 B a lens; simulator, measured).
-- AK1b-2: Melt, Wobble, Fire and Squeeze-pop as transitions, offered only with their bits (14–16). The Trails twin:
-  the `Trails` row (off), bit 20's decay behind version-2 pans.
-- AK2a: the fall (bit 17) in the model, the DSL, the encoders and the fuzz; nothing plays it, no fork build reports it.
-- S2: a window's scrolled document on text rows at stage 6 (Reader and the other document sites; Files' text at 352,
-  a notch 3,331 → 130 B: simulator, measured).
-- The code cleanup (done 2026-12-16, `archive/CLEANUP.md`; scenes unchanged, measured) and the Tmux provider's
-  start-order cure.
+- Popover P5–P7c (the Claude path, `Popover width`, `desktop --popover-check`), P7n (three body lines in a notice
+  and an ask: his "3 is good"), P7d, P8a, P8b (an ask's rows bound at stage 6: a notch 164 / 210 → 78 / 76 B a lens;
+  simulator, measured). K5S (Global `Pulse` in whole swells).
+- Music's visualizers played by the glasses: Bars, Mirror bars, Meter, Pulse, and MUS V2's Depth spectrum, Rain in
+  tempo and Speaker ring.
+- AK1b-2: Melt, Wobble, Fire, Squeeze-pop, offered with their bits (14–16); the `Trails` row (off), bit 20's decay
+  behind version-2 pans, and TRD on a scrolled document's pan. AK2a, AK2b: the fall (bit 17) in the model, and
+  Shatter on it, offered only with bits 14 and 17 (no glasses report 17).
+- At stage 6: S2, a window's scrolled document on text rows (Files' text at 352, a notch 3,331 → 130 B: simulator,
+  measured); S3, its figures staged, the coarse picture first; S4a, Tmux's history once the PC's lines have joined.
+- KPR-1: the phone's radio waits end on the lens's link-down report too (the stop of 2026-12-16 after a lens reset
+  loop, cause not known). With the next APK; until then a force stop clears such a stop.
+- Small cures: the music check counts the whole library; a held alert's release after quiet hours said and journaled
+  once as its release; the Tmux provider's start order. The code cleanup (`archive/CLEANUP.md`).
 - The firmware candidate is the fork's `anim1` (`4ddb8eb5`, features `0x11fdff`), `c4` (`0bfb369f`, `0x3dff`)
   beside it; the fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` are on his fork repository (2026-12-14, his
   word). Not in `fws/`; nothing is prepared for flashing. The evidence (measured on the PC):
@@ -49,20 +50,18 @@ order of work is `REPLAN.md`.
 
 ## Waiting on Adam
 
-- The C4 flash: his in-the-moment go, one lens at a time, and whether it waits for his look at the clips of the
-  candidate's bits 14–16 and 20 (`REPLAN.md` step 1); any change of the ladder's stage.
-- 2026-12-16: the phone stopped reconnecting after a lens reset loop in the case (a disconnect wait with no end; a
-  force stop cleared it). The cure is proposed and waits for his go; the loop's cause is not known.
-- His look at the first notches after a window opens; `final_form.md` §15's open points; the looks owed from 0.85 and
-  on built items, his other calls and the reads owed on glass: `REPLAN.md`, Open, not ordered.
+- The C4 flash sitting (`REPLAN.md` step 1; he has watched the clips): his in-the-moment go, one lens at a time;
+  any change of the ladder's stage.
+- His look at the first notches after a window opens; `final_form.md` §15's open points; his other calls and looks:
+  `REPLAN.md`, Open, not ordered.
 
 ## Next
 
 0. Machine jobs the cleanup left: the suite with two test processes, each desktop check's CPU against its wall
    time.
-1. The C4 flash sitting; what is built ahead and needs the glasses (stage 6, the new transitions, Trails) is judged
-   after it, stage 6 armed on his word. To build: AK2b (Shatter, after the fork's stage for bit 17), Trails on a
-   document's pan, S3–S5; the new effects' clips are the lead's to shoot. The rest: `REPLAN.md`.
+1. The C4 flash sitting; what is built ahead and needs the glasses (stage 6, the new transitions, Trails, the
+   visualizers) is judged after it, stage 6 armed on his word; the release from `main` follows his use of the image.
+   Being built ahead: S4b (Tmux's live pane bound while quiet). To build: S5. The rest: `REPLAN.md`.
 
 ## Counts
 
@@ -77,8 +76,7 @@ order of work is `REPLAN.md`.
   base's and the other intended (Animations: Scroll's four settings); the popover check's 11 lines are the open set on
   file (`REPLAN.md`, Open, not ordered). 373 vector files.
 - The mutation list's whole sweep (2026-12-12, measured on the PC): 1,440 rows, 1,394 caught, 46 open (39 with no
-  pin, 5 not caught, 2 did not compile), sorted with the flake list as one batch. The list holds 1,594 rows now; all
-  apply.
+  pin, 5 not caught, 2 did not compile). The list holds 1,672 rows now; all apply.
 
 ## Pointers
 
