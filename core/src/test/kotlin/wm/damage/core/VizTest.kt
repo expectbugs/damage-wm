@@ -168,6 +168,7 @@ class VizTest {
                 val ink = Pack.inkFraction(paintAlone(v, r, loud, ms))
                 if (ink > worst) worst = ink
             }
+            println("VizTest: ${v.name} at ${r.w}x${r.h}: the most ink ${"%.3f".format(worst)} for a full-scale signal, of ${v.inkBudget}")
             if (worst > v.inkBudget)
                 bad += "${v.name} spends ${"%.3f".format(worst)} ink at ${r.w}x${r.h}, over its promised ${v.inkBudget}"
             // the floor where a picture can grow: at the least strip (48x16) Depth spectrum's thirds are 16 px and its bands keep
