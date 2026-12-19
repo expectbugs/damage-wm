@@ -673,9 +673,9 @@ class TmuxHistoryRowsShellTest {
 
     /** A capture that lands while the glasses draw the first notch up writes nothing into the staging's bytes while a motion
      *  of slot 0 is drawing on RIGHT, and once the motion has ended the phone's picture is the lenses' (belief equals both).
-     *  With the PC's lines still on their way and RIGHT's report handled before the capture lands (nothing read from the
-     *  window between them), the lines the notch froze — before the newer capture was stored, so while the pane was quiet —
-     *  keep LIVE's staging bound: the next notch is the glasses'. */
+     *  With the PC's lines still on their way and RIGHT's report handled before the capture lands, the lines the notch froze
+     *  — before the newer capture was stored, so while the pane was quiet — keep LIVE's staging bound: the next notch is the
+     *  glasses'. */
     @Test
     fun aCaptureDuringAnOpenMotionWritesNothingIntoItsReadInterval(): Unit = virtualTest {
         for (linesHeld in listOf(false, true)) {
