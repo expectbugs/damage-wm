@@ -76,10 +76,10 @@ internal object ShipVectors {
     const val PREFIX6 = "v6-ship-"
     private const val FEATURES6 = 0x3DFF
     private const val FEATURES6_RIG = 0x1DFF
-    /** Stage VW: the image planned for his glasses (`FIRMWARE.md` §12.13). Every ship act answers on its build as stored
+    /** The image planned for his glasses (`FIRMWARE.md` §12.13). Every ship act answers on its build as stored
      *  (measured: the fork's host build at 0x11fdff, its filter off), so every ship vector lists it beside its own build. */
     const val FEATURES_C5D = 0x11FDFF
-    /** Stage VW2: 0x11fdff with bit 17, the fall (`FIRMWARE.md` §12.10). Every ship act answers on it as stored (measured:
+    /** 0x11fdff with bit 17, the fall (`FIRMWARE.md` §12.10). Every ship act answers on it as stored (measured:
      *  the fork's host build at 0x13fdff, its filter off), so every ship vector lists it after [FEATURES_C5D]. */
     const val FEATURES_C5F = 0x13FDFF
     private const val ACT_TICK = 2000L

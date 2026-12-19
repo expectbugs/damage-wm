@@ -23,9 +23,9 @@ import wm.damage.core.shell.ShellSettings
 import wm.damage.core.util.Log
 
 /**
- * Build W, package C (the spec's new T21; pins "the quiet test removed from `decide`" and "the release not marking
- * said"): the quiet-hours hold of the spec's §2(a), case by case, through the real channel with the phone's wall
- * clock and zone injected. Global `Quiet hours` = 22–07; the phone's clock starts at 23:00 UTC.
+ * The quiet-hours hold of the spec's §2(a), case by case, through the real channel with the phone's wall clock and
+ * zone injected (the spec's T21; pins "the quiet test removed from `decide`" and "the release not marking said").
+ * Global `Quiet hours` = 22–07; the phone's clock starts at 23:00 UTC.
  */
 class QuietHoldTest {
 
@@ -91,6 +91,8 @@ class QuietHoldTest {
                 assertEquals(1, d.phone.loud("fresh_full").size)
                 assertEquals(emptySet(), rb.held())
                 assertEquals(2, d.said("pump_fault").size, "the urgent one is not said again")
+                assertEquals(1, releasesJournaled("fresh_full"), "the release journaled once (${journal})")
+                assertEquals(0, releasesJournaled("pump_fault"), "a delivery that is no release is not journaled as one (${journal})")
             }
         }
     }

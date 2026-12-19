@@ -259,7 +259,7 @@ object BarsRehearsal {
 
     /** [barsMiss] for any strip in a set (the meter's truth is [MeterViz.paintMeter]); [step] the step (1..T) the panels show
      *  (the rain's glyphs change with it), [darkT] the step is a stretch's last beside the Wipe (the rain's alone reads it). */
-    internal fun stripMiss(set: MusicMotion.StripSet, place: Long, got: List<ByteArray>, d: Int = ScopeRehearsal.D, step: Int = 1,
+    internal fun stripMiss(set: MusicMotion.StripSet, place: Long, got: List<ByteArray>, d: Int, step: Int,
                            darkT: Boolean = false): String? = when (set) {
         is MusicMotion.BarsSet -> barsMiss(set.geo, set.data, place, got, d)
         // the truth panned PER STEP and per lens: the plane's disparity and, behind it,

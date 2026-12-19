@@ -20,7 +20,7 @@ import wm.damage.core.windows.music.VizData
  * in every layout (1 alone, 3 beside the card's bar or the Wipe, 4 beside both) on ONE table of the one function
  * ([RainViz.e]), read from the program and printed with T and the area's bytes; its seams, where no step is without the rain the
  * song has there; its falls, which start only on K5's kept swells; the face-sized lines beside it. The rehearsal of its eight
- * scenes runs in `MusicBarsTest` (every step on both lenses the rain §7.6 draws at that step's E). The 1× look for the tuning:
+ * scenes runs in `MusicBarsTest` (every step on both lenses §7.6's glyphs of the rain the song has at the step's place). The 1× look for the tuning:
  * `DAMAGE_RAIN_LOOK=DIR`. Synthetic envelopes and beats only.
  */
 class MusicRainTest {

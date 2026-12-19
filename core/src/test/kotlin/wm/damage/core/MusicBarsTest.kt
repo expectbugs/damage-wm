@@ -149,8 +149,9 @@ class MusicBarsTest {
         }
     }
 
-    /** Each scene the lead looks at (`desktop --motion-check`, `music-bars-*`, `music-mirror-*`, `music-meter-*`, `music-pulse-*`, `music-depth-*`, `music-ring-*`, `music-rain-*`) holds on the
-     *  model: every step on both lenses is the window's truth paint at the song's place. Printed: T and the area writes; beside the
+    /** Each scene the lead looks at (`desktop --motion-check`, `music-bars-*`, `music-mirror-*`, `music-meter-*`, `music-pulse-*`, `music-depth-*`, `music-rain-*`, `music-ring-*`) holds on the
+     *  model: every step on both lenses is the window's truth paint at the song's place — for the rain, §7.6's glyphs of the
+     *  rain the song has at the step's place. Printed: T and the area writes; beside the
      *  Wipe, which lines went where (MUS-V1b ruling 4: the meter's figures for the report). */
     @Test
     fun theRehearsalHoldsForEveryScene() {

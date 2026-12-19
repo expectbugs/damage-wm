@@ -1774,8 +1774,9 @@ FEATURES_C5F = 0x13FDFF                     # §12.10: 0x11fdff with bit 17 (the
                                            # every file of vectors/ but six answers on it as stored (the fork's host build, its
                                            # filter off), so every list names it but those six (NO_BIT14, three v7, -c5d)
 FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay, §14) — the image planned for
-                                           # his glasses: every file of vectors/ but five answers on it as stored (the fork's host
-                                           # build, its filter off), so every list names it but those five (NO_BIT14, three v7)
+                                           # his glasses: every file of vectors/ but five and the fall's answers on it as stored (the
+                                           # fork's host build, its filter off), so every list names it but those five (NO_BIT14,
+                                           # three v7) and the fall's (V7_FALL_SETS: model 3 is refused without bit 17, §12.10)
 V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5]   # §12.13: the sets every v7 input carries, added to every v3–v6 list
 V7_BURN_SETS = [FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5]   # AK1b-1: a v7 input that holds BURN — the builds with bit 16 (§12.6)
 V7_FALL_SETS = [FEATURES_C5F]              # a v7 input that holds model 3 (§12.7): the build with bit 17
@@ -5863,7 +5864,7 @@ def vectors_v7(kf, v5):
     every step, `-b` folded). `v5` is vectors_v5's output (`v7-shrink-path` replays v5-shrink's inputs).
     AK1aF: every vector carries an "intent" key — one entry for each engine message (modes 26 and 27): its step and op,
     the code it is meant to get ("code": 0 taken, else the refusal's reason) and, for a taken PLAY or PLAY-AFTER, the
-    last step of its case ("to"; ConformanceVectorTest fails where such a case changes no pixel of the picture, unless
+    last step of its changed-pixel window ("to"; ConformanceVectorTest fails where such a case changes no pixel of the picture, unless
     the entry says why it is meant to draw nothing: "still"). "to" is the window of that changed-pixel check, not a claim
     about where the program ends (a write inside the program is a step of its own and moves the end past it). Every case
     `plays` runs is seeded first: a one-step program paints the shadow's picture (the keyframe's pattern) over the panel,

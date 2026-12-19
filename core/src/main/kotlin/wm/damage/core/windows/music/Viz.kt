@@ -827,8 +827,9 @@ object RainViz : VizRenderer {
         fun y(r: Int): Int = a.y + r * CH
     }
 
-    /** The loudness at [pos]: the greatest 20-ms slot of the last 120 ms (Pulse's hold), so a swell on a slot's edge reads alike. */
-    private fun loud(d: VizData, pos: Long): Double = (0..6).maxOf { rmsFrac(d, pos - 20L * it) }
+    /** The loudness at [pos]: the greatest 20-ms slot of the last [PulseViz.HOLD_MS] (Pulse's hold), so a swell on a slot's edge
+     *  reads alike. */
+    private fun loud(d: VizData, pos: Long): Double = (0..PulseViz.HOLD_MS / 20).maxOf { rmsFrac(d, pos - 20L * it) }
 
     /** The first whole ms at or after K5's swell [i] (its tick ·1000/1024, as `VizData.sinceSwell` compares). */
     private fun swellMs(d: VizData, i: Int): Long = (d.pulseSwells[i] * 1_000L + 1_023L) / 1_024L

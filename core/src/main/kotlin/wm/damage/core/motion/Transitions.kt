@@ -166,7 +166,7 @@ object Transitions {
     }
 
     /**
-     * A §12 effect's timing (§12.11 "the fit"): its step from §12.4–§12.6's figures on the phone's fit form (I,
+     * A §12 effect's timing (§12.11 "the fit"): its step from §12.4–§12.7's figures on the phone's fit form (I,
      * `ANIM-B1-spec.md` §2.1, §2.3–§2.5: Melt and Wobble 8.8 / 11.7 ms, Fire 11.3 / 14.3 ms, Squeeze-pop's profiled
      * column map 17.8 / 24.0 ms, Shatter's model 3 9.8 / 12.9 ms at 640 × 352 / 480, carried to
      * the area linearly through both), the period ⌈⌈ms·1.024⌉·1.10⌉ ticks in 16..128 as every fit's. The frames, both
@@ -944,7 +944,7 @@ object Transitions {
     const val SQUEEZE_BURST_FROM = 16
     const val SQUEEZE_BURST_TO = 56
 
-    /** Shatter (§12.12): the grid 8 × 6; A 96 (≤ ± 0.37 px a row); B 24 px; the crack and edge levels; the in half's
+    /** Shatter (§12.12): the grid 8 × 6; A 96 (≤ ± 0.375 px a row); B 24 px; the crack and edge levels; the in half's
      *  drift gain (the edge pieces drift out by about 70 px); the bands' stagger, 4 of 6 out and 10 of 22 in; m, the crack
      *  steps: the out half's whole (31), and 2 in the in half — on layer old the crack level holds while 1 ≤ t_j < m
      *  (§12.7), so m = 2 is one step at the crack level, each band's first moving step, then the edge level. */

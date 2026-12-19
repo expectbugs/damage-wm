@@ -2,6 +2,7 @@
 """Set the firmware ladder's stage on the phone by hand, and arm it now.
 
     python3 tools/ladder.py state     # what the glasses' right lens reports now (flags), nothing changed
+    python3 tools/ladder.py 0         # store stage 0 (no ladder flag) and arm it: before any flash (`FORK.md` §7 step 7)
     python3 tools/ladder.py 4         # store stage 4 and start a session so it arms (the display blanks ~2 s)
     python3 tools/ladder.py 5         # store stage 5 (the transitions and effects) and arm it
     python3 tools/ladder.py 6         # store stage 6 (stage 5's flags; the phone may stage lists as text rows, C4)
@@ -11,15 +12,23 @@ Context: Damage is Adam's own window manager for his own glasses, phone and PC o
 interface work on a personal device). The phone keeps the ladder's stage (`DAILY.md`, "The firmware ladder") and
 arms it at each session start; until 2026-11-21 the only way to change it was a probe typed into a Claude
 session. This is the same three messages over the phone's replica WebSocket — `c1=N`, `rest=on`, `rest=off` —
-for a day when no session is at hand: stage 4 is the way back if stage 5 misbehaves, 5 if stage 6 does, 6 if stage 7 does.
+for a day when no session is at hand: stage 4 is the way back if stage 5 misbehaves, 5 if stage 6 does, 6 if stage 7 does;
+0 is what a flash sitting stores first, and the session this starts is the one `FORK.md` §7 step 7 asks for after it.
 
 It reads `token`, `phoneHost` and `replicaPort` from ~/.damage/config.json and never prints the token. Needs the
 system Python's `websockets`. No flag here writes anything but those probes; `state` sends none.
 """
 import asyncio, json, os, re, sys, time, urllib.request
 
-FLAGS = {0x3c: 'stage 4 (local input, no effects)', 0x7c: 'stage 5 or 6 (effects armed; 6 adds only the phone\'s text rows)',
+# The flags RIGHT reports at each stage the phone arms (DRAW2 0x04 in a session with the cache for it, then the ladder's bits,
+# armed one at a time: the others lowest first, then BIND, EFFECTS and PULSE in the ladder's order — CfwTransportBase's
+# ARM_ORDER, ladderFlags and armFeatures), so 0x04 is also a higher stage mid-arming.
+FLAGS = {0x00: 'no flag armed (still arming, or held back after a reset)',
+         0x04: 'stage 0 (DRAW2 alone, no ladder flag), or a higher stage still arming',
+         0x3c: 'stage 4 (local input, no effects)', 0x7c: 'stage 5 or 6 (effects armed; 6 adds only the phone\'s text rows)',
          0xfc: 'stage 7 (Global Pulse armed)'}
+# The words main takes: `state`, or the stage to store and arm.
+WORDS = ('state', '0', '4', '5', '6', '7')
 
 
 def config():
@@ -65,7 +74,7 @@ async def arm(host, port, token, stage):
 
 
 def main(argv):
-    if len(argv) != 1 or argv[0] not in ('state', '4', '5', '6', '7'):
+    if len(argv) != 1 or argv[0] not in WORDS:
         print(__doc__)
         return 64
     host, port, token = config()

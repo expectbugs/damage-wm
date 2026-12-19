@@ -3,6 +3,7 @@ package wm.damage.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -54,10 +55,10 @@ class V7ActsVectorsTest {
         }
         var d: Path? = Path.of(System.getProperty("user.dir")).toAbsolutePath()
         while (d != null && !Files.isDirectory(d.resolve("firmware/vectors"))) d = d.parent
-        val repo = d?.resolve("firmware/vectors") ?: return
+        val repo = d?.resolve("firmware/vectors") ?: fail("no firmware/vectors above ${System.getProperty("user.dir")}")
         val committed = Files.list(repo).use { s -> s.filter { it.fileName.toString().startsWith("v7-acts-") }.toList() }
             .associate { it.fileName.toString().removeSuffix(".json") to Json.parseToJsonElement(Files.readString(it)).jsonObject }
-        if (committed.isEmpty()) { println("V7ActsVectorsTest: no v7-acts input committed yet"); return }
+        if (committed.isEmpty()) fail("no v7-acts input in $repo: the writer's ${vecs.size} are committed there (DAMAGE_V7_ACTS writes them)")
         assertEquals(vecs.map { it["name"]!!.jsonPrimitive.content }.toSet(), committed.keys, "the committed v7-acts inputs are the writer's")
         for (v in vecs) {
             val name = v["name"]!!.jsonPrimitive.content

@@ -439,7 +439,7 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), out.problems, "the simulator disagrees with the firmware C:\n" + out.problems.joinToString("\n"))
     }
 
-    /** Stage VW: every file of the project's sets (`v1-` to `v7-`) whose `features` is a list names 0x11fdff, the image
+    /** Every file of the project's sets (`v1-` to `v7-`) whose `features` is a list names 0x11fdff, the image
      *  planned for his glasses, so the fork's runner and this class play it on that build — or is one of
      *  [KEEP_WITHOUT_C5D], those that answer otherwise on it by design (and so do not name it). A new file whose list
      *  misses the word fails here. Any folder: the fuzz's files (`fuzz*`) are not the project's sets. */
@@ -449,7 +449,7 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), problems, "features lists:\n" + problems.joinToString("\n"))
     }
 
-    /** Stage VW2: likewise every such list names 0x13fdff, the image's build with the fall (bit 17), or is one of
+    /** Likewise every such list names 0x13fdff, the image's build with the fall (bit 17), or is one of
      *  [KEEP_WITHOUT_C5F], the six that answer otherwise on it by design; a new file whose list misses it fails here. */
     @Test
     fun everyListNamesTheFallsBuildButSix_VW2() {
@@ -1139,8 +1139,8 @@ class ConformanceVectorTest {
     }
 
     /** [vec]'s "intent" (written by `make_vectors.py`): each entry names a message by step and op, the code it is meant to
-     *  get (0 taken, else the refusal's reason) and, for a taken case, its last step ("to"). The model is run at the
-     *  vector's first set on both lenses: each message's code must be the entry's, and where the step is filled the C's
+     *  get (0 taken, else the refusal's reason) and, for a taken case, the last step of its changed-pixel window ("to").
+     *  The model is run at the vector's first set on both lenses: each message's code must be the entry's, and where the step is filled the C's
      *  (its "rc", and its "ref" for the step's last refused message) too; a taken case must change a pixel of the picture
      *  (the filled "P" where the step is filled, else the model's) at one of its steps, unless the entry says why it draws
      *  nothing ("still"); every engine message (modes 26, 27) has an entry and every other message is taken. */
@@ -1239,7 +1239,7 @@ class ConformanceVectorTest {
         /** §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay) — the image planned for his glasses. */
         const val C5D_FEATURES = 0x11FDFF
         /** §12.13 (AK1aF; the lead, D60 (3)): the sets every v7 input lists — bits 14 and 15, with 16, with 16 and 20 (decay),
-         *  with 16, 17 and 20 (the fall too, stage VW2), all four §12 bits. */
+         *  with 16, 17 and 20 (the fall too), all four §12 bits. */
         val V7_INPUT_SETS = listOf(0xFDFF, 0x1FDFF, C5D_FEATURES, C5F_FEATURES, C5_FEATURES)
         /** Stage AK1b-1: the sets a v7 input that holds BURN lists — the builds with bit 16. */
         val V7_BURN_SETS = listOf(0x1FDFF, C5D_FEATURES, C5F_FEATURES, C5_FEATURES)
@@ -1248,7 +1248,7 @@ class ConformanceVectorTest {
         /** §12.10: 0x11fdff with bit 17 (the fall) — the set a build with model 3 reports; a v7 input that holds model 3 lists it alone. */
         const val C5F_FEATURES = 0x13FDFF
         val V7_FALL_SETS = listOf(C5F_FEATURES)
-        /** Stage VW: the files whose lists do not name [C5D_FEATURES] — each answers otherwise on it (measured: the fork's
+        /** The files whose lists do not name [C5D_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x11fdff, its filter off), by design. */
         val KEEP_WITHOUT_C5D = mapOf(
             "v5-pieces-old" to "it sends `src` 16, a value bit 14 defines (§12.13)",
@@ -1259,7 +1259,7 @@ class ConformanceVectorTest {
             (listOf("v7-fall-old", "v7-fall-old-fold-a", "v7-fall-old-fold-b", "v7-fall-new", "v7-order-fall", "v7-budget-fall") +
                 listOf(352, 480).flatMap { h -> listOf("v7-acts-shatter-$h", "v7-acts-shatter-$h-late") })
                 .associateWith { "model 3 is refused 5 on a build without bit 17, which 0x11fdff lacks (§12.10)" }
-        /** Stage VW2: the files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
+        /** The files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x13fdff, its filter off), by design. */
         val KEEP_WITHOUT_C5F = KEEP_WITHOUT_C5D.filterValues { !it.startsWith("model 3 is refused") } +
             ("v7-order-fall-c5d" to "it sends model 3 as a refused value, which bit 17 defines (§12.10)")

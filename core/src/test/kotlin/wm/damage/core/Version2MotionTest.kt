@@ -529,7 +529,7 @@ class Version2MotionTest {
         // MUS-V1aF: the bars beside the Wipe and the card's bar, one set; MUS-V1b: Meter alone and beside the Wipe and the card's bar;
         // MUS-V1c: Pulse alone and beside the Wipe and the card's bar; then Depth spectrum, Rain in tempo and the speaker ring, each
         // alone and beside the Wipe and the card's bar
-        val mml = 23                                        // v5-mml-bar, -chain, -scope, -scope-chain, -pass, -pass-chain, -bar-scope, -wipe, -wipe-chain, -bars, -bars-mirror, -bars-chain, -bars-wipe, -meter, -meter-wipe, -pulse, -pulse-wipe, -depth, -depth-wipe, -ring, -ring-wipe, -rain, -rain-wipe
+        val mml = 23                                        // v5-mml-bar, -chain, -scope, -scope-chain, -pass, -pass-chain, -bar-scope, -wipe, -wipe-chain, -bars, -bars-mirror, -bars-chain, -bars-wipe, -meter, -meter-wipe, -pulse, -pulse-wipe, -depth, -depth-wipe, -rain, -rain-wipe, -ring, -ring-wipe
         // C3 DW-3: the wheel's acts (in `acts()`) and the hand-made v5-dw-fire (its programs pinned by [theWheelsProgramsInVDwFireAreTheProductsBytes_DW3])
         val dw = ShipVectors.wheelActs().size
         // C3 DM-2a: Main's Matrix act (in `acts()`) and the hand-made v5-dm-rain-fire (its programs pinned by [mainsMatrixPansInVDmRainFireAreTheProductsBytes_DM2a])
