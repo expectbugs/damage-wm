@@ -26260,12 +26260,14 @@
    ]
   ],
   "tests": [
-   "*MusicPulseTest.theOneTable*"
+   "*MusicPulseTest.theOneTable*",
+   "*MusicRingTest.theOneTableLands*"
   ],
   "expect": [
-   "theOneTableLandsEveryStepOnTheOneFunctionsPose"
+   "MusicPulseTest.theOneTableLandsEveryStepOnTheOneFunctionsPose",
+   "MusicRingTest.theOneTableLandsEveryStepOnTheOneFunctionsPose"
   ],
-  "note": "V1c: the j = 0 pose the near end — a small |D| rounds the table off the poses (or divides by 0) Re-pointed on poseSeg, the one table rule Pulse's segment now calls.",
+  "note": "V1c: the j = 0 pose the near end — a small |D| rounds the table off the poses (or divides by 0) Re-pointed on poseSeg, the one table rule Pulse's segment now calls. [re-pointed by SC21: the speaker ring's table test joins, the same poseSeg edit V2b-ring-far-end ran a second time]",
   "from": "MUS-V1c"
  },
  {
@@ -30625,24 +30627,6 @@
   "from": "MUS-V2b"
  },
  {
-  "id": "V2b-ring-far-end",
-  "file": "windows/music/MusicMotion.kt",
-  "edits": [
-   [
-    "val q0 = if (2 * qT >= PulseViz.POSES) 0 else PulseViz.POSES\n        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * n), IntArray(n)",
-    "val q0 = if (2 * qT >= PulseViz.POSES) PulseViz.POSES else 0\n        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * n), IntArray(n)"
-   ]
-  ],
-  "tests": [
-   "*MusicRingTest.theOneTableLands*"
-  ],
-  "expect": [
-   "theOneTableLandsEveryStepOnTheOneFunctionsPose"
-  ],
-  "note": "MUS-V2b (rulings 3, 4): the j = 0 pose the near end: the table cannot reach the poses the stretch shows Re-pointed on poseSeg, the one table rule the ring's segment now calls.",
-  "from": "MUS-V2b"
- },
- {
   "id": "V2b-ring-word",
   "file": "windows/music/MusicMotion.kt",
   "edits": [
@@ -30893,5 +30877,23 @@
   ],
   "note": "a beatless track's search misses a fall that starts at the place itself (the walk's answer differs)",
   "from": "MUS-V2F"
+ },
+ {
+  "id": "SC21-every-delivery-journaled-a-release",
+  "file": "bastion/RemoteBastion.kt",
+  "edits": [
+   [
+    "if (kind == AlertDelivery.Kind.RELEASE)",
+    "if (true)"
+   ]
+  ],
+  "tests": [
+   "*QuietHoldTest*"
+  ],
+  "expect": [
+   "aNormalRaiseIsHeldAndReleasedOnceUrgentPasses"
+  ],
+  "note": "CONTRACT.md §7.4 / the morning journal: only a release is journaled \"quiet hours over\" — an urgent delivery inside quiet hours is not",
+  "from": "SC21"
  }
 ]
