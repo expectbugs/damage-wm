@@ -1164,7 +1164,7 @@ The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
 C3, 12–13 C4); §12's bits 14–17 are modeled; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
-where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17, which no build reports yet). C2's guards are under
+where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17, which the glasses' build does not report; a fork build on a branch does, `0x13fdff`). C2's guards are under
 "Review hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
@@ -1393,7 +1393,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   and the later track that waits out a move (§12.8) — bit 14; SHRINK's carry, row profile and quiver — bit 15; BURN
   (verb 8: a fire front rising from the bottom) — bit 16; 15 and 16 each with 14 (`GlassFirmwareSim.FEATURE_FLOW`,
   `FEATURE_SQUEEZE`, `FEATURE_BURN`); PIECES model 3 (the fall, bit 17: `EffectsSim.Fall`, the DSL's model-3 fields,
-  `FEATURE_FALL`); its seven v7 inputs wait for the fork's fill. Melt, Wobble, Fire, Squeeze-pop and Shatter (the
+  `FEATURE_FALL`); its seven v7 files and Shatter's four were filled by the fork's runner on the build reporting `0x13fdff`
+  (`v7-order-fall-c5d` on `0xdff`, where model 3 is refused). Melt, Wobble, Fire, Squeeze-pop and Shatter (the
   transitions, below) name them, only where the session reports their bits (`FIRMWARE.md` §12.11);
   no scroll effect names these pieces.
   The v7 set (51 files: vacate, profile, flow old and new, after, shrink path and profile, burn, fall old and new,

@@ -36,7 +36,8 @@ changes only with a contract-version bump.
   later bits are added with their features; the C1 candidate reports `0x1ff`, §5.1; bit 10 local input, §6.8;
   bit 11 the effects build, §7.9 — a C3 build reports `0xdff`, bit 9 still out; bit 12 text rows and bit 13 Pulse, §8.7
   — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze and 16 BURN, §12.10, and bit 20 decay, §14.9, built in
-  the fork's candidate; contract, not built: bit 17 the fall, §12.10, bits 18 TILES and 19 LINES, §13.10, and bits
+  the fork's candidate; bit 17 the fall, §12.10, built on a fork branch for the image after it (`0x13fdff`);
+  contract, not built: bits 18 TILES and 19 LINES, §13.10, and bits
   21 `flap`, 22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
   every one reports `0x1fffdff`). A response without
   field 110 is upstream g2flash. Nothing is ever gated on a token that could be dropped for space
@@ -3638,7 +3639,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
-## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble, Fire and Squeeze-pop; bit 17 modeled on the phone and played there as Shatter, not built in the fork)
+## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble, Fire and Squeeze-pop; bit 17 modeled on the phone and played there as Shatter, built on a fork branch for the image after the candidate, features `0x13fdff`)
 
 §12 is the contract for the first engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B1-spec.md` §1–§2.5 and `ANIM-A-spec.md` §2.3): Melt, Wobble, Fire,
@@ -3650,7 +3651,7 @@ carry, a row profile and a quiver, and writes its columns through a column map (
 meet a moving in-place track when it **waits out the move** (§12.8). Every piece is a version-2 verb of an OWN program,
 gated by EFFECTS as C3's are: four capability bits (14–17), no flag bit, telemetry field, reason or ladder stage, no new
 call site, thread, allocation or kept state. Grades as §7: **V-src** read in the fork's C (`private/wt/cfw-c4`, branch
-`c4` at `958075f`), **I** inferred or modeled; nothing here is measured. §12.12's examples are not normative bytes.
+`c4` at `958075f`), **I** inferred or modeled; nothing here is measured but §12.15's model 3 row. §12.12's examples are not normative bytes.
 
 ### 12.1 What §12 carries, and the facts it stands on
 
@@ -4070,7 +4071,7 @@ every step and, where it is in place, as a `"pair"` (two wake schedules, the sam
 | `v7-shrink-path` | the column map against the pixel-at-a-time writer (the host door): every `v5-shrink` input and Warp's out half at 288, 352, 416 and 480; odd l, odd Wa, every anchor, W = 1 and Wa − 1, G dimming |
 | `v7-shrink-profile` | a bell and a ramp profile; the clamp at Wa; W → 0; the carry in a PLAY-AFTER continuing an out half; 0x11 at anchors left and right with the bowing edge, and on the height axis; the quiver at flat runs of 1, 2 and 3 steps, two runs in one table, dxL 0, outside the segment's steps; folds across the hold; refusals: a profile with the height scaled or the width unscaled, dxL 64, dxL without 0x11, dxR on a per-lens track (12), opt bits 2–7, aux0 without opt bit 1 (5) |
 | `v7-burn` | the five bands at every step; embers at density 0 and 255; fl 1 and 2 across a φ boundary; Tmax 0; S 0; kw 1 and past NL; a ragged edge; the carry in a PLAY-AFTER; the below source 0x10 with its ramp; per lens; odd Wa (the last line a nibble); y = dy = 32,767 with R 4,095 (h 69,629, held in 32 bits, §12.15); the none-backdrop exception taken and two BURN segments in a track (2); refusals: kind 1, BURN without OWN and in a SET, a falling ease, w1 bits 12–15, an opt bit other than 7 (5), 0x11, a level with a ramp byte, fl 0, kw 0 with Tmax ≥ 1, an odd left edge, y or dy < 0 (12) |
-| `v7-fall-old` | model 3 layer old: A 0 and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096, x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across a band's start; a staggered gravity table with a level ramp (the level read at min(t, n')); f1 = 0 (no move: a later track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096 and x at an area edge (Dy past s16, saturated, §12.15); refusals: model 3 without bit 17, aux1 bits 2–6 without bit 7, h1 on model 2 (5); f0 ≠ 0, dxL 4,097, dxL < 0, dy < 0, x outside the area, y 256, dxR on a per-lens track, stagger ≥ steps (12) |
+| `v7-fall-old` | model 3 layer old: A 0 and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096, x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across a band's start; a staggered gravity table with a level ramp (the level read at min(t, n')); f1 = 0 (no move: a later track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096 and x at an area edge (Dy past s16, saturated, §12.15); refusals: aux1 bits 2–6 without bit 7, h1 and aux1 bits 2–7 on model 2 (5); f0 ≠ 0, f1 < 0, dxL 4,097, dxL < 0, dy < 0, x outside the area (either lens's), y 256, dxR on a per-lens track, stagger ≥ steps, a later track over a move that does not wait it out (12). Model 3 without bit 17 (5) is `v7-order-fall-c5d`'s, on the builds without it: a file listing `0x13fdff` alone cannot hold it |
 | `v7-fall-new` | model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps and on a level ramp, over a level backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dy past s16, saturated, §12.15); `src` not 0 (12) |
 | `v7-order` | one refusal per reason in §12.9's order, each new check at its place; verbs 7 and 8 and model 3 on builds without their bits (5); each unused field of FLOW and BURN (5) |
 | `v7-budget` | for each new term (FLOW old, FLOW new, BURN, SHRINK with a profile, model 3 with and without edges) a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (two sizes are refused 2, §5.5, before the budget is judged) |
@@ -4103,13 +4104,14 @@ tracks, generated to keep the fold condition (§7.2) — the fold invariant (§7
 | FLOW | 3–5 KB | — (each line's offsets worked out as the line is reached) | — | a `noinline` sibling of `damage_pieces_old` under `damage_effects_paint`, its frame no larger than the deepest sibling's |
 | SHRINK's carry, profile, quiver; the column map | 1.5–2.5 KB | the scratch: the drop positions (640 × 2 B) | — | as above (`damage_shrink`'s own) |
 | BURN | 3–4 KB | — (each line's h and T worked out as the line is reached, h in 32 bits) | — | as above |
-| PIECES model 3 | 2–3.5 KB | `eng_piece` (C3's) for a band's cuts a row | — | as above (`damage_pieces_old`'s own) |
+| PIECES model 3 | 4,404 B measured (the appended block 147,648 → 152,052 B, 223,976 B of headroom left; modeled 2–3.5 KB) | `eng_piece` (C3's) for a band's cuts a row; the context unchanged at 15,876 B (measured) | — | functions of its own (measured): layer old 320 B, layer new 240 B, the cut helper 100 B; the deepest chain under the copy hook 968 B (936 B on the build before it); the display task's worst path stays 1,916 of 2,048 B, the engine thread's 1,588 B |
 | **§12** | **≈ 11–17 KB** of the 236,972 B headroom (C4 F2, `C4-F2-built.md` §6) | **+1,120 B** (one scratch of 1,280 B, less 160 B of `eng_marks`: 14,756 → 15,876 B, M in the target object, `ANIM-AF1X-built.md` §3) | an act's programs, tables and profiles ≈ 0.4–1.0 KB inside its 2 KiB slot | the display task's worst stays the stock copy's 1,916 of 2,048 B (`tools/verify.py` step 7 pins it; telemetry 41 ≥ 132 on glass) |
 
 An offset kept in a 2-byte entry is saturated (O, Dx and Dy to s16): a saturated value lies past the area as the exact
 one does, so it draws the same pixels. BURN's h is held in 32 bits (at most 69,629) and is not saturated.
 
-All inside `ANIM-B1-spec.md` §1's ceiling (code ≤ 24 KB, context ≤ +1.5 KB a lens, the paint path ≤ 1,100 B, every
+Model 3's row is measured on the fork's build with bit 17 (its two reviews; the host build at `-O2`); the other rows
+are modeled. All inside `ANIM-B1-spec.md` §1's ceiling (code ≤ 24 KB, context ≤ +1.5 KB a lens, the paint path ≤ 1,100 B, every
 designed program ≥ 20 % under the cap, an act inside its slot). The heap's fields 8 and 28 are read before the sitting
 (D28). Field 34 per verb on the glasses decides the periods.
 
