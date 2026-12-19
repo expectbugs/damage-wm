@@ -10769,8 +10769,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            windowFront()?.let { f -> if (stagedFor?.second != f.id) return",
-    "            windowFront()?.let { f -> if (false) return"
+    "            if (f != null && stagedFor?.second != f.id) return",
+    "            if (f != null && false) return"
    ]
   ],
   "tests": [
@@ -10779,7 +10779,7 @@
   "expect": [
    "aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a"
   ],
-  "note": "the spec §6: a staging the view in front no longer matches is kept — the new level is never staged",
+  "note": "the spec §6: a staging the view in front no longer matches is kept — the new level is never staged [re-pointed by SCR-S4b G2: notKept reads the front once, then a document of another model]",
   "from": "K12S3a"
  },
  {
@@ -29540,8 +29540,8 @@
   "file": "windows/tmux/TmuxGlasses.kt",
   "edits": [
    [
-    "onPastEnd = { leaveHistory() }, local = true,",
-    "onPastEnd = { leaveHistory() }, local = false,"
+    "onPastEnd = if (live) null else ({ leaveHistory() }), local = true,",
+    "onPastEnd = if (live) null else ({ leaveHistory() }), local = false,"
    ]
   ],
   "tests": [
@@ -29550,7 +29550,7 @@
   "expect": [
    "aHistoryIsBoundAtStage6AndItsNotchesAreDrawnByTheGlasses"
   ],
-  "note": "FIRMWARE.md §7.11 \"A document\": Tmux's history may be bound — at ladder stage 6 its notches are the glasses' [re-pointed by SCR-S3-F1: the history is local from its entry, its wait an unbound reason]",
+  "note": "FIRMWARE.md §7.11 \"A document\": Tmux's history may be bound — at ladder stage 6 its notches are the glasses' [re-pointed by SCR-S3-F1: the history is local from its entry, its wait an unbound reason] [re-pointed by SCR-S4b: LIVE and the pre-join history share one model]",
   "from": "SCR-S4a"
  },
  {
@@ -29562,8 +29562,12 @@
     "typealias TmuxWindow = TmuxGlasses\nprivate val ONE_HISTORY_MODEL = wm.damage.core.shell.DocModel()\n"
    ],
    [
-    "        val model = DocModel()\n    }\n    private var hist: Hist? = null\n",
-    "        val model = ONE_HISTORY_MODEL\n    }\n    private var hist: Hist? = null\n"
+    "        var model: DocModel = DocModel(),\n",
+    "        var model: DocModel = ONE_HISTORY_MODEL,\n"
+   ],
+   [
+    "if (answer != null) { h.answered = true; if (h.model === liveModel) h.model = DocModel() }",
+    "if (answer != null) { h.answered = true; if (h.model === liveModel) h.model = ONE_HISTORY_MODEL }"
    ]
   ],
   "tests": [
@@ -29572,7 +29576,7 @@
   "expect": [
    "aSecondHistoryIsANewStagingAndTheFirstLeaves"
   ],
-  "note": "FIRMWARE.md §7.11 \"A document\": a fresh DocModel for each history, so another session's history of the same line count is a new staging and the first leaves the map, never the first's rows offered again",
+  "note": "FIRMWARE.md §7.11 \"A document\": a fresh DocModel for each history, so another session's history of the same line count is a new staging and the first leaves the map, never the first's rows offered again [re-pointed by SCR-S4b: LIVE and the pre-join history share one model] [re-pointed by SCR-S4b F1: the live pane a document only where bound lists are in force]",
   "from": "SCR-S4a"
  },
  {
@@ -29598,7 +29602,7 @@
   "file": "windows/tmux/TmuxGlasses.kt",
   "edits": [
    [
-    "unbound = { if (h.answered) null else \"the PC's lines are not in yet\" })",
+    "unbound = { if (h.answered || live && h.quiet) null else \"the PC's lines are not in yet\" })",
     "unbound = { null })"
    ]
   ],
@@ -29606,18 +29610,17 @@
    "*TmuxHistoryRowsShellTest*"
   ],
   "expect": [
-   "theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin",
-   "aHistoryLeftBeforeTheAnswerLandedStagesNothing"
+   "theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin"
   ],
-  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux offers a history once the PC's answer has landed or ended): bound before the PC's lines join, the pane's own lines are staged at the entry and again after the join; pin (a) sees the staging before the answer [re-pointed by SCR-S3-F1: the wait is the history's unbound reason, said]"
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux offers a history once the PC's answer has landed or ended): bound before the PC's lines join, the pane's own lines are staged at the entry and again after the join; pin (a) sees the staging before the answer [re-pointed by SCR-S3-F1: the wait is the history's unbound reason, said] [re-pointed by SCR-S4b: LIVE and the pre-join history share one model] (a history entered from a quiet LIVE is bound before the join by design, so the pin that starts from a busy pane carries it)"
  },
  {
   "id": "S4a-capture-failure-never-binds",
   "file": "windows/tmux/TmuxGlasses.kt",
   "edits": [
    [
-    "{ h.said = said; h.answered = true }",
-    "{ h.said = said }"
+    "h.said = said; h.answered = true\n",
+    "h.said = said\n"
    ]
   ],
   "tests": [
@@ -29626,15 +29629,15 @@
   "expect": [
    "whereTheCaptureFailsTheHistoryBindsOnThePanesOwnLines"
   ],
-  "note": "FIRMWARE.md §7.11 \"A document\": every way the PC's answer ends sets the flag; a failed capture that left it unset would leave a history that never binds while its lines stand (pin (c))"
+  "note": "FIRMWARE.md §7.11 \"A document\": every way the PC's answer ends sets the flag; a failed capture that left it unset would leave a history that never binds while its lines stand (pin (c)) [re-pointed by SCR-S4b: LIVE and the pre-join history share one model] [re-pointed by SCR-S4b F1: the live pane a document only where bound lists are in force]"
  },
  {
   "id": "S4a-landing-never-binds",
   "file": "windows/tmux/TmuxGlasses.kt",
   "edits": [
    [
-    "                    if (answer != null) h.answered = true\n",
-    ""
+    "if (answer != null) { h.answered = true; if (h.model === liveModel) h.model = DocModel() }",
+    "if (answer != null) { if (h.model === liveModel) h.model = DocModel() }"
    ]
   ],
   "tests": [
@@ -29643,7 +29646,7 @@
   "expect": [
    "theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin"
   ],
-  "note": "FIRMWARE.md §7.11 \"A document\": the PC's answer laid out sets the flag; without it the joined history is never staged (pin (b))"
+  "note": "FIRMWARE.md §7.11 \"A document\": the PC's answer laid out sets the flag; without it the joined history is never staged (pin (b)) [re-pointed by SCR-S4b: LIVE and the pre-join history share one model] [re-pointed by SCR-S4b F1: the live pane a document only where bound lists are in force]"
  },
  {
   "id": "AK2b-shatter-bit17-off",
@@ -30895,5 +30898,267 @@
   ],
   "note": "CONTRACT.md §7.4 / the morning journal: only a release is journaled \"quiet hours over\" — an urgent delivery inside quiet hours is not",
   "from": "SC21"
+ },
+ {
+  "id": "S4b-live-is-the-canvas",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "private fun liveIsCanvas(): Boolean = frame.let { it == null || it.alternate } || services?.boundListsInForce() != true",
+    "private fun liveIsCanvas(): Boolean = true"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "aQuietLivePaneIsBoundAndItsFirstNotchUpIsTheGlasses",
+   "theHandOverKeepsLivesStagingUntilThePCsLinesJoin",
+   "whereBoundListsBeginTheLivePaneIsADocumentAtItsNextRender"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux's live pane): LIVE on the normal screen is a document, so a quiet pane is bound and its first notch up is the glasses'; the canvas form (the form below stage 6) is never bound [re-pointed by SCR-S4b F1: the live pane a document only where bound lists are in force]",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4b-live-not-local",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "stepLines = { HIST_STEP }, local = true,\n            unbound = { if (liveBusy())",
+    "stepLines = { HIST_STEP }, local = false,\n            unbound = { if (liveBusy())"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "aQuietLivePaneIsBoundAndItsFirstNotchUpIsTheGlasses"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux's live pane): LIVE is local, so a quiet pane's notches are the glasses'",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4b-busy-pane-bound",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "unbound = { if (liveBusy()) \"the pane changed within ${LIVE_QUIET_MS / 1000} s\" else null })",
+    "unbound = { null })"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "aBusyPaneIsUnboundSaidOnceAndBoundAgainOnceQuiet"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux's live pane): a pane that changed within Tmux's own pace is unbound, said, and the phone draws it — never a staging per capture",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4b-hand-over-new-model",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "h = Hist(liveModel)",
+    "h = Hist(DocModel().also { it.topLine = liveModel.topLine })"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "theHandOverKeepsLivesStagingUntilThePCsLinesJoin"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux's live pane): from LIVE until the PC's lines join, LIVE and the history are one document — LIVE's model handed over, so LIVE's staging holds through the first notch",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4b-pre-join-end-hook",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "onPastEnd = if (live) null else ({ leaveHistory() })",
+    "onPastEnd = { leaveHistory() }"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "theHandOverKeepsLivesStagingUntilThePCsLinesJoin"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux's live pane): the pre-join history has no end hook, so every line is counted and the staging LIVE made still matches",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4b-no-freeze",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "Level_.LIVE -> liveShown?.let { if (liveModel.topLine != liveTop) enterHistory(it) }",
+    "Level_.LIVE -> liveShown?.let { if (liveModel.topLine != liveTop) enterHistory() }"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "theHandOverKeepsLivesStagingUntilThePCsLinesJoin"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux's live pane): the first notch up freezes the lines LIVE showed and enters the history on them, in LIVE's model",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4b-no-fresh-model-at-join",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "if (answer != null) { h.answered = true; if (h.model === liveModel) h.model = DocModel() }",
+    "if (answer != null) { h.answered = true }"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "theHandOverKeepsLivesStagingUntilThePCsLinesJoin"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux's live pane): once the PC's answer is laid out the history is a document of its own: a fresh model, its level, its end hook [re-pointed by SCR-S4b F1: the live pane a document only where bound lists are in force]",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4bF-live-document-below-stage-6",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "|| it.alternate } || services?.boundListsInForce() != true",
+    "|| it.alternate }"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "belowStage6TheLivePanesBytesAreAsTheyWere",
+   "whereBoundListsEndTheLivePaneIsTheCanvasAtItsNextRender"
+  ],
+  "note": "TMUX.md §3.3, FIRMWARE.md §7.11 (Tmux's live pane): a document only where the shell says bound lists are in force; below ladder stage 6 the live pane, its first notch up and its history are the canvas's in every byte",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4bF-bound-lists-answer-inverted",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "override fun boundListsInForce(): Boolean = windowRowsInForce()",
+    "override fun boundListsInForce(): Boolean = !windowRowsInForce()"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "belowStage6TheLivePanesBytesAreAsTheyWere",
+   "aQuietLivePaneIsBoundAndItsFirstNotchUpIsTheGlasses",
+   "whereBoundListsEndTheLivePaneIsTheCanvasAtItsNextRender",
+   "whereBoundListsBeginTheLivePaneIsADocumentAtItsNextRender"
+  ],
+  "note": "CONTRACT.md §11.3 ShellServices.boundListsInForce(): the shell answers it from the check it makes before it offers a window's document (ladder stage 6's bound lists)",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4bF-form-keyed-on-the-content",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "|| it.alternate } || services?.boundListsInForce() != true",
+    "|| it.alternate } || liveFor == null && services?.boundListsInForce() != true"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "whereBoundListsEndTheLivePaneIsTheCanvasAtItsNextRender"
+  ],
+  "note": "CONTRACT.md §11.3 ShellServices.boundListsInForce() (Tmux's live pane): the form follows a change of the shell's answer at the next render, never kept from the content it last showed",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4bF-canvas-keeps-the-document",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "            liveShown = null\n            liveFor = null\n            return WindowView.CanvasView(",
+    "            return WindowView.CanvasView("
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "whereBoundListsEndTheLivePaneIsTheCanvasAtItsNextRender"
+  ],
+  "note": "TMUX.md §3.3 (Tmux's live pane): the canvas keeps nothing of the document — a document after it is a fresh model, never the earlier one's",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4bF-busy-pane-the-canvas",
+  "file": "windows/tmux/TmuxGlasses.kt",
+  "edits": [
+   [
+    "|| it.alternate } || services?.boundListsInForce() != true",
+    "|| it.alternate } || services?.boundListsInForce() != true || liveBusy()"
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*"
+  ],
+  "expect": [
+   "aBusyPaneIsUnboundSaidOnceAndBoundAgainOnceQuiet",
+   "aBusyPanesCaptureAtStage6CostsAtMost700B"
+  ],
+  "note": "TMUX.md §3.3 (Tmux's live pane at ladder stage 6): a busy pane stays the document, unbound — one form, no switch at a busy or quiet edge",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4bG-doc-staging-kept-for-another-model",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (f == null) docReplaced(ms)?.let { return it }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*",
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aCaptureWhileLivesStagingIsWrittenEndsThatStaging",
+   "aFigureEndsTheStagedLines_S2a"
+  ],
+  "note": "FIRMWARE.md §8.9/§7.11: a document's staging goes when its window, at the staged level, shows a document of another model with no list in front (a busy pane's newer capture: no piece of it after the one in flight)",
+  "from": "SCR-S4b"
+ },
+ {
+  "id": "S4bG-doc-staging-dropped-for-the-same-model",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            return if (v.model.lines !== id.model) \"${id.words()} shows a document of another model: its staging goes\" else null",
+    "            return \"${id.words()} shows a document of another model: its staging goes\""
+   ]
+  ],
+  "tests": [
+   "*TmuxHistoryRowsShellTest*",
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aFigureEndsTheStagedLines_S2a"
+  ],
+  "note": "FIRMWARE.md §7.11: the same model keeps its staging while it is unbound (a figure's frame in view)",
+  "from": "SCR-S4b"
  }
 ]
