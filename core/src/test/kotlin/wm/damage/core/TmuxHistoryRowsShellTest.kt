@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
+import wm.damage.core.local.BoundList
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.WindowView
 import wm.damage.core.shell.composeContent
@@ -700,19 +701,30 @@ class TmuxHistoryRowsShellTest {
         } finally { r.onImage = null; t.close() }
     }
 
-    /** RIGHT's notifies of a fire — its report (field 115, `FIRMWARE.md` §6.5) and its motion's bodies (field 114, §5.8) —
-     *  held back from [hold] and handed over, in their order, at [release]: the link's answers still on their way. */
-    private class Reports(private val r: WindowListShellTest.Rig) {
+    /** A notch the glasses take while the phone hears nothing of it yet: RIGHT's notifies of the fire — its report (field
+     *  115, `FIRMWARE.md` §6.5) and its motion's bodies (field 114, §5.8) — are held, and the stock message, which the link
+     *  carries after the report (§6.7 P2), is not yet handed in. [release] hands them over in the link's order: the
+     *  reports, then the stock message, then the bodies. */
+    private class Unheard(private val r: WindowListShellTest.Rig, private val eventId: Int) {
         private val held = ArrayList<Pair<Arm, ByteArray>>()
-        private var holding = false
+        private var holding = true
         init {
-            r.t.onNotify = { a, p -> synchronized(held) { if (holding && isFireNotify(p)) { held += a to p; null } else p } }
+            r.t.onNotify = { a, p -> synchronized(held) { if (holding && kind(p) != null) { held += a to p; null } else p } }
+            val now = r.vt.millis()
+            for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, eventId.toLong(), 0, now)
         }
-        fun hold() = synchronized(held) { holding = true }
-        /** The notifies held, delivered atomically with the hold's end (no late one is left out); how many. */
-        fun release(): Int = synchronized(held) { holding = false; for ((a, p) in held) r.t.deliver(a, p); held.size.also { held.clear() } }
-        private fun isFireNotify(p: ByteArray) = StartRig.sid(p) == SettingsMsg.SID &&
-            StartRig.body(p).let { DamageMsg.parseApplied(it) != null || DamageMsg.parseMotion(it) != null }
+        /** The fire's notifies and its stock message delivered atomically with the hold's end; the reports held. */
+        fun release(): Int = synchronized(held) {
+            holding = false
+            val reports = held.filter { kind(it.second) == 115 }
+            for ((a, p) in reports) r.t.deliver(a, p)
+            r.t.ringStockForTest(BoundList.stockEvent(eventId)!!)
+            for ((a, p) in held) if (kind(p) == 114) r.t.deliver(a, p)
+            held.clear()
+            reports.size
+        }
+        private fun kind(p: ByteArray): Int? = if (StartRig.sid(p) != SettingsMsg.SID) null else StartRig.body(p).let {
+            if (DamageMsg.parseApplied(it) != null) 115 else if (DamageMsg.parseMotion(it) != null) 114 else null }
     }
 
     /** Cache writes into [ms]'s bytes while a motion of slot 0 draws on RIGHT, from now (the rig's image hook). */
@@ -727,8 +739,8 @@ class TmuxHistoryRowsShellTest {
     }
 
     /** The open-motion pin with the capture handled on the loop BEFORE the fire's report: the glasses draw the first notch up
-     *  from LIVE's staging and a newer capture lands while RIGHT's report and the motion's bodies are still on their way; the
-     *  phone, which has not seen the notch, takes the capture at LIVE (a new model, busy), and only then do they arrive — a
+     *  from LIVE's staging and a newer capture lands while the fire's report, its stock message and the motion's bodies are
+     *  still on their way ([Unheard]); the phone, which has not seen the notch, takes the capture at LIVE (a new model, busy), and only then do they arrive — a
      *  report for a list no longer in front, which the phone applies itself. Nothing is written into the staging's bytes while
      *  the motion draws; once it has ended the phone's picture is the lenses'; his place is one notch into the newer capture's
      *  past: one notch applied, not none and not two. */
@@ -736,7 +748,6 @@ class TmuxHistoryRowsShellTest {
     fun aCaptureBeforeTheFiresReportDuringAnOpenMotion(): Unit = virtualTest {
         val t = TmuxRig(6)
         val r = t.r
-        val reports = Reports(r)
         try {
             t.session("claude", 300)
             t.up()
@@ -745,14 +756,13 @@ class TmuxHistoryRowsShellTest {
             val ms = staging(r)
             val over = writesUnderMotion(r, ms)
             t.held.holding = true              // the PC's lines on their way: the notch's own outcome first
-            reports.hold()
-            r.fire(CfwModes.EV_DOWNROLL)
+            val fire = Unheard(r, CfwModes.EV_DOWNROLL)
             r.until("the notch plays on RIGHT") { synchronized(r.sim) { r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.SLOT] != null } }
             t.session("claude", 340)
             val to = assertNotNull(t.tmux.subscribed, "a pane subscribed")
             for (l in t.tmux.listeners) l.frame(to, t.tmux.panes.getValue("claude"))
             r.until("the newer capture taken at LIVE on the loop, the report still held") { r.onLoop { r.shell.windowFront() == null && t.win.title() == "claude" } }
-            assertTrue(reports.release() >= 1, "the fire's report was held until the capture was taken")
+            assertEquals(1, fire.release(), "the fire's report was held until the capture was taken")
             r.until("the report applied: in the history") { "· history" in t.title() }
             r.settle("after the report")
             delay(2_000)
@@ -765,7 +775,7 @@ class TmuxHistoryRowsShellTest {
 
     /** The open-motion pin with the PC's lines joining on the loop BEFORE the fire's report: after the first notch up (the
      *  history on LIVE's staging, the PC's answer held) the glasses draw a second notch, and the answer is released while
-     *  RIGHT's report is still on its way — the history takes a model of its own (level 3, his place held at the first
+     *  the fire's report and its stock message are still on their way ([Unheard]) — the history takes a model of its own (level 3, his place held at the first
      *  notch) — and only then does the report arrive, for a list no longer in front, which the phone applies itself. Nothing is
      *  written into LIVE's staging while the motion draws; the phone's picture is the lenses'; his place is two notches back:
      *  the second notch applied once. */
@@ -773,7 +783,6 @@ class TmuxHistoryRowsShellTest {
     fun theJoinBeforeTheFiresReportDuringAnOpenMotion(): Unit = virtualTest {
         val t = TmuxRig(6)
         val r = t.r
-        val reports = Reports(r)
         try {
             t.session("claude", 300)
             t.up()
@@ -785,13 +794,12 @@ class TmuxHistoryRowsShellTest {
             assertEquals("claude · history −5", t.title())
             assertEquals(2, r.onLoop { t.win.levelDepth() }, "before the PC's lines: one level")
             val over = writesUnderMotion(r, ms)
-            reports.hold()
-            r.fire(CfwModes.EV_DOWNROLL)
+            val fire = Unheard(r, CfwModes.EV_DOWNROLL)
             r.until("the second notch plays on RIGHT") { synchronized(r.sim) { r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.SLOT] != null } }
             t.held.release()
             r.until("the PC's lines joined on the loop, the report still held") { r.onLoop { t.win.levelDepth() } == 3 }
             assertEquals("claude · history −5", t.title(), "his place across the join: the phone has not seen the second notch")
-            assertTrue(reports.release() >= 1, "the fire's report was held until the join")
+            assertEquals(1, fire.release(), "the fire's report was held until the join")
             r.until("the report applied") { t.title() != "claude · history −5" }
             r.settle("after the report")
             delay(2_000)
@@ -813,19 +821,28 @@ class TmuxHistoryRowsShellTest {
         try {
             t.session("claude", 300)
             t.up()
+            // the first piece of the staging's strip (a piece of 2,000 B or more) taken by RIGHT: the answers held from then,
+            // so that piece stays in flight while the capture lands
+            val hold = java.util.concurrent.atomic.AtomicBoolean(false)
+            val held = CopyOnWriteArrayList<Pair<Arm, ByteArray>>()
+            r.t.onNotify = { a, p -> synchronized(held) { if (hold.get()) { held += a to p; null } else p } }
+            r.onImage = { img -> if (!hold.get()) r.shell.windowListBinding.staging?.let { s ->
+                if (r.cacheWrite(img) && ShipVectors.cacheWrites(img).any { (o, d) -> d.size >= 2_000 && o < s.end && o + d.size > s.start }) hold.set(true) } }
             r.onLoop { r.shell.services.openWindow("tmux", "session:local:claude") }
-            var ms: ListStaging? = null
-            var rec: Any? = null
-            r.until("a piece of LIVE's staging in flight, pieces after it") { r.onLoop {
-                val c = r.shell.stageCursor
-                val b = r.shell.windowListBinding
-                if (c != null && b.staging != null && r.shell.stageInFlightRec === c.rec && b.records.any { it === c.rec } && c.next < c.pieces.size - 3) {
-                    ms = b.staging; rec = c.rec.key; true
-                } else false } }
-            val key = assertNotNull(rec).toString()
+            r.until("a piece of LIVE's strip taken, its answer held") { hold.get() }
+            r.onImage = null
+            val (ms, rec, after0) = r.onLoop {
+                val c = assertNotNull(r.shell.stageCursor, "a record part-written")
+                assertTrue(r.shell.stageInFlightRec === c.rec && r.shell.windowListBinding.records.any { it === c.rec }, "LIVE's record in flight")
+                Triple(r.shell.windowListBinding.staging, c.rec, c.pieces.size - c.next - 1)
+            }
+            val key = rec.key.toString()
+            assertTrue(after0 >= 2, "pieces after the one in flight: $after0")
             t.session("claude", 340)
             val to = assertNotNull(t.tmux.subscribed, "a pane subscribed")
             for (l in t.tmux.listeners) l.frame(to, t.tmux.panes.getValue("claude"))
+            r.until("the newer capture taken at LIVE") { r.onLoop { r.shell.windowFront() == null && t.win.title() == "claude" } }
+            synchronized(held) { hold.set(false); for ((a, p) in held) r.t.deliver(a, p) }   // atomic with the hold: no late answer is left out
             r.until("LIVE's staging dropped while the pane is busy", maxMs = 4_000) { r.onLoop { r.shell.windowListBinding.staging } !== ms }
             assertNotNull(t.doc().unbound(), "the pane still busy at the drop")
             r.settle("after the drop")
@@ -836,14 +853,14 @@ class TmuxHistoryRowsShellTest {
             val left = after.firstOrNull { "left the registry after" in it }
             val (sent, of) = assertNotNull(left, "its write ends: $after").let { s -> Regex("after (\\d+) of (\\d+) piece").find(s)!!.destructured }
             assertTrue(sent.toInt() < of.toInt(), "part-written: $left")
-            assertTrue(r.onLoop { r.shell.stage.records.values.none { it.key.toString() == key } }, "its record left the stage registry")
+            assertTrue(r.onLoop { r.shell.stage.records[rec.key] !== rec }, "its record left the stage registry")
             delay(5_000)
             r.windowBound("quiet again: staged afresh")
             val ms2 = staging(r)
             assertTrue(ms2 !== ms, "a staging of its own")
             assertEquals(r.onLoop { t.doc().lineCount() }, ms2.total, "of the newer capture's lines")
             assertTrue(r.notes("liststage").last { it.startsWith("staged") }.let { "tmux level 2" in it }, "LIVE's key")
-        } finally { t.close() }
+        } finally { r.onImage = null; r.t.onNotify = null; t.close() }
     }
 
     /** The journal's `liststage` and `stage` notes in their order ("kind: detail"), from the last `liststage` note that
