@@ -20,8 +20,8 @@ import wm.damage.core.motion.TransitionRehearsal
 import wm.damage.core.motion.Transitions
 
 /**
- * The `v7-acts` inputs (`FIRMWARE.md` §12.13): the §12 transitions in [EFFECTS] — Melt, Wobble, Fire, Squeeze-pop
- * (Shatter's inputs, which list 0x13fdff alone, join with the fork's fill of bit 17) — each act both halves at 352 and at 480, as [TransitionRehearsal] plays them on the model: the leaving picture's keyframe, the emblem
+ * The `v7-acts` inputs (`FIRMWARE.md` §12.13): the §12 transitions in [EFFECTS] — Melt, Wobble, Fire, Squeeze-pop and
+ * Shatter (whose inputs list 0x13fdff alone) — each act both halves at 352 and at 480, as [TransitionRehearsal] plays them on the model: the leaving picture's keyframe, the emblem
  * block (Squeeze-pop's burst), the records, the out PLAY in slot 2, the arriving frame in three mode-3 batches, the
  * PLAY-AFTER of the in half riding the last of them (on time) or sent alone two periods after the out half's step T
  * (late, the out half done), every wake to the in half's LAND. The programs are `Transitions.build`'s, the messages the
@@ -70,7 +70,7 @@ class V7ActsVectorsTest {
     }
 
     companion object {
-        val EFFECTS = listOf(Transitions.Effect.MELT, Transitions.Effect.WOBBLE, Transitions.Effect.FIRE, Transitions.Effect.SQUEEZEPOP)
+        val EFFECTS = listOf(Transitions.Effect.MELT, Transitions.Effect.WOBBLE, Transitions.Effect.FIRE, Transitions.Effect.SQUEEZEPOP, Transitions.Effect.SHATTER)
     }
 }
 

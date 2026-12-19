@@ -1396,8 +1396,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   `FEATURE_FALL`); its seven v7 inputs wait for the fork's fill. Melt, Wobble, Fire, Squeeze-pop and Shatter (the
   transitions, below) name them, only where the session reports their bits (`FIRMWARE.md` §12.11);
   no scroll effect names these pieces.
-  The v7 set (40 files: vacate, profile, flow old and new, after, shrink path and profile, burn, order, budget,
-  table-close, the sixteen acts (`V7ActsVectorsTest`) and their fold pairs; filled by the fork) pins the model
+  The v7 set (51 files: vacate, profile, flow old and new, after, shrink path and profile, burn, fall old and new,
+  order, budget, table-close, the twenty acts (`V7ActsVectorsTest`) and their fold pairs; filled by the fork) pins the model
   against the fork's C on both lenses at every step; the v3–v6 vectors carry the new feature sets with their
   expectations unchanged (`v5-pieces-old` and `v5-shrink` keep the sets without bit 14, §12.13); the differential
   fuzz draws them under `firmware/fuzz_vectors.py --c5a`. `ReshapeSimTest`, `BurnSimTest`, `Version2MotionTest`,
