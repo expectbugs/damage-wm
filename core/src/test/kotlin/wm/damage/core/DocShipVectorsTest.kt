@@ -23,6 +23,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import wm.damage.core.content.BookMeta
+import wm.damage.core.content.ContentProvider
 import wm.damage.core.content.LocalContent
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.ImageDecoder
@@ -363,10 +365,11 @@ internal object DocShipVectors {
     private fun picture(w: Int, h: Int) = byteArrayOf((w shr 8).toByte(), w.toByte(), (h shr 8).toByte(), h.toByte())
 
     /** A made-up drawing of a picture file's size: a disc, a block, a 1-px frame and a ramp of the lit levels. */
-    private object Drawn : ImageDecoder {
+    private class Drawn(private val tick: () -> Unit) : ImageDecoder {
         private fun u16(b: ByteArray, at: Int) = ((b[at].toInt() and 0xFF) shl 8) or (b[at + 1].toInt() and 0xFF)
         override fun size(bytes: ByteArray) = ImageDecoder.Size(u16(bytes, 0), u16(bytes, 2))
         override fun decode(bytes: ByteArray): ImageDecoder.Decoded {
+            tick()
             val w = u16(bytes, 0); val h = u16(bytes, 2)
             return ImageDecoder.Decoded(w, h, ByteArray(w * h) { i ->
                 val x = i % w; val y = i / w
@@ -400,23 +403,39 @@ internal object DocShipVectors {
          *  figure's decode, a restore), so a child of this job running is Reader's work off the rig's clock. */
         private val readerJob = SupervisorJob(base.coroutineContext[Job])
         private val readerScope = CoroutineScope(base.coroutineContext + readerJob)
-        private val core = ReaderCore(LocalContent(books), readerScope)
+        private val testThread = Thread.currentThread()
+        private val gate = Object()
+        private var holding = false
+        /** Called by Reader's work off the clock at its first read of the shelf, a book or a picture: it waits for the rig's
+         *  next hold, so it never ends inside the instant that began it (where it would race the loop's other tasks). */
+        private fun tick() { if (Thread.currentThread() !== testThread) synchronized(gate) { while (!holding) (gate as Object).wait() } }
+        private val content = object : ContentProvider {
+            val inner = LocalContent(books)
+            override fun library(): List<BookMeta> { tick(); return inner.library() }
+            override fun library(fresh: Boolean): List<BookMeta> { tick(); return inner.library(fresh) }
+            override fun openBook(id: String): Path { tick(); return inner.openBook(id) }
+            override fun invalidate(id: String) = inner.invalidate(id)
+        }
+        private val core = ReaderCore(content, readerScope)
         /** As `ReaderWindow` builds it, its record's ops on the rig's executor. */
-        val reader = ReaderGlasses(text, core, LocalWindowSource(core, MemoryRecord(ReaderCore.ACTIONS, executor = vt.recordExecutor)), readerScope, Drawn)
+        val reader = ReaderGlasses(text, core, LocalWindowSource(core, MemoryRecord(ReaderCore.ACTIONS, executor = vt.recordExecutor)), readerScope, Drawn(::tick))
         val r = WindowListShellTest.Rig(stage = 6, features = RIG_FEATURES, text = CodeFace(), extra = listOf(reader), vt = vt,
             through = { SteadyLink(it) }).also { text.t = it.ct }
         val rec = Recorder(r, name)
         init {
-            // each tick of the stepped clock waits here, on the wall, until none of Reader's work off the clock is running:
-            // each lands at the first tick after it began, whatever it took, so two dumps are alike
+            // each tick of the stepped clock lets Reader's waiting work go and waits here, on the wall, until none of it is
+            // running: each lands at the first tick after it began, whatever it took, so two dumps are alike
             r.scope.launch { while (true) { holdForIo(); delay(1) } }
         }
         private fun holdForIo() {
             val end = System.nanoTime() + 60_000_000_000L
-            while (readerJob.children.any { it.isActive }) {
-                check(System.nanoTime() < end) { "Reader's work on Dispatchers.IO still running after 60 s on the wall" }
-                Thread.sleep(1)
-            }
+            synchronized(gate) { holding = true; (gate as Object).notifyAll() }
+            try {
+                while (readerJob.children.any { it.isActive }) {
+                    check(System.nanoTime() < end) { "Reader's work on Dispatchers.IO still running after 60 s on the wall" }
+                    Thread.sleep(1)
+                }
+            } finally { synchronized(gate) { holding = false } }
         }
         fun doc(): WindowView.DocView = r.onLoop { reader.view() as WindowView.DocView }
         fun staging(): ListStaging = r.onLoop { r.shell.windowListBinding.staging } ?: error("no staging")
