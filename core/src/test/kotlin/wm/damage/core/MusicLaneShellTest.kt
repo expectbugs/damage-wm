@@ -2057,8 +2057,9 @@ class MusicLaneShellTest {
     }
 
     /** Rulings 2 and 8: Rain in tempo in Music Mode at stage 5 is the glasses' own — its strip held beside the card's
-     *  bar and alone, RIGHT's strip moving while the phone writes nothing into it, every pixel beside the held rects the truth, each
-     *  chain's stretches of their own lengths (each ending where the rain is drained); a pause ends it and RIGHT's strip is the
+     *  bar and alone, RIGHT's strip moving while the phone writes nothing into it, every pixel beside the held rects the truth (the
+     *  steps its chains start with printed: that each stretch ends where the rain is drained is `MusicRainTest`'s and the
+     *  rehearsal's to check); a pause ends it and RIGHT's strip is the
      *  phone's streaks at the paused place (the window's truth, ruling 8's look). Below stage 5 the streaks are the phone's frames. */
     @Test
     fun rainIsTheGlassesOwnInMusicModeAndThePhonesStreaksBelowStage5(): Unit = virtualTest {

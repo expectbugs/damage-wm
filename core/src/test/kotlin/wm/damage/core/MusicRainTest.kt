@@ -42,7 +42,7 @@ class MusicRainTest {
             val strip = ScopeRehearsal.strip(h)
             val b = if (bar) MusicMotion.BarLane(if (ScopeRehearsal.BAR.bottom <= strip.y) ScopeRehearsal.BAR else ScopeRehearsal.BAR.translate(0, -60), 8, 1, 200_000L) else null
             val set = MusicMotion.RainSet(strip, d)
-            val spec = MusicMotion.stripLanes(0, set, b) { 30_000L + it }
+            val spec = MusicMotion.stripLanes(0, set, b) { it - 30_000L }          // laid at 60 s: the song at 30 s, inside the data
             val (plan, blob) = WindowLanes.area(spec, region.first, 8, fx, 60_000, stepMs)
             val w = CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(region.first / 4, blob)), 256 * 1024)
             val tracks = plan.program.tracks
@@ -58,6 +58,8 @@ class MusicRainTest {
             assertTrue(cost <= Motion.BUDGET_CAP * 8 / 10, "height $h: $cost u past 80 % of the cap")
             val t = tracks.last()
             val s = t.segments.single()
+            val e = (s.ease as Motion.Ease.Table).e
+            assertTrue((1 until e.size).any { e[it] < e[it - 1] }, "height $h: the stretch's table falls back at a fall's start (inside the data)")
             assertTrue(t.backdrop is Motion.Backdrop.Level && (t.backdrop as Motion.Backdrop.Level).code == 0 && t.perLens &&
                 t.areaL == strip.translate(-8, 0) && t.areaR == strip.translate(8, 0), "the rain's track: level 0 over the strip at the plane's disparity")
             assertTrue(s.verb == Motion.GLYPHS && s.kind == Motion.RAIN && s.rain?.reveal == 0 && s.ease is Motion.Ease.Table,
@@ -93,7 +95,7 @@ class MusicRainTest {
     /** Cells the rain lights at the ease [e] (§7.6), from the contract's text. */
     private fun lit(g: RainViz.Geo, e: Int): Int = RainViz.heads(g, e).sumOf { h -> (maxOf(0, h - RainViz.TRAIL + 1)..minOf(g.rows - 1, h)).count() }
 
-    /** Ruling 2 (the brief's pin): no step of a stretch is without rain at a seam — the strip's own set ends each stretch where
+    /** Ruling 2: no step of a stretch is without rain at a seam — the strip's own set ends each stretch where
      *  the function itself is drained (a fall's last step or the dark), so every step of every stretch, its step T included, is
      *  the function's rain at that step's place; across each seam the steps that light nothing are no more than a fall's own end
      *  lights nothing inside the stretch (the heads past the strip's foot, then the drained step) — never a step cut out of a fall.
@@ -124,7 +126,7 @@ class MusicRainTest {
         assertEquals(emptyList(), bad.take(12), "${bad.size} step(s)")
     }
 
-    /** Ruling 2 and 6 (the brief's pin): a fall never starts where K5's kept swells do not allow one — every fall's start is one of
+    /** Rulings 2 and 6: a fall never starts where K5's kept swells do not allow one — every fall's start is one of
      *  `VizData.pulseSwells` (never two nearer than three a second): loud, every one; quiet, every other by its place in K5's
      *  list; beats at four a second, K5's thinning and no more; no beats in the track, paced by the loudness (0.6–1.6 s) and none
      *  in silence. And the table: a step where E falls back is a step whose place a kept start has just passed, and every kept
