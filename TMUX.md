@@ -157,13 +157,14 @@ sessions list, history, keys and Main's row carry it in the title as `· ! <what
 SESSIONS (ListView, free)          name · #windows · ● attached · ⚠ waiting · age
    │ tap                           lens: session name + last output line
    ▼
-LIVE GRID (CanvasView)             the pane, true grid, JetBrains Mono, cursor cell inverted
-   │ scroll-up = TIME              (scroll-down at live edge: no-op)
+LIVE (DocView; the alternate       the pane as flowed text, its top line following the end, the
+  screen: the grid CanvasView)     document's frame (pad 16, the rail); at ladder stage 6 bound
+   │ scroll-up = TIME              while the pane is quiet (scroll-down at live edge: no-op)
    ▼
 HISTORY (DocView, free)            frozen scrollback, WRAPPED at reading size, 5-lines/notch
                                    no accel; scroll-down that reaches the end → LIVE again;
-                                   at ladder stage 6 the glasses draw its notches (text rows)
-                                   once the PC's lines are in
+                                   at ladder stage 6 the glasses draw its notches (text rows):
+                                   LIVE's own until the PC's lines are in, then its own
                                    tap: nothing · double-tap → LIVE
 LIVE GRID ── tap ──▶ KEYS (ListView): Enter · y · n · 1 · 2 · 3 · Esc · Ctrl-C · Up · Down ·
                      Left · Right · Tab · q · Snippets… · Type… (§4.8 keyboard) · Windows… · Session…
@@ -193,7 +194,17 @@ LIVE GRID ── tap ──▶ KEYS (ListView): Enter · y · n · 1 · 2 · 3 �
   (a mode-9 copy + the lines that come in) below ladder stage 6; at stage 6 its lines are staged on text rows and the
   glasses draw its notches (`FIRMWARE.md` §7.11 "A document"), the notch that reaches the live edge the phone's. It is
   staged once the PC's 1,000 lines have been laid out (or the capture or the layout failed, or the lines did not
-  join): until then the phone draws its notches, so an entry is one staging, not one before the join and one after.
+  join).
+- **LIVE** on the normal screen is a document of the same flow (`FIRMWARE.md` §7.11 "A document"): its top line follows
+  the end, its tap opens the keys, the cursor is a marker in the last line's paint; the alternate screen and the wait for
+  the first capture stay the canvas. At ladder stage 6 the glasses draw its notches while the pane is quiet: a pane that
+  changed within 5 s is `unbound`, said once per change, and the phone draws it (that pace is one constant of Tmux's own,
+  `LIVE_QUIET_MS`, which his look on the glasses sets); the PC's status message (every ~2.8 s) wakes it once the pace
+  has passed. From LIVE until the PC's lines are laid out, LIVE and the history are one document (one model, one level,
+  every line counted): the first notch up freezes the lines and is the glasses' where LIVE was bound, the staging holds,
+  and the notch back to the frozen end is the glasses' pan, then LIVE. After the join the history is its own staging,
+  as above. Entered from a pane that was busy, the history waits for the PC's lines as above, so an entry is one
+  staging. A changed pane is a new document (a fresh model): a staging is never another capture's rows offered again.
 
 ### 3.4 Costs, against the measured curve (⚠ the `ms ≈ 60 + bytes/50` below is PC-direct only — the daily path is the phone's, ~70 ms + ~120 ms/KB, `CLAIMS.md`; a history notch measured 352–645 ms on it, `HANDOFF.md` §37)
 
