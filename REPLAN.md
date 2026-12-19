@@ -165,12 +165,13 @@ resumes after the video.
    glass). The feature word no host build runs (`0x3fdff`) is closed by the lead's ruling of 2026-12-19: no build
    reports exactly that set and none will, and every one of the 103 vector files that list it also lists `0x11fdff` and
    runs at the candidate (host harness, measured: 376 of 381 files run, 5 not run by design, 0 otherwise). The lists
-   for the image after C4 are done for the candidate; the files that do not yet name `0x13fdff` go with the image after
-   it. The clips of the candidate's new effects (the new transitions, Trails) and of Music's three own visualizers are
+   for the image after C4 are done for the candidate; the lists naming `0x13fdff` (342 files, measured to answer as
+   stored at the second image) are built and land with the next batch. The clips of the candidate's new effects (the
+   new transitions, Trails) and of Music's three own visualizers are
    shot in the simulator and sent to him, and he has watched them (2026-12-18: "I did watch the videos of the
    animations. They are great!"), so the sitting does not wait for a look. Still before the flash, on the PC's side:
    host-only housekeeping on the candidate's branch (the image's bytes unchanged) and the sitting's sheet
-   (`private/build087/SITTING-candidate.md`), both being done. Then the flash: his in-the-moment go, one lens at a time
+   (`private/build087/SITTING-candidate.md`), both done. Then the flash: his in-the-moment go, one lens at a time
    (`FORK.md` §7). After it the image is used with the installed phone and PC builds (text rows at stage 6, Pulse at
    stage 7; stages 6 and 7 armed only on his word); the release from `main` (the new transitions, Trails, the
    visualizers, the scrolled bodies, the phone's reconnect cure) follows his use of the flashed image.
@@ -186,7 +187,8 @@ resumes after the video.
    Music's own visualizers (Depth spectrum, Rain in tempo, Speaker ring) — ahead of his look at the first visualizers
    on the glasses, on his word of 2026-12-18: "I would build them now, I trust you, and if they are problematic we can
    still revisit them." The fork's stage for bit 17 (PIECES model 3, the fall) is built ahead on a branch of the fork
-   of its own; it is in review, and Shatter's eleven vector inputs are being filled from it. It is not part of the
+   of its own; its image is built and read (host harness, measured), and Shatter's eleven vector inputs are filled
+   from it and land with the next batch. It is not part of the
    candidate image (`0x11fdff`, unchanged): it is the second of the two images step 1 names, so it reaches the glasses
    at the sitting if he chooses that image, else with the image after the candidate; until glasses report bit 17,
    Shatter is offered nowhere. What remains of the families is §13's and the rest of §14's (`FIRMWARE.md` §13, §14:

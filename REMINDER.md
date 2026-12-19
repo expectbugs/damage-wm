@@ -35,23 +35,26 @@ work: `REPLAN.md`.
   loop, cause not known). With the next APK; until then a force stop clears such a stop.
 - Small cures: the music check counts the whole library; a held alert's release after quiet hours said and journaled
   once as its release; the Tmux provider's start order. The code cleanup (`archive/CLEANUP.md`).
-- The firmware candidate is the fork's `anim1` (`4ddb8eb5`, features `0x11fdff`), `c4` (`0bfb369f`, `0x3dff`)
-  beside it; the fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` are on his fork repository (2026-12-14, his
-  word). Not in `fws/`; nothing is prepared for flashing. The evidence (measured on the PC):
-  - its image (sha256 `7c856db8…01b5`, 4,448,875 B) builds to the same bytes (12-01, twice on 12-08);
-    `tools/verify.py` 46 of 46, its `--selftest` 120 of 120; the fork's three host runners exit 0 over `main`'s vectors;
-  - the last comparison: 368 of the 373 vector files run on `0x11fdff` (334 name it; the 34 of contracts 1 and 2 carry
-    no list), five keep older lists by design (`FIRMWARE.md` §12.13); the simulator and the candidate's host build
-    answered the 329 of 12-08 alike (VW); since then 39 lane files and 24 re-recorded ship acts, and 8 files filled
-    again in the batch of 12-17, filled by the fork's runner;
-  - the seven fuzz files the simulator and the C disagreed on: three causes, none a case the shell sends, nothing holds
-    the flash. The reading of Crush, Flip, Matrix, Scramble, the wheel and OM is closed: only an instrument or the
-    glass reopens it. None of it is measured on the glasses.
+- Two firmware images stand ready, the choice his at the sitting. Neither is in `fws/`; nothing is prepared for
+  flashing; none of it is measured on the glasses (below: the PC's host harness, measured):
+  - the candidate, the fork's `anim1`: image `7c856db8…01b5` (4,448,875 B, features `0x11fdff`), the same bytes at
+    every build (last 12-19); `tools/verify.py` 46 of 46, its `--selftest` 120 of 120; 376 of the 381 vector files
+    run at it, none differing (342 name `0x11fdff`, the 34 of contracts 1 and 2 carry no list; five keep older
+    lists by design, `FIRMWARE.md` §12.13). Pushed head `4ddb8eb5`; the local head `168c138` adds host-harness
+    commits only;
+  - the candidate plus the fall (bit 17, for Shatter), the fork's `anim2` (`d27c1a8`, local): image `d2424e9e…18d4`
+    (4,453,279 B, `0x13fdff`), five builds to the same bytes; verify 46 of 46, selftest 120 of 120; every range that
+    differs from the candidate's image read and explained; with the next batch's lists 386 of 392 vector files run
+    at it, none differing; of the 840 kept fuzz files one differs, by bit 17 alone;
+  - `c4` (`0bfb369f`, `0x3dff`) beside them; the fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` are on his
+    fork repository (2026-12-14, his word). The seven fuzz files where the simulator and the C disagreed (no case the
+    shell sends) and the readings of Crush, Flip, Matrix, Scramble, the wheel and OM are closed: only an instrument
+    or the glass reopens them.
 
 ## Waiting on Adam
 
-- The C4 flash sitting (`REPLAN.md` step 1; he has watched the clips): his in-the-moment go, one lens at a time;
-  any change of the ladder's stage.
+- The C4 flash sitting (`REPLAN.md` step 1; he has watched the clips): his in-the-moment go and his choice of
+  image, one lens at a time; any change of the ladder's stage.
 - His look at the first notches after a window opens; `final_form.md` §15's open points; his other calls and looks:
   `REPLAN.md`, Open, not ordered.
 
@@ -61,20 +64,18 @@ work: `REPLAN.md`.
    time.
 1. The C4 flash sitting; what is built ahead and needs the glasses (stage 6, the new transitions, Trails, the
    visualizers) is judged after it, stage 6 armed on his word; the release from `main` follows his use of the image.
-   Being built ahead: S4b (Tmux's live pane bound while quiet). To build: S5. The rest: `REPLAN.md`.
+   Landing with the next batch: Shatter's vectors as the fork filled them, the lists naming `0x13fdff`. Being built
+   ahead: S4b (Tmux's live pane bound while quiet), small cures. To build: S5. The rest: `REPLAN.md`.
 
 ## Counts
 
 - 0.87's battery (2026-12-08, measured on the PC) on tree `59f806f2`, the product code of the staged `665a873c`:
   core 2,672 tests in 80 min, desktop 100 / 0, node 219 / 219; against 0.86, 17 scenes a side differ, each intended
   (D190).
-- The battery of 2026-12-15 on `main` (the first between releases; measured on the PC): green; core 2,790 / 0 in 306
-  classes, 58.7 min. After the cleanup (2026-12-16, one test process): 2,798 / 0 in 307 classes, 37 min of wall time.
-- The battery of 2026-12-17 on the batch (P8a to S2 above; measured on the PC): green but for the music check's random
-  sample of his library (alone, 12 of 20 runs on the new build and 10 of 20 on the base's: the rig's). Core 2,888 / 0,
-  desktop 123 / 0, conformance 301 / 0, every check and selftest of the full path; 126 of 127 scenes equal to the
-  base's and the other intended (Animations: Scroll's four settings); the popover check's 11 lines are the open set on
-  file (`REPLAN.md`, Open, not ordered). 373 vector files.
+- The battery of 2026-12-19 on the batch of 12-18/19 (TRD to MUS V2 above; measured on the PC), tree `b82903fe`
+  against `main` at `fec6cf0d`: green in every part, 108 min. Core 2,952 / 0, desktop 126 / 0, conformance 301 / 0,
+  every check and selftest of the full path; all 127 scenes equal to the base's outside what two renders of the base
+  differ in; the popover check's 11 lines are the open set on file (`REPLAN.md`, Open, not ordered). 381 vector files.
 - The mutation list's whole sweep (2026-12-12, measured on the PC): 1,440 rows, 1,394 caught, 46 open (39 with no
   pin, 5 not caught, 2 did not compile). The list holds 1,672 rows now; all apply.
 
