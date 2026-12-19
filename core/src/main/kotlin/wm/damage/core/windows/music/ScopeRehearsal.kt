@@ -79,7 +79,7 @@ object ScopeRehearsal {
         val heard = heardFrom(scene.fromMs)
         val bar = if (scene.bar) MusicMotion.BarLane(BAR, 8, 1, 200_000L) else null
         val spec = MusicMotion.scopeLanes("rehearsal", strip, scene.data, bar, heard)
-        val p = chain(spec, stretches, 3, heard) { place, got ->
+        val p = chain(spec, stretches, 3, heard) { place, got, _, _ ->
             val pr = Math.floorDiv(place - 120, 40L) * 40 + 20               // a reference place 100..140 ms back
             val s0 = Math.round((place - pr) / 5.0).toInt()
             val hit = (listOf(0) + (1..2).flatMap { listOf(it, -it) }).map { s0 + it }.firstOrNull { s -> matches(got, strip, scene.data, pr, s) }
@@ -114,12 +114,12 @@ object ScopeRehearsal {
     }
 
     /** [stretches] of [spec]'s chain on the model (the class's text): [check] at every step, given the place heard at the
-     *  step's tick and both panels — null where it holds; a frame each [every] steps and at each stretch's last. [until]
+     *  step's tick, both panels, the step (1..T) and its stretch's T — null where it holds; a frame each [every] steps and at each stretch's last. [until]
      *  is the song's place where the window ends the chain (its set changes there): no stretch is planned from it and no step
      *  past it is played; a stretch the planner does not give before it is a failure. [d] the plane's disparity the
      *  chain is laid at (Pulse's scenes at [D] and at 0, Music Mode's). */
     internal fun chain(spec: LaneSpec, stretches: Int, every: Int, heard: (Long) -> Long, until: Long = Long.MAX_VALUE, d: Int = D,
-                       check: (Long, List<ByteArray>) -> String?): Played {
+                       check: (Long, List<ByteArray>, Int, Int) -> String?): Played {
         val failures = ArrayList<String>(); val notes = ArrayList<String>()
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xdff; it.clockIsOsTick = true }
         val flags = DamageMsg.FLAG_DRAW2 or DamageMsg.FLAG_ENGINE or DamageMsg.FLAG_EFFECTS
@@ -168,15 +168,15 @@ object ScopeRehearsal {
             notes()
             return true
         }
-        fun check(label: String, tick: Long) {
+        fun look(label: String, tick: Long, step: Int, t: Int) {
             checked++
-            check(heard(Math.round(ms(tick))), Arm.entries.map { sim.snapshot(it) })?.let { failures += "$label: $it" }
+            check(heard(Math.round(ms(tick))), Arm.entries.map { sim.snapshot(it) }, step, t)?.let { failures += "$label: $it" }
         }
         now = T0
         if (!stretch(0, now)) return Played(frames, checked, writes, notes, failures)
         var cut = heard(Math.round(ms(now))) >= until
         if (!cut) {
-            check("stretch 1 step 1", now)
+            look("stretch 1 step 1", now, 1, lens[0])
             frames += Frame("1/1", now, sim.snapshot(Arm.LEFT), sim.snapshot(Arm.RIGHT))
         }
         var k = 0; var step = 1
@@ -198,8 +198,8 @@ object ScopeRehearsal {
             if (k >= lens.size || heard(Math.round(ms(start + (step - 1).toLong() * p))) >= until) { cut = true; break }
             if (seen == k to step) continue                     // a wake inside a step: its picture was checked
             seen = k to step
-            check("stretch ${k + 1} step $step", start + (step - 1).toLong() * p)     // the place at the step's own tick
-            if (step % every == 1 || step == lens[k]) frames += Frame("${k + 1}/$step", now, sim.snapshot(Arm.LEFT), sim.snapshot(Arm.RIGHT))
+            look("stretch ${k + 1} step $step", start + (step - 1).toLong() * p, step, lens[k])     // the place at the step's own tick
+            if ((step - 1) % every == 0 || step == lens[k]) frames += Frame("${k + 1}/$step", now, sim.snapshot(Arm.LEFT), sim.snapshot(Arm.RIGHT))
             // the next stretch with half of this one left (the lane's cadence; the Wipe's chains: early); none after the last
             if (!sentNext && k + 1 < stretches && step >= (if (spec.ahead) Math.round(WindowLanes.AHEAD_MS * 1.024 / p).toInt() + 1 else lens[k] / 2)) {
                 val next = start + lens[k].toLong() * p

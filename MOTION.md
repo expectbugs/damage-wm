@@ -203,13 +203,13 @@ whatever content had to be staged, not N frames on the wire.
 | U4 | queue scroll | the list pans through the lens | MV + FILL | rows cached | P4 | the QUEUE menu row |
 | U5 | lyrics advance | the current line rises to HEAD brightness and the block scrolls one line, flushed a line ahead of its stamp | CB + COPY + STRIP | the lyric lines cached | P3 | §3.7 the scheduler flushes ahead; a synced line change |
 | U6 | seek (SEEK level) | the progress bar jumps and the position animates to it | MV / CB | — | P3 | the SEEK rows |
-| U7 | Music Mode visualizer (Bars/Scope/Pulse/Meter) | one dirty rect per frame at 4/8/12 Hz | CB / COPY (Scope) / VS (Pulse) | the viz data | P3 | §8.3 ONE rect per surface; Scope is a mode-9 shift + a new column; Pulse is a band in the strip scaling and, as a held lane at stage 5, rising from 8 px behind its plane to it on the beat (`MUSIC.md` §14.2 C). D6 names only games as the exception; the visualizer already ships and answers the audio while it plays — whether it sits in D6's exception is a question for the refinery |
+| U7 | Music Mode visualizer (Bars/Mirror bars/Scope/Pulse/Meter/Depth spectrum/Rain in tempo/Speaker ring) | one dirty rect per frame at 4/8/12 Hz | CB / COPY (Scope) / VS (Pulse) | the viz data | P3 | §8.3 ONE rect per surface; Scope is a mode-9 shift + a new column; Pulse is a band in the strip scaling and, as a held lane at stage 5, rising from 8 px behind its plane to it on the beat (`MUSIC.md` §14.2 C). D6 names only games as the exception; the visualizer already ships and answers the audio while it plays — whether it sits in D6's exception is a question for the refinery |
 | U8 | enter/exit Music Mode | the window surfaces stack in / the panel clears | PB | the surfaces cached | P3 | exclusive mode entrance |
 | U9 | boost/limiter badge | the boost badge appears; a notice on max+boost | CB + N | — | P3 | low value |
 
 **Music's motion update (Adam's ask, 2026-11-22)** — the bar and timer, the visualizers and the lyrics as programs
 sent ahead of the playhead, new visualizers, lyric effects by the word, a Global beat pulse. At ladder stage 5 the
-bar (U2), Scope, Bars, Mirror bars, Meter and Pulse (U7) and the lyric Wipe are built as programs the glasses play, the timer as the phone's repaint
+bar (U2), Scope, Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo and Speaker ring (U7) and the lyric Wipe are built as programs the glasses play, the timer as the phone's repaint
 each second; at stage 7 the Global beat pulse (`Pulse`); the rest is planned. The design, what is built and what is open: `MUSIC.md` §14; its place in the order `REPLAN.md`
 §17.3 item 9.
 

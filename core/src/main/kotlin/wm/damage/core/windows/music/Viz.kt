@@ -5,13 +5,14 @@ import wm.damage.core.geom.LintError
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.Level
+import wm.damage.core.gfx.Pack
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * MUSIC — the visualizer renderers (`MUSIC.md` §3.8, §8.3; the Settings row is
- * "Visualizer: Off/Bars/Mirror bars/Scope/Pulse/Meter" in §8.4; with held lanes Bars and
- * Mirror bars are played by the glasses — `MusicMotion.stripLanes` — and these are the phone's form).
+ * MUSIC — the visualizer renderers (`MUSIC.md` §3.8, §8.3; the Settings row's words in §8.4 are
+ * [Viz.NAMES]). With held lanes the glasses play Scope and each strip set (`MusicMotion.STRIP_WORDS`,
+ * `MusicMotion.stripLanes`), and these are the phone's form.
  *
  * These are PURE: a renderer is an object with no mutable state, and one paint
  * is a function of (data, posMs, r) alone. That matters twice over — the
@@ -40,12 +41,13 @@ import kotlin.math.roundToInt
  * 608x96 = 19 % of the panel, so a 0.36 strip is ~4 % of the view. Budgets are
  * measured, not guessed — `VizTest.inkStaysUnderBudget` drives a full-scale
  * synthetic signal through every renderer at every shell height and fails if a
- * renderer creeps over what it promises. All four sit in one band on purpose
- * (0.31–0.35 at full scale, 0.10–0.32 on varied signal): switching visualizers
+ * renderer creeps over what it promises. They sit near one level on purpose
+ * (the most ink at full scale, as that test prints it on the strips 48 px and
+ * taller: 0.27–0.35, Rain in tempo 0.13–0.21): switching visualizers
  * should change the look, not how much of the view is lit.
  */
 interface VizRenderer {
-    val name: String                       // "Bars" · "Scope" · "Pulse" · "Meter"
+    val name: String                       // the Settings row's word: "Bars", "Scope", …
 
     /** Paint ONE frame for [posMs] into exactly [r] (cleared first) and return the ONE rect that
      *  changed (r itself, or a sub-rect when less moved). Deterministic for (data, posMs, r).
@@ -57,7 +59,7 @@ interface VizRenderer {
 }
 
 object Viz {
-    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz)
+    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz, DepthViz, RainViz, RingViz)
 
     /** The Settings values in row order; "Off" is the absence of a renderer. */
     val NAMES: List<String> = listOf("Off") + ALL.map { it.name }
@@ -69,15 +71,6 @@ object Viz {
     /** The default strip height (`MUSIC.md` §8.3: 608 x 48…96). */
     const val STRIP_H = 48
     const val STRIP_W = 608
-
-    /** The strip at each of the four shell heights (`DESIGN.md` §2.4 rule 4).
-     *  Taller panels can spend more rows on it; 288 keeps the card and lyrics. */
-    fun stripHeight(shellHeight: Int): Int = when {
-        shellHeight >= 480 -> 96
-        shellHeight >= 416 -> 72
-        shellHeight >= 352 -> 56
-        else -> STRIP_H
-    }
 
     /** Below this a strip cannot carry 12 VU blocks or a legible bar, and the
      *  caller is asking for something it cannot use. Refused loudly. */
@@ -340,8 +333,8 @@ object ScopeViz : VizRenderer {
 /**
  * One centred wide thin bar that swells on the beat and breathes with the RMS, over a faint rule.
  * A filled bar is one RLE run per row (DESIGN.md §8.5 — filled, never outlined)
- * and it is the least ink of the four, which is what makes it the one to leave
- * on all day.
+ * and it is among the least ink of the visualizers, which is what makes it the one
+ * to leave on all day.
  *
  * ONE look across the ladder from ONE function, [pose] — the swell (0.15 + 0.50·loud +
  * 0.45·beat, the beat decaying over [DECAY_MS] from the last swell of K5's schedule: `VizData.pulseSwells`; the loudness the greatest
@@ -359,8 +352,8 @@ object ScopeViz : VizRenderer {
 object PulseViz : VizRenderer {
     override val name = "Pulse"
 
-    /** 0.25–0.32 at the peak pose (the width cut to it: [Geo.aW]), ~0.10 averaged over a track — by far the
-     *  quietest of the four, and the reason it is the one to leave on. */
+    /** 0.25–0.32 at the peak pose (the width cut to it: [Geo.aW]), ~0.10 averaged over a track — among the quietest, and the
+     *  reason it is the one to leave on. */
     override val inkBudget = 0.32
 
     /** The swell decays over ~250 ms — long enough to see at 8 fps, short
@@ -437,6 +430,78 @@ object PulseViz : VizRenderer {
         g.fillRect(m.rule(dx), Level.of(RULE_LV))
         g.fillRect(m.band(q, dx), Level.of(m.level(q)))
     }
+}
+
+// ====================================================================== the band groups' pose
+
+/**
+ * A band group's pose — the bass, the mids or the highs of the 24 log bands — from the band frames alone: the one function
+ * the phone's frames and a glasses' table read for a picture that swells with a group. Pulse's form ([PulseViz.pose]) with
+ * the group in place of the envelope: the loudness part is the group's loudest band under the bars' gravity
+ * ([BarsViz.gravity]: it rises at once and falls [BarsViz.FALL_PER_S] levels a second), held over Pulse's [PulseViz.HOLD_MS]
+ * (the greatest gravity of the frames in it), the hit part decays over [DECAY_MS]
+ * from the group's last hit ([hitAt]). Pure: a pose is a function of (data, group, pos) alone. Every number here is
+ * modeled — a guess to tune on the strips — and they are kept together.
+ */
+object GroupPose {
+    /** Each group's bands of `audio/viz.py`'s 24 log bands: the bass ([BASS]) about 40–256 Hz, the mids 256–1,637 Hz, the
+     *  highs 1,637–10,474 Hz (modeled from viz.py's band edges). */
+    val GROUPS: List<IntRange> = listOf(0..7, 8..15, 16..23)
+    const val BASS = 0
+    /** The poses past the rest, Pulse's: one easing table draws them exactly where every field moves a whole step a pose. */
+    const val POSES = PulseViz.POSES
+    /** A hit: the group's loudest band rises at least this many levels from one band frame to the next… */
+    const val HIT_RISE = 4
+    /** …and no frame in this long before it rose so — so two hits are never nearer than this (under three a second). */
+    const val HIT_GAP_MS = 350L
+    /** The hit part decays over this long after its frame's start (Pulse's swell's). */
+    const val DECAY_MS = 250.0
+    /** The pose's mix: the loudness part's weight, the hit part's, and the most they sum to that is the peak (Pulse's). */
+    const val LOUD_W = 0.50
+    const val HIT_W = 0.45
+    const val PEAK_SUM = 0.85
+
+    /** Group [group]'s pose, 0 (the rest) to [POSES] (the peak), at the song's place [pos]. */
+    fun pose(data: VizData?, group: Int, pos: Long): Int {
+        if (data == null || data.frameCount <= 0 || data.bands <= 0 || pos < 0) return 0
+        val g = GROUPS[group]
+        val f = frameOf(data, pos)
+        // the greatest gravity over the frames of the last HOLD_MS (Pulse's hold): the loudness rises at once and falls no
+        // sooner, so a held note whose loudest band wobbles a level on a pose's edge does not flip the pose frame to frame
+        val loud = (0..PulseViz.HOLD_MS * fps(data) / 1000).maxOf { k -> BarsViz.gravity(data, f - k.toInt(), g.first, g.last + 1, BarsViz.FALL_PER_S / fps(data)) / 15.0 }
+        val since = sinceHit(data, group, pos)
+        val hit = if (since < 0) 0.0 else (1.0 - since / DECAY_MS).coerceIn(0.0, 1.0)
+        return (POSES * (LOUD_W * loud + HIT_W * hit) / PEAK_SUM).roundToInt().coerceIn(0, POSES)
+    }
+
+    /** The ms from group [group]'s last hit (at its frame's start) to [pos], looked for over the [DECAY_MS] before [pos] (an
+     *  older hit adds nothing to a pose); −1: none there. */
+    fun sinceHit(data: VizData, group: Int, pos: Long): Long {
+        val fps = fps(data)
+        val f = frameOf(data, pos)
+        for (k in 0..ceil(DECAY_MS * fps / 1000.0).toInt()) {
+            val h = f - k
+            if (h < 0) break
+            val ms = pos - h * 1000L / fps
+            if (ms > DECAY_MS) break
+            if (hitAt(data, group, h)) return ms
+        }
+        return -1
+    }
+
+    /** Whether band frame [f] is a hit of group [group]: its loudest band rises [HIT_RISE] levels or more from frame f − 1 (before
+     *  the track is silence), and no frame in the [HIT_GAP_MS] before it rose so. A group that rises more often than that shows
+     *  its loudness alone until a rise stands clear of the one before it. */
+    fun hitAt(data: VizData, group: Int, f: Int): Boolean {
+        if (!rises(data, group, f)) return false
+        val gap = ceil(HIT_GAP_MS * fps(data) / 1000.0).toInt()
+        return (1 until gap).none { rises(data, group, f - it) }
+    }
+
+    private fun rises(d: VizData, group: Int, f: Int): Boolean = f >= 0 && loudest(d, group, f) - loudest(d, group, f - 1) >= HIT_RISE
+    private fun loudest(d: VizData, group: Int, f: Int): Int = GROUPS[group].maxOf { levelAt(d, f, it) }
+    private fun fps(d: VizData): Int = if (d.fps > 0) d.fps else 20
+    private fun frameOf(d: VizData, pos: Long): Int = (pos * fps(d) / 1000).toInt()
 }
 
 // ====================================================================== Meter
@@ -532,5 +597,338 @@ object MeterViz : VizRenderer {
             if (v > best) best = v
         }
         return best.coerceIn(0.0, 1.0)
+    }
+}
+
+// ====================================================================== Depth spectrum
+
+/**
+ * Depth spectrum: the bass, the mids and the highs ([GroupPose.GROUPS]) as three of Pulse's bands side by side, bass on the
+ * left — the strip cut in three as the bars cut it for three ([MusicMotion.BarsGeo.cell]) and in each third Pulse's band
+ * exactly ([PulseViz.Geo] of that third: its nine poses, level 4 at rest to 12 at the peak, the peak's width cut to the
+ * ink promise over the third), with no rule under it. Each band's pose is its group's ([GroupPose.pose]: its loudness under
+ * the bars' gravity and its last hit), so each swells on its own group alone. At stage 5 the glasses play exactly this
+ * (`MusicMotion.DepthSet`: a track a band, each on its own table), each band [MusicMotion.pulseBack] behind the plane at its
+ * pose — 8 px a side at rest, at the plane at the peak; this paint is the window's truth there, flat at the plane, and the
+ * phone's frames wherever the glasses do not play it (one look across the ladder).
+ *
+ * The returned rect is the three peak bands' box on the grid — the same at every place.
+ */
+object DepthViz : VizRenderer {
+    override val name = "Depth spectrum"
+
+    /** Pulse's promise: each band's peak is cut to it over its third, so the three at the peak together are under it (0.311
+     *  of a 608x48 strip, 0.244 of 608x64, modeled), whatever the bands do. */
+    override val inkBudget = 0.32
+
+    /** Depth spectrum in the strip [a] (inside the 4x2 grid): the thirds ([cells]) and Pulse's band in each ([bands]). */
+    class Geo(val a: Rect) {
+        val cells: List<Rect> = MusicMotion.BarsGeo(a, GroupPose.GROUPS.size, false).let { g -> GroupPose.GROUPS.indices.map { g.cell(it) } }
+        val bands: List<PulseViz.Geo> = cells.map { PulseViz.Geo(it) }
+        /** What the three can light: their peak bands, on the grid — the same rect at every place. */
+        val box: Rect = bands.map { it.band(PulseViz.POSES) }.reduce { x, y -> x.union(y) }.let { r ->
+            val x0 = Geometry.snapX(r.x); val y0 = Geometry.snapY(r.y)
+            Rect(x0, y0, Geometry.snapX(r.right + Geometry.X_STEP - 1) - x0, Geometry.snapY(r.bottom + Geometry.Y_STEP - 1) - y0)
+        }
+    }
+
+    /** Each group's pose at the song's place [pos] (the one function the phone's frames and the glasses' tables read). */
+    fun poses(data: VizData?, pos: Long): IntArray = IntArray(GroupPose.GROUPS.size) { GroupPose.pose(data, it, pos) }
+
+    override fun paint(g: Gray8, r: Rect, data: VizData?, posMs: Long): Rect {
+        val a = inner(r, g, "Viz.Depth spectrum")
+        g.fillRect(r, Level.BG)
+        val m = Geo(a)
+        paintDepth(g, m, data, posMs)
+        return m.box
+    }
+
+    /** Depth spectrum at the song's place [pos] into [g]: the strip cleared, each band at its group's pose — what the glasses'
+     *  program draws at that place (there each band behind the plane by its own pose's depth) and the phone's frames, flat. */
+    fun paintDepth(g: Gray8, m: Geo, data: VizData?, pos: Long) = paintPoses(g, m, poses(data, pos))
+
+    /** The poses [q] (a group each) into [g], band i moved [dx] (i) px (the rehearsal's lens at a step). */
+    fun paintPoses(g: Gray8, m: Geo, q: IntArray, dx: (Int) -> Int = { 0 }) {
+        g.fillRect(m.a, Level.BG)
+        for ((i, b) in m.bands.withIndex()) g.fillRect(b.band(q[i], dx(i)), Level.of(b.level(q[i])))
+    }
+}
+
+// ====================================================================== Speaker ring
+
+/**
+ * A speaker seen from the front at the strip's centre — three concentric oval rings, the innermost filled (its cap) — small,
+ * dim and (on the glasses) 8 px a side behind the plane at rest, widening, brightening and coming to the plane on each hit of
+ * the bass: the pose is the bass group's ([GroupPose.pose] of [GroupPose.BASS], the one function the phone's frames and the
+ * glasses' table read).
+ *
+ * ONE record ([Geo.record]: [paintRings] at the peak's size) scaled DOWN by the engine's nearest maps (`FIRMWARE.md` §7.5: output
+ * column c of a drawn width W takes source column ⌊(2c + 1)·w / (2W)⌋; §6.6: rows alike; the centre anchors) and drawn through
+ * the level table (§5.4: a source level s at s·lvl / 15). The drawn width and height, the level and the per-lens shift are each
+ * affine in the pose, so ONE easing table moves them all to exact pixels (`MusicMotion.RingSet`). This paint is the window's
+ * truth at stage 5, flat at the plane (the depth is the lane's alone), and the phone's frames wherever the glasses do not play
+ * it: the same maps, one picture across the ladder.
+ *
+ * The rings are bands of the oval's normalized radius (a circle's rings stretched to the oval), so each keeps its share of the
+ * oval at every size and stays a whole stroke at rest (a fixed-px pen breaks into dashes there: modeled maps). Every number here
+ * is a tunable guess, kept together.
+ */
+object RingViz : VizRenderer {
+    override val name = "Speaker ring"
+
+    /** The peak is the most ink of the nine poses: 0.250–0.302 over Music Mode's strips and `VizTest`'s (measured on the paint at
+     *  every pose by `MusicRingTest.everyPromiseOfThePictureHoldsAtTheNinePoses`, which prints it), in the band the others sit in. */
+    override val inkBudget = 0.32
+
+    /** The poses past the rest: the bass group's ([GroupPose.POSES]), one px a side of depth each (`MusicMotion.pulseBack`). */
+    const val POSES = GroupPose.POSES
+    /** The rings, outside in — the rim, the cone's ring and the cap (filled) — each a closed range of the oval's normalized radius. */
+    val RINGS: List<ClosedFloatingPointRange<Double>> = listOf(0.82..1.0, 0.50..0.66, 0.0..0.30)
+    /** The peak's width as a share of the strip's: an oval half the strip wide read as a small mark and lit a fifth of it. */
+    const val WIDTH_SHARE = 2.0 / 3
+    /** Rows clear above and below the peak. */
+    const val MARGIN_ROWS = 2
+    /** The rest's height as a share of the peak's (the width's share follows it, so the oval keeps its shape). */
+    const val REST_SHARE = 1.0 / 3
+    /** The level at rest (Pulse's); [POSES] steps up at the peak (12). */
+    const val REST_LV = 4
+
+    /** The ring in the strip [a] (inside the 4x2 grid): the record's size ([rw] × [rh], the peak's) and each pose's drawn size,
+     *  centred on the strip as the engine's centre anchors place a scaled record. */
+    class Geo(val a: Rect) {
+        val rw = maxOf(Geometry.X_STEP, Geometry.snapX((a.w * WIDTH_SHARE).toInt()))
+        val rh = maxOf(Geometry.Y_STEP, a.h - 2 * MARGIN_ROWS)
+        /** The rows and the px a pose adds, whole steps, so one table draws them exactly. */
+        val aH = (rh * (1 - REST_SHARE) / POSES).roundToInt()
+        val hRest = rh - POSES * aH
+        val aW = (rw * (1 - hRest.toDouble() / rh) / POSES).roundToInt()
+        val wRest = rw - POSES * aW
+        /** The record's top-left at the plane, the strip's centre. */
+        val x0 = a.x + (a.w - rw) / 2
+        val y0 = a.y + (a.h - rh) / 2
+        fun w(q: Int): Int = wRest + aW * q
+        fun h(q: Int): Int = hRest + aH * q
+        fun level(q: Int): Int = REST_LV + q
+        /** The record: every ring at level 15, the peak's size. */
+        val record: Gray8 by lazy { Gray8(rw, rh).also { paintRings(it, RINGS.indices) } }
+        /** The ring drawn at pose [q] moved [dx] px: where the centre anchors put a [rw] × [rh] source drawn [w] × [h]. */
+        fun drawn(q: Int, dx: Int = 0): Rect = Rect(x0 + dx + ((rw - w(q)) shr 1), y0 + ((rh - h(q)) shr 1), w(q), h(q))
+        /** What the ring can light: the peak, on the grid — the same rect at every place. */
+        val box: Rect get() = drawn(POSES).let { r ->
+            val x = Geometry.snapX(r.x); val y = Geometry.snapY(r.y)
+            Rect(x, y, Geometry.snapX(r.right + Geometry.X_STEP - 1) - x, Geometry.snapY(r.bottom + Geometry.Y_STEP - 1) - y)
+        }
+    }
+
+    /** The rings [rings] (indices of [RINGS]) at level 15 into the whole of [g]: a pixel is lit where its centre's normalized
+     *  radius lies in one of them — a function of the rings and the size alone. */
+    fun paintRings(g: Gray8, rings: Iterable<Int>) {
+        val bands = rings.map { RINGS[it] }
+        val hw = g.w / 2.0; val hh = g.h / 2.0
+        for (y in 0 until g.h) for (x in 0 until g.w) {
+            val nx = (x + 0.5 - hw) / hw; val ny = (y + 0.5 - hh) / hh
+            val r = kotlin.math.sqrt(nx * nx + ny * ny)
+            if (bands.any { r in it }) g[x, y] = Level.of(15)
+        }
+    }
+
+    /** THE pose at the song's place [pos]: the bass group's, 0 (rest) .. [POSES] (peak). */
+    fun pose(data: VizData?, pos: Long): Int = GroupPose.pose(data, GroupPose.BASS, pos)
+
+    override fun paint(g: Gray8, r: Rect, data: VizData?, posMs: Long): Rect {
+        val a = inner(r, g, "Viz.SpeakerRing")
+        g.fillRect(r, Level.BG)
+        val m = Geo(a)
+        paintRing(g, m, data, posMs)
+        return m.box
+    }
+
+    /** The ring at the song's place [pos] into [g] — what the glasses' program draws there (moved behind the plane by the pose's
+     *  depth, `MusicMotion.RingSet`) and the phone's frames ([paint]), flat. */
+    fun paintRing(g: Gray8, m: Geo, data: VizData?, pos: Long) = paintPose(g, m, pose(data, pos))
+
+    /** Pose [q] into [g], moved [dx] px (the rehearsal's lens at a step): the strip cleared, the record drawn at the pose's size by
+     *  the engine's maps through its level, clipped to the strip. */
+    fun paintPose(g: Gray8, m: Geo, q: Int, dx: Int = 0) {
+        g.fillRect(m.a, Level.BG)
+        val rec = m.record
+        val d = m.drawn(q, dx); val lv = m.level(q)
+        for (r in 0 until d.h) {
+            val y = d.y + r
+            if (y < m.a.y || y >= m.a.bottom) continue
+            val sr = ((2 * r + 1) * m.rh) / (2 * d.h)
+            for (c in 0 until d.w) {
+                val x = d.x + c
+                if (x < m.a.x || x >= m.a.right) continue
+                val s = Pack.level(rec[((2 * c + 1) * m.rw) / (2 * d.w), sr])
+                g[x, y] = Level.of(s * lv / 15)
+            }
+        }
+    }
+}
+
+// ====================================================================== Rain in tempo
+
+/**
+ * Rain in tempo (`MUSIC.md` §14.2 C): Matrix's rain falling through the strip on the track's kept beats — loud, a fall on
+ * every one, and so faster; quiet, on every other and slower; a track with no beats at all paced by its loudness. ONE
+ * function places every column's head at a song's place ([e], then [heads]): the glasses draw those heads as glyphs
+ * (`MusicMotion.RainSet`: one GLYPHS RAIN track, `FIRMWARE.md` §7.6, on a table of [e]), the phone as solid streaks
+ * ([paint]) — the same heads from the same seed. A fall is one tooth of [e], 0 → 4096: the heads enter at the top and
+ * leave at the bottom, the fall's last step drained (at 4096 every head is past the strip, §7.6). Pure: a function of
+ * (data, pos) alone. Every number here is modeled — a guess to tune on the strips — and they are kept together.
+ */
+object RainViz : VizRenderer {
+    override val name = "Rain in tempo"
+    /** Pulse's promise (the band every visualizer sits in): the streaks a quarter of each column's pitch wide. */
+    override val inkBudget = 0.32
+
+    /** A column's pitch and a cell's rows: 4 cell rows in his 352's 48-row strip, 38 columns across its 608 px. */
+    const val CW = 16
+    const val CH = 12
+    /** Cells a column lights (its head and the trail behind it), and their levels: the head's, fading to the tail's. */
+    const val TRAIL = 4
+    const val HEAD_LV = 15
+    const val TAIL_LV = 3
+    /** Steps a lit cell keeps its glyph (the glasses'; §7.6's ⌊t / flicker⌋). */
+    const val FLICKER = 2
+    /** The heads' seed (the glasses' h0): a constant of ours (any u16 serves), no tag mixed, so both eyes and the phone
+     *  draw the same columns. */
+    const val SEED = 0x5241
+    /** A kept swell starts a fall where the loudness is at least this (of full scale); below it, every other one does. */
+    const val LOUD = 0.5
+    /** A fall runs to the next start, this long at most; then the strip is dark until the next. */
+    const val FALL_MAX_MS = 2_000L
+    /** Each fall's last place is drained (every head past the strip): one step's place at least — a step's place is at most
+     *  34 ms from the one before (P 34 ticks = 33.2 ms, rounded to the ms) — so a stretch can end on it (`RainSet`). */
+    const val DRAIN_MS = 34L
+    /** No beats in the whole track: a fall every [QUIET_MS] in quiet passages to every [BUSY_MS] at full scale; none in
+     *  silence (the next look [BUSY_MS] later). */
+    const val QUIET_MS = 1_600L
+    const val BUSY_MS = 600L
+    /** The phone's streak in each column: px wide, centred; and the resting form's mark at each column's top, its level. */
+    const val STREAK_W = 4
+    const val REST_LV = 2
+    /** The glyph codes (Matrix's noise set's: hex digits) and the glyphs' box inside a cell, px. */
+    val CODES: IntArray = "0123456789ABCDEF".map { it.code }.toIntArray()
+    const val GLYPH_W = 8
+    const val GLYPH_H = 10
+
+    /** The rain in the strip [a] (on the 4x2 grid): [cols] columns of [CW] centred from [x0], [rows] = ⌈h / [CH]⌉ cell rows
+     *  (§7.6's R), the columns' start offsets spread over [spread] + 1 rows (the last row and the trail: a head starts
+     *  up to that far above the strip and so falls that much faster). */
+    class Geo(val a: Rect) {
+        val cols = minOf(128, a.w / CW)
+        val rows = (a.h + CH - 1) / CH
+        val spread = rows + TRAIL
+        val x0 = a.x + (a.w - cols * CW) / 2
+        init { if (cols < 1) throw LintError("Rain in tempo's strip $a is narrower than one $CW-px column") }
+        fun x(c: Int): Int = x0 + c * CW
+        fun y(r: Int): Int = a.y + r * CH
+    }
+
+    /** The loudness at [pos]: the greatest 20-ms slot of the last 120 ms (Pulse's hold), so a swell on a slot's edge reads alike. */
+    private fun loud(d: VizData, pos: Long): Double = (0..6).maxOf { rmsFrac(d, pos - 20L * it) }
+
+    /** The first whole ms at or after K5's swell [i] (its tick ·1000/1024, as `VizData.sinceSwell` compares). */
+    private fun swellMs(d: VizData, i: Int): Long = (d.pulseSwells[i] * 1_000L + 1_023L) / 1_024L
+    private fun kept(d: VizData, i: Int): Boolean = i % 2 == 0 || loud(d, swellMs(d, i)) >= LOUD
+
+    /** The fall under way at [pos]: its start and the next start (ms; [Long.MAX_VALUE] none). Null before the first start
+     *  and with no data. Starts are K5's kept swells ([VizData.pulseSwells], three a second at most), every one where
+     *  the loudness is at least [LOUD] and else every other by its place in K5's list; with no swell in the whole track, the
+     *  starts of [beatlessFalls] (walked once per data: [VizData.beatlessFalls]), searched as the swells are. */
+    fun fallAt(d: VizData?, pos: Long): Pair<Long, Long>? {
+        if (d == null) return null
+        val s = d.pulseSwells
+        if (s.isNotEmpty()) {
+            var lo = 0; var hi = s.size - 1; var i = -1
+            while (lo <= hi) { val m = (lo + hi) ushr 1; if (swellMs(d, m) <= pos) { i = m; lo = m + 1 } else hi = m - 1 }
+            while (i >= 0 && !kept(d, i)) i--
+            if (i < 0) return null
+            var j = i + 1
+            while (j < s.size && !kept(d, j)) j++
+            return swellMs(d, i) to (if (j < s.size) swellMs(d, j) else Long.MAX_VALUE)
+        }
+        if (d.rmsCount <= 0) return null
+        val f = d.beatlessFalls
+        var lo = 0; var hi = f.size - 1; var i = -1
+        while (lo <= hi) { val m = (lo + hi) ushr 1; if (f[m] <= pos) { i = m; lo = m + 1 } else hi = m - 1 }
+        return if (i < 0) null else f[i] to (if (i + 1 < f.size) f[i + 1] else Long.MAX_VALUE)
+    }
+
+    /** A track with no beats: its fall starts (ms, rising), walked from the track's start — a start every [QUIET_MS]..[BUSY_MS]
+     *  by the loudness there, none in silence (the next look [BUSY_MS] later). Made once per data ([VizData.beatlessFalls]). */
+    fun beatlessFalls(d: VizData): LongArray {
+        val out = ArrayList<Long>()
+        val end = d.rmsCount * 20L
+        var t = 0L
+        while (t < end) {
+            val l = loud(d, t)
+            if (l > 0.0) out += t
+            t += if (l > 0.0) Math.round(QUIET_MS - (QUIET_MS - BUSY_MS) * l) else BUSY_MS
+        }
+        return out.toLongArray()
+    }
+
+    /** THE rain at the song's place [pos] (the one function, read by the phone's frames and the glasses' table alike): the
+     *  heads' ease 0..4096 — a fall's tooth from its start, over its length ([FALL_MAX_MS] at most) less [DRAIN_MS], then
+     *  4096 (drained) until the next start; 4096 with no fall. */
+    fun e(d: VizData?, pos: Long): Int {
+        val (s, n) = fallAt(d, pos) ?: return 4096
+        val rise = minOf(n - s, FALL_MAX_MS) - DRAIN_MS
+        val k = pos - s
+        return if (k < rise) (4096L * k / rise).toInt() else 4096
+    }
+
+    /** Each column's head row at the ease [e] (§7.6: o_c = H2(seed, c) mod (spread + 1), head_c = −o_c + (((R + o_c + trail)·e) >> 12)). */
+    fun heads(g: Geo, e: Int): IntArray = IntArray(g.cols) { c ->
+        val o = wm.damage.core.sim.EffectsSim.umod(wm.damage.core.sim.EffectsSim.h2(SEED, c), g.spread + 1)
+        -o + (((g.rows + o + TRAIL) * e) shr 12)
+    }
+
+    /** A lit cell's level u rows behind its head (§7.6's L_u at the segment's level 15). */
+    fun level(u: Int): Int = if (TRAIL == 1) HEAD_LV else (HEAD_LV * (TRAIL - 1 - u) + TAIL_LV * u) / (TRAIL - 1)
+
+    override fun paint(g: Gray8, r: Rect, data: VizData?, posMs: Long): Rect {
+        val a = inner(r, g, "Viz.Rain")
+        g.fillRect(r, Level.BG)
+        paintStreaks(g, Geo(a), data, posMs)
+        return a
+    }
+
+    /** The phone's rain at [pos] into [g]: the strip cleared, each column's mark at its top ([REST_LV], the resting form),
+     *  then each lit cell a solid [STREAK_W]-px box at its level — the glasses' heads, no glyphs. */
+    fun paintStreaks(g: Gray8, m: Geo, data: VizData?, pos: Long) {
+        g.fillRect(m.a, Level.BG)
+        val sx = (CW - STREAK_W) / 2
+        for (c in 0 until m.cols) g.fillRect(Rect(m.x(c) + sx, m.a.y, STREAK_W, 1), Level.of(REST_LV))
+        val h = heads(m, e(data, pos))
+        for (c in 0 until m.cols) for (r in maxOf(0, h[c] - TRAIL + 1)..minOf(m.rows - 1, h[c])) {
+            val cell = Rect(m.x(c) + sx, m.y(r), STREAK_W, CH).intersect(m.a) ?: continue
+            g.fillRect(cell, Level.of(level(h[c] - r)))
+        }
+    }
+
+    /** The glasses' glyphs, code → its picture at level 15 (a source 0 never drawn, §7.6): Matrix's hex digits in a
+     *  seven-segment form of ours, [GLYPH_W]×[GLYPH_H] with 2-px strokes, centred across the cell and one row down (the
+     *  glyph is drawn at its cell's corner, clipped to the cell). Ours, not a face's, so every rig draws what the glasses do. */
+    fun glyphs(): Map<Int, wm.damage.core.wire.TextureCache.Image> {
+        // segments a (top), b (upper right), c (lower right), d (bottom), e (lower left), f (upper left), g (middle) of 0..F
+        val segs = listOf("abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg",
+            "abcefg", "cdefg", "adef", "bcdeg", "adefg", "aefg")
+        val left = (CW - GLYPH_W) / 2
+        val w = left + GLYPH_W; val h = 1 + GLYPH_H
+        val mid = (GLYPH_H - 2) / 2
+        return CODES.withIndex().associate { (k, code) ->
+            val px = ByteArray(w * h)
+            fun box(x: Int, y: Int, bw: Int, bh: Int) { for (yy in y until y + bh) for (xx in x until x + bw) px[(1 + yy) * w + left + xx] = 15 }
+            for (s in segs[k]) when (s) {
+                'a' -> box(0, 0, GLYPH_W, 2); 'g' -> box(0, mid, GLYPH_W, 2); 'd' -> box(0, GLYPH_H - 2, GLYPH_W, 2)
+                'f' -> box(0, 0, 2, mid + 2); 'b' -> box(GLYPH_W - 2, 0, 2, mid + 2)
+                'e' -> box(0, mid, 2, GLYPH_H - mid); 'c' -> box(GLYPH_W - 2, mid, 2, GLYPH_H - mid)
+            }
+            code to wm.damage.core.wire.TextureCache.Image(w, h, px)
+        }
     }
 }

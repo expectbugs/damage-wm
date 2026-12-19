@@ -1630,8 +1630,8 @@ host without it lands in the window's root or Main, loudly normal.
 (art 120 px at 416/480, 56 px at 288/352 · title · artist · album · a 20-block bar — it repaints on
 track change and every 5 % of progress), the lyrics (the remainder in whole 22 px lines: 3 at 288 …
 up to 9 at 480, the current line HEAD-bright, the scheduler flushing a line ahead of its stamp),
-the visualizer strip (608 × 48 at 288/352, × 64 at 416/480, at the bottom, Bars · Scope · Pulse ·
-Meter at 4/8/12 Hz — each frame ONE rect), the queue peek (next two above the strip — **one at
+the visualizer strip (608 × 48 at 288/352, × 64 at 416/480, at the bottom, Bars · Mirror bars · Scope · Pulse ·
+Meter · Depth spectrum · Rain in tempo · Speaker ring at 4/8/12 Hz — each frame ONE rect), the queue peek (next two above the strip — **one at
 288**, the same ladder), the seven-segment **medium** clock top-right, and the PC link line under
 it. At ladder stage 5 the card's bar is a continuous fill the glasses grow and Scope is played by
 the glasses (`MUSIC.md` §14.2).
