@@ -21468,8 +21468,8 @@
   "file": "bastion/RemoteBastion.kt",
   "edits": [
    [
-    "AlertDelivery.Kind.RELEASE, offered = chanUp)",
-    "AlertDelivery.Kind.RELEASE, offered = true)"
+    "when (delivery.alert(s.record(id), kind, offered = chanUp))",
+    "when (delivery.alert(s.record(id), kind, offered = chanUp || kind == AlertDelivery.Kind.RELEASE))"
    ]
   ],
   "tests": [
@@ -30186,5 +30186,42 @@
   ],
   "note": "FIRMWARE.md §7.11 \"A figure's coarse picture\": a compose that sends a document's figure coarse does not compare its staged lines (the fill's compose does) — else a return to a figure filling the view finds every line drawing otherwise and stages the document again whole",
   "from": "SCR-S3-F2"
+ },
+ {
+  "id": "SC20-release-said-first-not-journaled",
+  "file": "bastion/RemoteBastion.kt",
+  "edits": [
+   [
+    "if (kind == AlertDelivery.Kind.RELEASE)",
+    "if (kind == AlertDelivery.Kind.RELEASE && change == AlertDelivery.Kind.RELEASE)"
+   ]
+  ],
+  "tests": [
+   "*QuietHoldTest*"
+  ],
+  "expect": [
+   "aChangedAnswerAfterTheEndSaysTheRelease",
+   "itsOwnRepeatAfterTheEndSaysTheRelease"
+  ],
+  "note": "SC20: a release said first by a changed answer or the alert's own repeat leaves no journal line (only the tick's path journals)",
+  "from": "SC20"
+ },
+ {
+  "id": "SC20-release-journaled-twice",
+  "file": "bastion/RemoteBastion.kt",
+  "edits": [
+   [
+    "if (s.state == AlertState.RAISED) say(id, s, AlertDelivery.Kind.RELEASE)",
+    "if (s.state == AlertState.RAISED) { say(id, s, AlertDelivery.Kind.RELEASE); Log.i(TAG, \"quiet hours over: $id again\") }"
+   ]
+  ],
+  "tests": [
+   "*QuietHoldTest*"
+  ],
+  "expect": [
+   "aChangedAnswerInsideKeepsTheHoldForTheRelease"
+  ],
+  "note": "SC20: a release at the tick journaled twice (the tick's path writes its own line beside say()'s)",
+  "from": "SC20"
  }
 ]
