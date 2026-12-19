@@ -28836,8 +28836,8 @@
     "if (text != null) return docAt(total, hi + 1, row, size, step, text)"
    ],
    [
-    "val at = RowWindow.docAt(w.total, d.visible, top, w.cap, d.step, fd.v.textLine) ?: return null",
-    "val at = RowWindow.docAt(w.total, d.visible, top, w.size, d.step, fd.v.textLine) ?: return null",
+    "val at = RowWindow.docAt(w.total, d.visible, top, w.cap, d.step, fd.v.textLine)\n",
+    "val at = RowWindow.docAt(w.total, d.visible, top, w.size, d.step, fd.v.textLine)\n",
     "shell/Shell.kt"
    ]
   ],
@@ -28847,7 +28847,7 @@
   "expect": [
    "aShortRunBetweenFiguresDoesNotShrinkTheWindowsAfterIt_S2a"
   ],
-  "note": "FIRMWARE.md §8.9 \"A document on text rows\": the window keeps the size it was asked at — capped at the staged window's size, a short run between two figures leaves every later window that small (the rebase moves it into the long run)",
+  "note": "FIRMWARE.md §8.9 \"A document on text rows\": the window keeps the size it was asked at — capped at the staged window's size, a short run between two figures leaves every later window that small (the rebase moves it into the long run) [re-pointed by SCR-S3: the docMoved line ends in the reason now]",
   "from": "SCR-S2a-F1"
  },
  {
@@ -29538,8 +29538,8 @@
   "file": "windows/tmux/TmuxGlasses.kt",
   "edits": [
    [
-    "onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() }, local = h.answered)",
-    "onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() })"
+    "onPastEnd = { leaveHistory() }, local = true,",
+    "onPastEnd = { leaveHistory() }, local = false,"
    ]
   ],
   "tests": [
@@ -29548,7 +29548,7 @@
   "expect": [
    "aHistoryIsBoundAtStage6AndItsNotchesAreDrawnByTheGlasses"
   ],
-  "note": "FIRMWARE.md §7.11 \"A document\": Tmux's history may be bound — at ladder stage 6 its notches are the glasses'",
+  "note": "FIRMWARE.md §7.11 \"A document\": Tmux's history may be bound — at ladder stage 6 its notches are the glasses' [re-pointed by SCR-S3-F1: the history is local from its entry, its wait an unbound reason]",
   "from": "SCR-S4a"
  },
  {
@@ -29596,8 +29596,8 @@
   "file": "windows/tmux/TmuxGlasses.kt",
   "edits": [
    [
-    "onPastEnd = { leaveHistory() }, local = h.answered)",
-    "onPastEnd = { leaveHistory() }, local = true)"
+    "unbound = { if (h.answered) null else \"the PC's lines are not in yet\" })",
+    "unbound = { null })"
    ]
   ],
   "tests": [
@@ -29607,7 +29607,7 @@
    "theBindingWaitsForThePCsLinesAndHisPlaceHoldsAcrossTheJoin",
    "aHistoryLeftBeforeTheAnswerLandedStagesNothing"
   ],
-  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux offers a history once the PC's answer has landed or ended): bound before the PC's lines join, the pane's own lines are staged at the entry and again after the join; pin (a) sees the staging before the answer"
+  "note": "FIRMWARE.md §7.11 \"A document\" (Tmux offers a history once the PC's answer has landed or ended): bound before the PC's lines join, the pane's own lines are staged at the entry and again after the join; pin (a) sees the staging before the answer [re-pointed by SCR-S3-F1: the wait is the history's unbound reason, said]"
  },
  {
   "id": "S4a-capture-failure-never-binds",
@@ -29951,5 +29951,240 @@
   ],
   "note": "KPR-1: a wait that ended on its answer stays in the arm's set of waits (its own `finally` removes nothing): one entry is kept a packet until that arm's next link end",
   "from": "KPR-1"
+ },
+ {
+  "id": "S3-reader-figure-line-not-stageable",
+  "file": "windows/reader/ReaderGlasses.kt",
+  "edits": [
+   [
+    "local = true, textLine = { i -> b.lines[i].img.let { it < 0 || b.figs[it].px != null } })",
+    "local = true, textLine = { i -> b.lines[i].img < 0 })"
+   ]
+  ],
+  "tests": [
+   "*ReaderFiguresTest*"
+  ],
+  "expect": [
+   "aFiguresLinesWithPixelsAreStageableAndKeptAcrossTheWindowsReach_S3"
+  ],
+  "note": "FIRMWARE.md §8.9 \"A document on text rows\": a figure's line with its pixels is a line the glasses may stage (CONTRACT.md textLine); a frame is not",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3-reader-kept-lines-short-of-the-window",
+  "file": "windows/reader/ReaderGlasses.kt",
+  "edits": [
+   [
+    "maxOf(6 * visibleLines(b), nearLines(b), wm.damage.core.shell.RowWindow.SIZE + visibleLines(b))",
+    "maxOf(6 * visibleLines(b), nearLines(b))"
+   ]
+  ],
+  "tests": [
+   "*ReaderFiguresTest*"
+  ],
+  "expect": [
+   "aFiguresLinesWithPixelsAreStageableAndKeptAcrossTheWindowsReach_S3"
+  ],
+  "note": "§8.9: Reader keeps a figure's pixels across the window's reach (64 + the visible lines) — else a staged figure line drops its pixels while the window holds it",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3-run-grown-by-a-landing-keeps-the-staging",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "return if (at.size != w.size) \"the top line $top stands in a run of",
+    "return if (false) \"the top line $top stands in a run of"
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aRunGrownByALandingIsStagedAgainRoundTheTopLine_S3"
+  ],
+  "note": "§8.9: a run that grows by a landing (a frame became a picture) is a new staging round the top line",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3-remake-refusal-is-a-fault",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "            if (staged.doc == null) throw e\n            return Remake.NoRoom(\"the document's re-made pans were refused",
+    "            throw e\n            return Remake.NoRoom(\"the document's re-made pans were refused"
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aDocumentsReMakeTheCheckRefusesIsAnAnswer_S3"
+  ],
+  "note": "§8.9: the 80 % check at a document's re-make refuses with an answer (records = true), never a fault in the pump",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3-face-block-past-reach-untyped",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "catch (e: RowRecords.PastReach) { if (form == ListForm.MAIN_BANDS) throw e else",
+    "catch (e: RowRecords.PastReach) { if (true) throw e else"
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aDocumentsWindowStepsDownTo32AndPastItThePhoneDrawsTheFigure_S3"
+  ],
+  "note": "§8.9: a face block past the cache's reach (a document's pictures) is the space: a window of fewer lines is tried",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3-compose-not-coarse",
+  "file": "shell/ShellTypography.kt",
+  "edits": [
+   [
+    "if (mode == Mode.WINDOW && !switcher.open) coarseDoc(v)",
+    "if (false) coarseDoc(v)"
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aComposeWithAFigureInViewSendsItCoarseThenWhole_S3"
+  ],
+  "note": "§7.11 \"A figure's coarse picture\": a compose with a figure the glasses do not show sends it coarse, the full picture in the next flush",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3-coarse-over-a-shown-picture",
+  "file": "shell/ShellCompose.kt",
+  "edits": [
+   [
+    ".filterNot { onBothLenses(it) }",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aComposeWithAFigureInViewSendsItCoarseThenWhole_S3"
+  ],
+  "note": "§7.11: a picture both lenses already show is not made coarse again",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3-split-strip-blank",
+  "file": "shell/Slide.kt",
+  "edits": [
+   [
+    "if (picture && c != null) {",
+    "if (false && picture && c != null) {"
+   ]
+  ],
+  "tests": [
+   "*ReaderFiguresTest*"
+  ],
+  "expect": [
+   "aNotchIntoAPictureSendsTheTranslationFirstAndTheStripAfterIt"
+  ],
+  "note": "§7.11 / DESIGN.md Slide fill: a picture line in a split strip goes coarse instead of blank",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3-picture-lines-through-the-fallback",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "{ doc && paint.picture?.invoke(it) == true }",
+    "{ false }"
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aFiguresLinesWithTheirPixelsAreStagedAndTheGlassesDrawItsNotches_S3"
+  ],
+  "note": "§8.9: a picture line is one PIECE of its line with no refusal said (not the describe fallback's note)",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3-fit-without-the-picture-walk",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "ScrollEffects.docGlyphsPerStep(tr, doc, doc.step), ScrollEffects.docWalkPerStep(tr, doc, doc.step))",
+    "ScrollEffects.docGlyphsPerStep(tr, doc, doc.step), 0)"
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aFiguresLinesWithTheirPixelsAreStagedAndTheGlassesDrawItsNotches_S3"
+  ],
+  "note": "§8.9: the fit prices the PIECE bytes of the visible + a notch lines",
+  "from": "SCR-S3"
+ },
+ {
+  "id": "S3F-document-tries-no-fewer",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "e is ListStaging.DoesNotFit) RowWindow.smaller(n) else null",
+    "e is ListStaging.DoesNotFit && docW == null) RowWindow.smaller(n) else null"
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aDocumentsWindowStepsDownTo32AndPastItThePhoneDrawsTheFigure_S3"
+  ],
+  "note": "§8.9 \"A document on text rows\": a document whose window of 64 does not fit the space steps down the long list's sizes, 48 then 32, each said",
+  "from": "SCR-S3-F1"
+ },
+ {
+  "id": "S3F2-document-refusal-keyed-on-no-place",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "(docW?.let { d -> \" doc ${d.shape}\" + if (win != null && (win.first until win.first + n).any { d.v.picture(it) }) \" pictures\" else \"\" } ?: \"\")",
+    "(docW?.let { d -> \" doc ${d.shape}\" } ?: \"\")"
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aDocumentRefusedAtAFigureIsBoundAgainInTheTextRoundIt_S3"
+  ],
+  "note": "FIRMWARE.md §8.9 \"A document on text rows\": a document's refusal is keyed on whether its window holds a picture line — without it, after one refused figure no later window of the book is tried until a session start, and the text past the figure stays the phone's",
+  "from": "SCR-S3-F2"
+ },
+ {
+  "id": "S3F2-coarse-compose-compares",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (f.doc != null && docFillOwed) return\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DocumentFiguresShellTest*"
+  ],
+  "expect": [
+   "aReturnFromTheActionsLevelToAFigureFillingTheViewKeepsItsStaging_S3",
+   "aReturnToAFigureFillingTheViewKeepsItsParkedStaging_S3"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A figure's coarse picture\": a compose that sends a document's figure coarse does not compare its staged lines (the fill's compose does) — else a return to a figure filling the view finds every line drawing otherwise and stages the document again whole",
+  "from": "SCR-S3-F2"
  }
 ]
