@@ -780,15 +780,9 @@ object MusicMotion {
      *  step's [qT] and the ONE table between, which moves the size, the level and the shift together. */
     class PulseSeg(val q0: Int, val qT: Int, val ease: Motion.Ease)
 
-    /** The segment for a stretch of [steps] whose step 1 shows the song at [h0]; [take] places the table and gives its off4.
-     *  E[j] = 4096·(q_j − q0) / (q_T − q0), rounded: every field is affine in the pose, so every step comes out exact (the error
-     *  is under [PulseViz.Geo.aW]·8 / 8192 px). */
-    fun pulseSeg(set: PulseSet, h0: Long, steps: Int, stepMs: Double, take: (Int) -> Int): PulseSeg {
-        val q = set.poses(h0, steps, stepMs)
-        val qT = q.last()
-        val q0 = if (2 * qT >= PulseViz.POSES) 0 else PulseViz.POSES
-        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * steps), IntArray(steps) { j -> if (j == steps - 1) 4096 else Math.round(4096.0 * (q[j] - q0) / (qT - q0)).toInt() }))
-    }
+    /** The segment for a stretch of [steps] whose step 1 shows the song at [h0] ([poseSeg] of its poses); [take] places the
+     *  table and gives its off4. */
+    fun pulseSeg(set: PulseSet, h0: Long, steps: Int, stepMs: Double, take: (Int) -> Int): PulseSeg = poseSeg(set.poses(h0, steps, stepMs), take)
 
     /** Pulse's two tracks at disparity [d] over the strip, on the segment's one table: the rule ([unit] drawn the peak band's width
      *  × [PulseViz.RULE_H] at the rule's level) on level 0, then inside it the band ([unit] drawn at the pose's size and level),
@@ -917,9 +911,10 @@ object MusicMotion {
             ?: GroupPose.GROUPS.indices.map { g -> IntArray(steps) { j -> GroupPose.pose(data, g, h0 + Math.round(j * stepMs)) } }.also { last = Triple(h0, steps, it) }
     }
 
-    /** A pose-driven band's segment for a stretch whose steps show the poses [q] (0..[PulseViz.POSES] each): Pulse's form
-     *  ([pulseSeg]) — its j = 0 pose the far end (never drawn, so |q_T − q0| ≥ half the poses) and E[j] = 4096·(q_j − q0) /
-     *  (q_T − q0), rounded: every field affine in the pose comes out exact at every step. [take] places the table. */
+    /** THE table rule of every pose-driven picture (Pulse, each of Depth spectrum's bands, the speaker ring): the segment for a
+     *  stretch whose steps show the poses [q] (0..[PulseViz.POSES] each) — its j = 0 pose the far end (never drawn, so
+     *  |q_T − q0| ≥ half the poses) and E[j] = 4096·(q_j − q0) / (q_T − q0), rounded: every field affine in the pose comes out
+     *  exact at every step (the error is under a pose's px·8 / 8192). [take] places the table and gives its off4. */
     fun poseSeg(q: IntArray, take: (Int) -> Int): PulseSeg {
         val n = q.size
         val qT = q.last()
@@ -968,15 +963,9 @@ object MusicMotion {
             ?: IntArray(steps) { j -> RingViz.pose(data, h0 + Math.round(j * stepMs)) }.also { last = Triple(h0, steps, it) }
     }
 
-    /** The ring's segment for a stretch of [steps] whose step 1 shows the song at [h0] (Pulse's form): its j = 0 pose the far end
-     *  (never drawn, so |q_T − q0| ≥ half the poses), E[j] = 4096·(q_j − q0) / (q_T − q0) rounded — the width, the height, the level
-     *  and the shift are each affine in the pose, so every step comes out exact (the error is under [RingViz.Geo.aW]·8 / 8192 px). */
-    fun ringSeg(set: RingSet, h0: Long, steps: Int, stepMs: Double, take: (Int) -> Int): PulseSeg {
-        val q = set.poses(h0, steps, stepMs)
-        val qT = q.last()
-        val q0 = if (2 * qT >= RingViz.POSES) 0 else RingViz.POSES
-        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * steps), IntArray(steps) { j -> if (j == steps - 1) 4096 else Math.round(4096.0 * (q[j] - q0) / (qT - q0)).toInt() }))
-    }
+    /** The ring's segment for a stretch of [steps] whose step 1 shows the song at [h0] ([poseSeg] of its poses: the width, the
+     *  height, the level and the shift are each affine in the pose). */
+    fun ringSeg(set: RingSet, h0: Long, steps: Int, stepMs: Double, take: (Int) -> Int): PulseSeg = poseSeg(set.poses(h0, steps, stepMs), take)
 
     /** The ring's track at disparity [d] over the strip on level 0: ONE two-axis DRAW of the [ring] record (`FIRMWARE.md` §7.5: w0/w1
      *  and h0/h1 at the centre anchors, scaled down only) whose size, level and per-lens shift ride the segment's one table — the
