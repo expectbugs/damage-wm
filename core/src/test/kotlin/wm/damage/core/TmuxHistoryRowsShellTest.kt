@@ -672,33 +672,39 @@ class TmuxHistoryRowsShellTest {
     }
 
     /** A capture that lands while the glasses draw the first notch up writes nothing into the staging's bytes while a motion
-     *  of slot 0 is drawing on RIGHT, and once the motion has ended the phone's picture is the lenses' (belief equals both). */
+     *  of slot 0 is drawing on RIGHT, and once the motion has ended the phone's picture is the lenses' (belief equals both).
+     *  With the PC's lines still on their way, the lines the notch froze — before the newer capture was stored, so while the
+     *  pane was quiet — keep LIVE's staging bound: the next notch is the glasses'. */
     @Test
     fun aCaptureDuringAnOpenMotionWritesNothingIntoItsReadInterval(): Unit = virtualTest {
-        val t = TmuxRig(6)
-        val r = t.r
-        try {
-            t.session("claude", 300)
-            t.up()
-            t.live("claude")
-            r.windowBound("the quiet live pane")
-            val ms = staging(r)
-            val range = ms.start until ms.end
-            val over = CopyOnWriteArrayList<String>()
-            r.onImage = { img ->
-                if (r.cacheWrite(img) && r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.SLOT]?.drawing == true)
-                    ShipVectors.cacheWrites(img).filter { (o, d) -> o < range.last + 1 && o + d.size > range.first }.forEach { (o, d) -> over += "$o+${d.size}" }
-            }
-            r.fire(CfwModes.EV_DOWNROLL)
-            r.until("the notch plays on RIGHT") { synchronized(r.sim) { r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.SLOT] != null } }
-            t.output("claude", 340)
-            r.settle("after the capture")
-            delay(2_000)
-            r.done("two seconds on")
-            assertEquals(emptyList(), over.toList(), "cache writes into the staging while the motion drew")
-            r.assertOracle("the capture during the notch")
-            println("S4b a capture during the first notch up (simulator, TmuxHistoryRowsShellTest): the title after: '${t.title()}', level ${r.onLoop { t.win.levelDepth() }}")
-        } finally { r.onImage = null; t.close() }
+        for (linesHeld in listOf(false, true)) {
+            val t = TmuxRig(6)
+            val r = t.r
+            val w = if (linesHeld) "the PC's lines held" else "the PC's lines join"
+            try {
+                t.session("claude", 300)
+                t.up()
+                t.live("claude")
+                r.windowBound("$w: the quiet live pane")
+                val ms = staging(r)
+                val over = writesUnderMotion(r, ms)
+                t.held.holding = linesHeld
+                r.fire(CfwModes.EV_DOWNROLL)
+                r.until("$w: the notch plays on RIGHT") { synchronized(r.sim) { r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.SLOT] != null } }
+                t.output("claude", 340)
+                r.settle("$w: after the capture")
+                delay(2_000)
+                r.done("$w: two seconds on")
+                assertEquals(emptyList(), over.toList(), "$w: cache writes into the staging while the motion drew")
+                r.assertOracle("$w: the capture during the notch")
+                if (linesHeld) {
+                    r.windowBound("$w: the frozen lines")
+                    assertTrue(staging(r) === ms, "$w: LIVE's staging holds")
+                    lists.notch(r, CfwModes.EV_DOWNROLL, "$w: the next notch on the frozen lines")
+                }
+                println("S4b a capture during the first notch up ($w; simulator, TmuxHistoryRowsShellTest): the title after: '${t.title()}', level ${r.onLoop { t.win.levelDepth() }}")
+            } finally { r.onImage = null; t.close() }
+        }
     }
 
     /** A notch the glasses take while the phone hears nothing of it yet: RIGHT's notifies of the fire — its report (field
