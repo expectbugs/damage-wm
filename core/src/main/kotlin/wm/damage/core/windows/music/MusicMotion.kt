@@ -558,7 +558,7 @@ object MusicMotion {
     }
 
     /** The visualizer's words whose strip is one of the glasses' sets ([stripSet]); Scope's lanes are its own. */
-    val STRIP_WORDS = listOf("Bars", "Mirror bars", "Meter", "Pulse", "Depth spectrum", "Speaker ring", "Rain in tempo")
+    val STRIP_WORDS = listOf("Bars", "Mirror bars", "Meter", "Pulse", "Depth spectrum", "Rain in tempo", "Speaker ring")
 
     /** The set the visualizer's word [viz] makes of Music Mode's [strip] over the track's [data] (the window, the rehearsal's
      *  rig and the lane rig ask this one function): the bars over the band frames, their count the card's bar ([cardBar]) and
@@ -572,8 +572,8 @@ object MusicMotion {
             "Meter" -> if (rms) MeterSet(strip, data) else null
             "Pulse" -> if (rms) PulseSet(strip, data) else null
             "Depth spectrum" -> if (bands) DepthSet(strip, data) else null
-            "Speaker ring" -> if (bands) RingSet(strip, data) else null
             "Rain in tempo" -> if (rms) RainSet(strip, data) else null
+            "Speaker ring" -> if (bands) RingSet(strip, data) else null
             else -> null
         }
     }

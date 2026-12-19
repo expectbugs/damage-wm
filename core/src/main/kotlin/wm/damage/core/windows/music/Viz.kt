@@ -58,7 +58,7 @@ interface VizRenderer {
 }
 
 object Viz {
-    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz, DepthViz, RingViz, RainViz)
+    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz, DepthViz, RainViz, RingViz)
 
     /** The Settings values in row order; "Off" is the absence of a renderer. */
     val NAMES: List<String> = listOf("Off") + ALL.map { it.name }

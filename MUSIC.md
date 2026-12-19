@@ -145,10 +145,10 @@ spectrum, gravity/smoothing), **Mirror bars** (the same about the strip's centre
 scrolling waveform strip via mode-9 shift + a thin new column), **Pulse** (one band in the strip swelling in size and level on the beats Global `Pulse`'s schedule keeps, at its times, never faster than three a second, and, where the glasses play it, coming up from behind the plane to it, §14.2 C), **Meter** (two level bars over a fixed scale of twelve
 blocks, with peak-hold ticks), **Depth spectrum** (the bass, the mids and the highs as three of Pulse's bands side by
 side, each swelling on its own group's loudness and hits and, where the glasses play it, coming up from behind the plane to
-it, §14.2 C), **Speaker ring** (a speaker seen from the front — three concentric oval rings, the innermost
+it, §14.2 C), **Rain in tempo** (Matrix's rain falling through the strip on the track's kept beats, its glyphs our own hex,
+§14.2 C), **Speaker ring** (a speaker seen from the front — three concentric oval rings, the innermost
 filled — swelling in size and level on the bass's hits and, where the glasses play it, coming up from behind the plane to it,
-§14.2 C), **Rain in tempo** (Matrix's rain falling through the strip on the track's kept beats, its glyphs our own hex, §14.2
-C). Frame rate is a
+§14.2 C). Frame rate is a
 setting; the achievable rate is measured on glass, not assumed. Off is an option.
 
 ### 3.9 YouTube ingest
@@ -396,7 +396,7 @@ Notify · track change (on) · queue end (on) · route loss (on) · PC unreachab
 (on) · Output (supplier: Auto + devices) · Quality (High/Standard/Saver/Lossless) · Channels (mono
 default/stereo) · Normalization (on) · Default mode (Shuffle) · Prefetch (1/2/3/5/10) · Lyrics
 offset (−500…+500 by 50, per output device) · Lyrics sources (LRCLIB+local / +NetEase /
-+Musixmatch) · Lyrics effect (None/Wipe; Wipe) · Visualizer (Off/Bars/Mirror bars/Scope/Pulse/Meter/Depth spectrum/Speaker ring/Rain in tempo) · Visualizer rate (4/8/12; the phone's frames wherever the glasses do not play the strip) · Music Mode:
++Musixmatch) · Lyrics effect (None/Wipe; Wipe) · Visualizer (Off/Bars/Mirror bars/Scope/Pulse/Meter/Depth spectrum/Rain in tempo/Speaker ring) · Visualizer rate (4/8/12; the phone's frames wherever the glasses do not play the strip) · Music Mode:
 Card/Lyrics/Visualizer/Queue peek/Clock/PC link (on/off each) · Spotify fallback (auto/never) ·
 Sleep (off/after track/15/30/60/90) · Pre-transcode library (action) · Rescan library (action) ·
 Size · Font/Font size/Font style/Depth (automatic). Global gains **Phone notifications** (off).
@@ -598,7 +598,7 @@ lower 16 KiB of the stage reserve as one deflated message of about 0.5–1 KB (m
 card shown, its bar is in the same chain, grown by the glasses at Scope's period: the program's first track passes
 the live picture through over the box that holds the strip and the bar, so the lyrics and the queue peek between
 them reach the panel at the next step while the program owns the box (`FIRMWARE.md` §7.3). With the card off the
-strip plays alone. Bars, Mirror bars, Meter, Pulse, Depth spectrum, Speaker ring and Rain in tempo play in the strip's set the same way (§14.2 C).
+strip plays alone. Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo and Speaker ring play in the strip's set the same way (§14.2 C).
 
 **Bars and Mirror bars — built** (stage V1a; Music Mode only, with either chosen and the track's band frames in hand).
 The strip is solid bars the glasses draw, one track a bar: each a one-row record at level 15 drawn by the scaled DRAW
@@ -668,7 +668,7 @@ slice beside a visualizer). Now Playing asks for its lyrics itself and moves its
 stage. Below stage 5, with `Lyrics effect` None and on Spotify the line is the phone's frame, whole at once.
 
 **C. Visualizers as programs** (no firmware change; Scope, Bars, Mirror bars, Meter, Pulse, Depth spectrum,
-Speaker ring and Rain in tempo built, then the rest of ours). The engine moves, scales, fades, reveals and tiles records (`FIRMWARE.md` §5.4, §6.6, §7.4–§7.6); it draws no
+Rain in tempo and Speaker ring built, then the rest of ours). The engine moves, scales, fades, reveals and tiles records (`FIRMWARE.md` §5.4, §6.6, §7.4–§7.6); it draws no
 free geometry, so each one is built from those:
 
 | name | what he sees | built from (to confirm in the design pass) |
@@ -710,7 +710,7 @@ needs no firmware: the phone repaints its digits once a second (A).
   each second; no visualizer program, no word effects.
 - Settings → Music: `Lyrics effect` is there (B), None (the phone's frame) · Wipe, Wipe as built. `Visualizer` gains each new entry as it is built (Off stays);
   `Visualizer rate` stays: it drives the phone's frames below stage 5 and for a lyric line that misses the
-  set beside the strip (Scope, Bars, Mirror bars, Meter, Pulse, Depth spectrum, Speaker ring and Rain in tempo wherever their lane does not run). `Lyrics effect` is one chosen effect (his answer 4): None ·
+  set beside the strip (Scope, Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo and Speaker ring wherever their lane does not run). `Lyrics effect` is one chosen effect (his answer 4): None ·
   Wipe, then Bounce · Pop · Forward · Ball with D. Global gains `Pulse` with E.
 
 ### 14.4 Still open (reads and measurements; none needs a flash)

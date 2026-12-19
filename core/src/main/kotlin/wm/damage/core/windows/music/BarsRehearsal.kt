@@ -158,7 +158,7 @@ object BarsRehearsal {
             Scene("wipe", wave, 0, 480, wipe = true), Scene("wipe-bar", loud, 13_000, 480, bar = true, wipe = true),
             Scene("mirror-sweep", wave, 0, 480, mirror = true), Scene("mirror-silence", gap, 2_000, 480, mirror = true),
             Scene("mirror-sweep-h352", wave, 0, 352, mirror = true), Scene("mirror-loud-bar", loud, 30_000, 480, bar = true, mirror = true),
-            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse + depth + ring + rain
+            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse + depth + rain + ring
     }
 
     /** [frames] band frames (20 fps) of a kick every [everyMs] from 250 ms under a bass line: the bass (bands 0–7) a slow line at

@@ -285,7 +285,7 @@ class VizTest {
 
     @Test
     fun theSettingsRowMapsOntoTheRenderers() {
-        assertEquals(listOf("Off", "Bars", "Mirror bars", "Scope", "Pulse", "Meter", "Depth spectrum", "Speaker ring", "Rain in tempo"), Viz.NAMES)
+        assertEquals(listOf("Off", "Bars", "Mirror bars", "Scope", "Pulse", "Meter", "Depth spectrum", "Rain in tempo", "Speaker ring"), Viz.NAMES)
         for (v in Viz.ALL) {
             assertEquals(v, Viz.byName(v.name))
             assertEquals(v, Viz.byName(v.name.lowercase()), "settings strings round-trip case-insensitively")

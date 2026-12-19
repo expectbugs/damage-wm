@@ -83,7 +83,7 @@ class FilmSheetTest {
         assertEquals(listOf("music.viz" to JsonPrimitive("Bars"), "music.mm.viz" to JsonPrimitive(true), "music.vizRate" to JsonPrimitive(12)),
             (parse("0 set music.viz=Bars music.mm.viz=on music.vizRate=12\n1 end").cues[0].act as FilmSheet.SetKeys).kv)
         assertTrue("Music has no 'music.volume'" in refused("0 set music.volume=50\n1 end"))
-        assertTrue("'Visualizer' has no 'Sparkle' (Off Bars \"Mirror bars\" Scope Pulse Meter \"Depth spectrum\" \"Speaker ring\" \"Rain in tempo\")" in refused("0 set music.viz=Sparkle\n1 end"))
+        assertTrue("'Visualizer' has no 'Sparkle' (Off Bars \"Mirror bars\" Scope Pulse Meter \"Depth spectrum\" \"Rain in tempo\" \"Speaker ring\")" in refused("0 set music.viz=Sparkle\n1 end"))
     }
 
     /** MUS-V1aH: a Settings word with a space ("Mirror bars", MUS-V1a's; "library random") is written in double quotes and
@@ -94,7 +94,7 @@ class FilmSheetTest {
             "music.mm.viz" to JsonPrimitive(true)),
             (parse("0 set music.viz=\"Mirror bars\" music.defaultMode=\"library random\" music.mm.viz=on\n1 end").cues[0].act as FilmSheet.SetKeys).kv)
         assertEquals(listOf("music.viz" to JsonPrimitive("Bars")), (parse("0 set music.viz=\"Bars\"\n1 end").cues[0].act as FilmSheet.SetKeys).kv)
-        assertTrue("'Visualizer' has no 'Mirror' (Off Bars \"Mirror bars\" Scope Pulse Meter \"Depth spectrum\" \"Speaker ring\" \"Rain in tempo\")" in refused("0 set music.viz=Mirror bars\n1 end"))
+        assertTrue("'Visualizer' has no 'Mirror' (Off Bars \"Mirror bars\" Scope Pulse Meter \"Depth spectrum\" \"Rain in tempo\" \"Speaker ring\")" in refused("0 set music.viz=Mirror bars\n1 end"))
         assertTrue("'Default mode' has no '\"library\"'" in refused("0 set music.defaultMode=\"library\" random\n1 end"))
     }
 
