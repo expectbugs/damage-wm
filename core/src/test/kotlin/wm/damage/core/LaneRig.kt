@@ -579,8 +579,9 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         put("contract", kotlinx.serialization.json.JsonPrimitive(2))
         put("start", kotlinx.serialization.json.JsonPrimitive("zero"))
         put("panel", kotlinx.serialization.json.JsonPrimitive(true))
-        // the bit-11 build the lanes are played on, and the image planned for his glasses (stage VW: answered as stored)
-        put("features", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(0xDFF), kotlinx.serialization.json.JsonPrimitive(0x11FDFF))))
+        // the bit-11 build the lanes are played on, the image planned for his glasses (stage VW) and that image with the fall
+        // (stage VW2), each answered as stored
+        put("features", kotlinx.serialization.json.JsonArray(listOf(0xDFF, 0x11FDFF, 0x13FDFF).map { kotlinx.serialization.json.JsonPrimitive(it) }))
         put("steps", kotlinx.serialization.json.JsonArray(steps0.map { ops ->
             kotlinx.serialization.json.buildJsonObject {
                 put("ops", kotlinx.serialization.json.JsonArray(ops.map { (k, v) -> kotlinx.serialization.json.buildJsonObject {
