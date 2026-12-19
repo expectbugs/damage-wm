@@ -110,16 +110,7 @@ class ConformanceVectorTest {
         // (the same, at its postfill; written again at V1cG and V1cH, the same at its second and third postfills) and
         // stage POP-P7w's for the ten ship acts its `Popover width` rows moved (the same, at its postfill) — are gone: every unfilled file
         // in the repo fails like any other (stage AK1b-1's, for BURN's six inputs, ended with their fill).
-        // Depth spectrum's exception for its two lane files (alone and beside the Wipe), inputs written before the fork's runner
-        // fills them (ends with that fill: its postfill takes these lines out)
-        val musV2a = setOf("v5-mml-depth", "v5-mml-depth-wipe")
-        // the speaker ring's exception for its two lane files (alone and beside the Wipe), inputs written before the fork's runner
-        // fills them (ends with that fill: its postfill takes these lines out)
-        val musRing = setOf("v5-mml-ring", "v5-mml-ring-wipe")
-        // Rain in tempo's exception for its two lane files (alone and beside the Wipe), inputs written before the fork's runner
-        // fills them (ends with that fill: its postfill takes these lines out)
-        val musV2c = setOf("v5-mml-rain", "v5-mml-rain-wipe")
-        for (n in out.notFilled) if (n.substringBefore(" (").let { it !in musV2a && it !in musRing && it !in musV2c })
+        for (n in out.notFilled)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
 
