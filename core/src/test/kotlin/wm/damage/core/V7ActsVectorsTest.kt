@@ -78,8 +78,8 @@ class V7ActsVectorsTest {
 object V7Acts {
     /** The sets a v7 input is answered at (`ConformanceVectorTest`'s `V7_INPUT_SETS`); Fire's BURN those with bit 16;
      *  Shatter's model 3 the build with the fall alone (`V7_FALL_SETS`, §12.10), the word its rehearsal plays at. */
-    private val INPUT_SETS = listOf(0xFDFF, 0x1FDFF, 0x11FDFF, 0x3FDFF)
-    private val BURN_SETS = listOf(0x1FDFF, 0x11FDFF, 0x3FDFF)
+    private val INPUT_SETS = listOf(0xFDFF, 0x1FDFF, 0x11FDFF, 0x13FDFF, 0x3FDFF)
+    private val BURN_SETS = listOf(0x1FDFF, 0x11FDFF, 0x13FDFF, 0x3FDFF)
     private val FALL_SETS = listOf(TransitionRehearsal.C5F_FEATURES)
     /** The late form: the PLAY-AFTER two periods after the out half's step T, as `TransitionsTest`'s rehearsal of the four. */
     private const val LATE_BY = 2

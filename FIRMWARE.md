@@ -4049,14 +4049,15 @@ eye on the clip decides (D35). Step (I): the profiled column map's first step 17
 
 Every v7 vector carries the feature sets of the builds it can run on: `0x3fdff`, and the sets the fork's builds report
 as its stages land — `0xfdff` (bits 14 and 15), `0x1fdff` (with bit 16), `0x11fdff` (with bit 16 and decay, bit 20,
-§14.9). `make_vectors.py` adds those sets to every v3–v6 vector (`0x11fdff` once, as the set an image reports, not build
-by build), whose expectations come back byte-identical (nothing of §12 is reachable without its bits, and the column
+§14.9), `0x13fdff` (with the fall, bit 17, too). `make_vectors.py` adds those sets to every v3–v6 vector (`0x11fdff` and
+`0x13fdff` once each, as the sets an image reports, not build by build), whose expectations come back byte-identical (nothing of §12 is reachable without its bits, and the column
 map draws §7.5's pixels) — **except `v5-pieces-old` and `v5-shrink`**: each sends `src` 16 as a refused value, and bit 14
 gives that value a meaning (§12.2), so those two keep the sets of the builds without bit 14, and a v7 input carries the
 same refusal with a `src` no bit defines (`0x12`). The ship acts' and the lanes' files (`v5-ship-*`, `v6-ship-*`,
-`v5-mml-*`, written by `ShipVectors` and `LaneRig` in `core`'s tests) list `0x11fdff` beside their own build, and three v7
-inputs list only the builds without a bit they answer otherwise on (`v7-after-c4` and `v7-order-c4` bit 14,
-`v7-order-c5a` bit 16): every other list in `firmware/vectors/` names `0x11fdff` (`ConformanceVectorTest` holds it). The `v7-acts-*` inputs are
+`v5-mml-*`, written by `ShipVectors` and `LaneRig` in `core`'s tests) list `0x11fdff` and `0x13fdff` beside their own
+build, and four v7 inputs list only the builds without a bit they answer otherwise on (`v7-after-c4` and `v7-order-c4`
+bit 14, `v7-order-c5a` bit 16, `v7-order-fall-c5d` bit 17): every other list in `firmware/vectors/` names `0x13fdff`, and
+every one but the fall's (§12.7's model 3, `0x13fdff` alone) names `0x11fdff` (`ConformanceVectorTest` holds both). The `v7-acts-*` inputs are
 written by `V7ActsVectorsTest` in `core`'s tests (through `TransitionRehearsal` and `Transitions.build`), not by
 `make_vectors.py`. Each vector below is played at
 every step and, where it is in place, as a `"pair"` (two wake schedules, the same `P`).
@@ -4943,7 +4944,7 @@ Main's bound pan at 352, P 16, T 19, Depth or Slide on text rows (§8.9's three 
 ### 14.11 Vectors: §14's part of the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
 Every §14 vector carries the feature sets of the builds it can run on (`0x1fffdff`, and each set a build that has its
-bits reports; the decay's carry `0x11fdff` alone today, and the second word's vectors come with the image that offers it); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
+bits reports; the decay's carry `0x11fdff` and `0x13fdff` today, and the second word's vectors come with the image that offers it); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
 back byte-identical: nothing of §14 is reachable without its bits. Two inputs are named so that this holds:
 `make_vectors.py` 2987's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`'s
 opt-bit steps, which are sent in forms every build refuses 5 (bits 2 and 4 with role 0, bit 5 with w0 = 0, bit 6 with

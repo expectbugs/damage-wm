@@ -25,7 +25,8 @@ ConformanceVectorTest red), so a run before that vector's fill uses --out or --o
 A file that already exists keeps the expectations of the longest prefix of steps whose inputs (and vector-level
 keys) did not change: those are the C's answers to the same input. Every step from the first changed one on is
 written with an empty expectation, for the fork's `host/run_vectors.py --write` to fill. A `features` list widened
-to more builds keeps them too. Every list names 0x11fdff (FEATURES_C5D) but five (NO_BIT14, the -c4 and -c5a v7 inputs).
+to more builds keeps them too. Every list names 0x13fdff (FEATURES_C5F) but six (NO_BIT14, the -c4, -c5a and -c5d v7
+inputs), and 0x11fdff (FEATURES_C5D) but five of those six (not -c5d) and the fall's (V7_FALL_SETS).
 
 Ops in a step: {"tick": ms} sets the firmware clock, {"lease": "acquire"|"release"}
 sends the framebuffer lease op, {"msg": HEX} is one completed image message; Phase 2
@@ -1769,15 +1770,17 @@ FEATURES_C5A = 0xFDFF                      # §12.10, §12.13: C4's 0x3dff plus 
                                            # and bit 15 (the squeeze) — the fork's first §12 build
 FEATURES_C5B = 0x1FDFF                     # §12.13: with bit 16 (BURN) too
 FEATURES_C5 = 0x3FDFF                      # §12.10: a build with all four §12 bits (14–17)
-FEATURES_C5F = 0x13FDFF                     # §12.10: 0x11fdff with bit 17 (the fall) — the set a build with bit 17 reports
+FEATURES_C5F = 0x13FDFF                     # §12.10: 0x11fdff with bit 17 (the fall) — the set a build with bit 17 reports;
+                                           # every file of vectors/ but six answers on it as stored (the fork's host build, its
+                                           # filter off), so every list names it but those six (NO_BIT14, three v7, -c5d)
 FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay, §14) — the image planned for
                                            # his glasses: every file of vectors/ but five answers on it as stored (the fork's host
                                            # build, its filter off), so every list names it but those five (NO_BIT14, three v7)
-V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # §12.13: the sets every v7 input carries, added to every v3–v6 list
-V7_BURN_SETS = [FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # AK1b-1: a v7 input that holds BURN — the builds with bit 16 (§12.6)
+V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5]   # §12.13: the sets every v7 input carries, added to every v3–v6 list
+V7_BURN_SETS = [FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5]   # AK1b-1: a v7 input that holds BURN — the builds with bit 16 (§12.6)
 V7_FALL_SETS = [FEATURES_C5F]              # a v7 input that holds model 3 (§12.7): the build with bit 17
 V7_NOFALL_SETS = [FEATURES_C3, FEATURES_C4, FEATURES_C5A, FEATURES_C5B, FEATURES_C5D]   # `-c5d`: model 3 on the builds without bit 17 (5)
-V7_DECAY_SETS = [FEATURES_C5D]             # §14.11: a v7 input that takes the backdrop 0x22 — the builds with bit 20 (§14.9)
+V7_DECAY_SETS = [FEATURES_C5D, FEATURES_C5F]   # §14.11: a v7 input that takes the backdrop 0x22 — the builds with bit 20 (§14.9)
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
                                            # sets of the builds without bit 14 (a v7 input carries the refusal with 0x12)
 TAP, DOUBLE, LONG, UP, DOWN, PRESS, RELEASE = 0, 1, 3, 4, 5, 0xD, 0xE    # §6.1 stock's event ids (4 UPROLL, 5 DOWNROLL)
@@ -5851,11 +5854,11 @@ def vectors_v7(kf, v5):
     """Build C5 stage AK1a (`FIRMWARE.md` §12.13): the v7 inputs of bits 14 and 15 — the vacate and its ramp (§12.2), the
     line profile (§12.3), FLOW (§12.4), the waiting track (§12.8), SHRINK's carry, row profile, 0x11 and quiver (§12.5),
     and the bit-14/15 cases of `v7-order` and `v7-budget` (§12.9; model 3's are AK2's). Every vector carries "panel" and the
-    features [0xfdff, 0x1fdff, 0x11fdff, 0x3fdff] (a `-c4` vector: [0xdff, 0x3dff], the builds without bit 14). AK1b-1 adds
+    features [0xfdff, 0x1fdff, 0x11fdff, 0x13fdff, 0x3fdff] (a `-c4` vector: [0xdff, 0x3dff], the builds without bit 14). AK1b-1 adds
     BURN (§12.6): `v7-burn`, its fold pair and its cases of `v7-order` and `v7-budget` — the three list the builds with bit 16
-    alone ([0x1fdff, 0x11fdff, 0x3fdff]: verb 8 is 5 without it) — and `v7-order-c5a`, verb 8 on the builds without bit 16
+    alone ([0x1fdff, 0x11fdff, 0x13fdff, 0x3fdff]: verb 8 is 5 without it) — and `v7-order-c5a`, verb 8 on the builds without bit 16
     ([0xdff, 0x3dff, 0xfdff]). §14's backdrop decay (0x22, bit 20) adds `v7-decay`, its fold pair and `v7-decay-budget`, which
-    list the builds with bit 20 ([0x11fdff]), and `v7-decay-order`, refusals every build answers 5 (the v7 sets). Every
+    list the builds with bit 20 ([0x11fdff, 0x13fdff]), and `v7-decay-order`, refusals every build answers 5 (the v7 sets). Every
     input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a`
     every step, `-b` folded). `v5` is vectors_v5's output (`v7-shrink-path` replays v5-shrink's inputs).
     AK1aF: every vector carries an "intent" key — one entry for each engine message (modes 26 and 27): its step and op,
