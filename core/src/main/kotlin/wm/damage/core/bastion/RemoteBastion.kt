@@ -524,33 +524,31 @@ class RemoteBastion(
         return s
     }
 
-    /** Deliver a raise or a repeat, or hold it: the said mark is checked by the caller and set here, in one step. A
-     *  held alert reached here once quiet hours have ended is said as its release ("since HH:MM"), as [release] says
-     *  it, whichever comes first. */
+    /** Deliver a raise, a repeat or a release, or hold it: the said mark is checked by the caller and set here, in one
+     *  step. A held alert reached here once quiet hours have ended is said as its release ("since HH:MM"), whether
+     *  [release] or a changed answer or its own repeat reaches it first; every release is journaled here, once. */
     private fun say(id: String, s: Seen, change: AlertDelivery.Kind) {
         val kind = if (s.heldSince != null && !delivery.quietNow()) AlertDelivery.Kind.RELEASE else change
         when (delivery.alert(s.record(id), kind, offered = chanUp)) {      // the phone alone offers no action (`CONTRACT.md` §7.4)
             AlertDelivery.Outcome.HELD -> if (s.heldSince == null) s.heldSince = s.raisedAt
-            AlertDelivery.Outcome.DELIVERED -> { s.saidEpisode = s.episode; s.saidRepeat = s.repeatNo; s.heldSince = null }
+            AlertDelivery.Outcome.DELIVERED -> {
+                s.saidEpisode = s.episode; s.saidRepeat = s.repeatNo; s.heldSince = null
+                if (kind == AlertDelivery.Kind.RELEASE)
+                    Log.i(TAG, "quiet hours over: $id (raised ${delivery.hhmm(s.raisedAt)}) delivered once")
+            }
         }
         dirty = true
     }
 
-    /** The end of quiet hours (every tick, every answer): an alert held and still RAISED is delivered ONCE ("since
-     *  HH:MM") and marked said; any other mark is dropped silently. Only once an answer has refreshed the copy. */
+    /** The end of quiet hours (every tick, every answer): an alert held and still RAISED is said as its release
+     *  (never held) and marked said; any other mark is dropped silently. Only once an answer has refreshed the copy. */
     private fun release() {
         if (!fresh || alerts.values.none { it.heldSince != null }) return
         if (delivery.quietNow()) return
         for ((id, s) in alerts) {
             if (s.heldSince == null) continue
-            if (s.state == AlertState.RAISED) {
-                delivery.alert(s.record(id), AlertDelivery.Kind.RELEASE, offered = chanUp)
-                s.saidEpisode = s.episode
-                s.saidRepeat = s.repeatNo
-                Log.i(TAG, "quiet hours over: $id (raised ${delivery.hhmm(s.raisedAt)}) delivered once")
-            }
-            s.heldSince = null
-            dirty = true
+            if (s.state == AlertState.RAISED) say(id, s, AlertDelivery.Kind.RELEASE)
+            else { s.heldSince = null; dirty = true }
         }
     }
 

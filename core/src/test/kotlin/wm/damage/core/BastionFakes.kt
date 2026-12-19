@@ -8,6 +8,8 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -77,12 +79,19 @@ internal class DeliveryRig(settings: ShellSettings = ShellSettings(), phoneOn: B
     fun said(thread: String) = glasses.filter { it.thread == thread }
 }
 
-/** The PC's side on loopback: the real service behind a wrapper that counts ops and can drop one push by seq. */
-internal class BastionHost(dir: Path, val store: AlertStore, port: Int = ServerSocket(0).use { it.localPort }) : AutoCloseable {
+/** The PC's side on loopback: the real service behind a wrapper that counts ops and can drop one push by seq.
+ *  [holdFirstTable]: the first `table` ask is taken ([tableTaken]) and kept unanswered until [answerTable]. */
+internal class BastionHost(dir: Path, val store: AlertStore, port: Int = ServerSocket(0).use { it.localPort },
+    holdFirstTable: Boolean = false) : AutoCloseable {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val port = port
-    val service = BastionService(store, { "1 rule(s) · hub answered 12:00" }, scope)
+    /** The state line every `table` answer carries. */
+    @Volatile var line = "1 rule(s) · hub answered 12:00"
+    val service = BastionService(store, { line }, scope)
     val ops = ConcurrentHashMap<String, AtomicInteger>()
+    private val holdTable = AtomicBoolean(holdFirstTable)
+    private val tableGate = CountDownLatch(1)
+    val tableTaken = AtomicBoolean(false)
     @Volatile var dropPushSeq = -1L
     /** A push sent twice (the test's duplicate: the second copy is at the client's seq). */
     @Volatile var dupPushSeq = -1L
@@ -92,6 +101,7 @@ internal class BastionHost(dir: Path, val store: AlertStore, port: Int = ServerS
         override fun request(op: String, args: JsonObject): WinService.Answer {
             ops.computeIfAbsent(op) { AtomicInteger() }.incrementAndGet()
             if (op == "ack") ackNever?.let { it.await(); throw IllegalStateException("the test is over") }
+            if (op == BastionService.OP_TABLE && holdTable.compareAndSet(true, false)) { tableTaken.set(true); tableGate.await() }
             return service.request(op, args)
         }
         override fun attached(push: WinService.Push) = service.attached(object : WinService.Push {
@@ -113,7 +123,10 @@ internal class BastionHost(dir: Path, val store: AlertStore, port: Int = ServerS
 
     fun op(name: String): Int = ops[name]?.get() ?: 0
 
+    fun answerTable() = tableGate.countDown()
+
     override fun close() {
+        tableGate.countDown()
         host.close()
         service.close()
         scope.cancel()
