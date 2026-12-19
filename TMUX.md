@@ -205,7 +205,8 @@ LIVE GRID ── tap ──▶ KEYS (ListView): Enter · y · n · 1 · 2 · 3 �
   pace has passed (its idle tick, every 5 s, at the latest). A busy pane stays the document: its capture's first flush
   is the body repainted whole (the canvas's finds the shift). From LIVE until the PC's lines are laid out, LIVE and the history are one document (one model, one level,
   every line counted): the first notch up freezes the lines and is the glasses' where LIVE was bound, the staging holds,
-  and the notch back to the frozen end is the glasses' pan, then LIVE. After the join the history is its own staging,
+  and the notch back to the frozen end is the glasses' pan, then LIVE (where the pane changed meanwhile, the phone ends
+  that pan before a step is drawn and draws the newer capture). After the join the history is its own staging,
   as above. Entered from a pane that was busy, the history waits for the PC's lines as above, so an entry is one
   staging. A changed pane is a new document (a fresh model): a staging is never another capture's rows offered again.
 
