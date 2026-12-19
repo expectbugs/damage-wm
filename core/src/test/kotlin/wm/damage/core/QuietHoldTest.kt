@@ -91,6 +91,8 @@ class QuietHoldTest {
                 assertEquals(1, d.phone.loud("fresh_full").size)
                 assertEquals(emptySet(), rb.held())
                 assertEquals(2, d.said("pump_fault").size, "the urgent one is not said again")
+                assertEquals(1, releasesJournaled("fresh_full"), "the release journaled once (${journal})")
+                assertEquals(0, releasesJournaled("pump_fault"), "a delivery that is no release is not journaled as one (${journal})")
             }
         }
     }
