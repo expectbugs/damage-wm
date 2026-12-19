@@ -47,11 +47,11 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
                         *  goes on alone, as in the window); [layout] switches it to Music Mode's bar and back. [song]: the lines, and
                         *  their pictures' weight (px of noise a row: a record's bytes), in the seed's place. */
                        val wipe: Boolean = false, song: List<Pair<Long, Int>>? = null,
-                       /** Stage V1a: Music Mode with Bars ("Bars") or Mirror bars ("Mirror") — the lane is the strip's bars
-                        *  ([STRIP], `MusicMotion.stripLanes` over made-up band frames, cached by key as the window caches it); with
-                        *  [joined] the card's bar beside it (6 bars, else 8); [layout] switches it to Music Mode's bar and back.
-                        *  MUS-V1b: "Meter" — the meter's set over [viz], the RMS envelope (its five tracks in every layout). MUS-V1c:
-                        *  "Pulse" — Pulse's set over [pulseViz] (its two tracks in every layout). */
+                       /** Music Mode with the visualizer of this word (`MusicMotion.STRIP_WORDS`) — the lane is the strip's set as
+                        *  the window makes it (`MusicMotion.stripSet`) over [STRIP], cached by key as the window caches it: "Bars"
+                        *  and "Mirror bars" over made-up band frames ([bands]; with [joined] the card's bar beside them, 6 bars, else
+                        *  8), "Meter" over [viz], the RMS envelope, "Pulse" over [pulseViz], "Depth spectrum" over [bands]; [layout] switches it to Music Mode's
+                        *  bar and back. */
                        val bars: String? = null) {
     val rnd = java.util.Random(seed)
     val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xDFF; it.clockIsOsTick = true }
@@ -100,12 +100,9 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     /** MUS-V1aF: the bars beside the Wipe ([wipe] with [bars]), kept as the window keeps them (their count fixed by the Wipe in play). */
     private val wipeBars by lazy { stripSet(true) }
     /** The strip's set as the window makes it: the meter's (MUS-V1b), Pulse's (MUS-V1c), or the bars' with the count the card's bar and [wipe] give. */
-    private fun stripSet(wipe: Boolean): MusicMotion.StripSet? = when (bars) {
-        null -> null
-        "Meter" -> MusicMotion.MeterSet(STRIP, viz)
-        "Pulse" -> MusicMotion.PulseSet(STRIP, pulseViz)
-        else -> MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, wipe), bars == "Mirror")
-    }
+    private fun stripSet(wipe: Boolean): MusicMotion.StripSet? = bars?.let { w ->
+        MusicMotion.stripSet(w, STRIP, when (w) { "Meter" -> viz; "Pulse" -> pulseViz; else -> bands }, joined, wipe)
+            ?: throw IllegalArgumentException("the rig has no strip set for \"$w\"") }
 
     /** Stage W: ten minutes of lines 0.3–9 s long, one in eight empty; each row's right part a seeded noise (weight 0: none). */
     private val words: List<Pair<Long, Int>> = song ?: java.util.Random(seed xor 0x57).let { g -> var t = 500L

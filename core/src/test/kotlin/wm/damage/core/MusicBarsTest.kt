@@ -157,12 +157,14 @@ class MusicBarsTest {
         for (sc in BarsRehearsal.scenes()) {
             // MUS-V1aF (review b 1): beside the Wipe with lines as heavy as the PC's face gives, so that a line misses the shared set
             val r = BarsRehearsal.play(sc, line = if (sc.wipe) faceLike else null)
-            println("MusicBarsTest: ${sc.name}: ${if (sc.meter) "Meter" else if (sc.pulse) "Pulse" else "${r.n} bars"}, ${r.checked} steps checked; ${r.notes.joinToString("; ")}")
+            println("MusicBarsTest: ${sc.name}: ${if (sc.meter) "Meter" else if (sc.pulse) "Pulse" else if (sc.depth) "Depth spectrum" else "${r.n} bars"}, ${r.checked} steps checked; ${r.notes.joinToString("; ")}")
             assertEquals(emptyList(), r.failures.take(8), "${sc.name}: ${r.failures.size} failure(s)")
             assertTrue(r.checked >= (if (sc.wipe) 250 else 2 * r.steps), "${sc.name}: ${r.checked} steps checked")
             // MUS-V1bF (review b 3): the meter's Wipe scenes too. MUS-V1c: beside Pulse alone (its one table) every line of the face's
-            // size fits the shared set (`MusicPulseTest`'s figures), so that scene switches nothing; with the card's bar line 8 misses it
-            if (sc.wipe && sc.pulse && !sc.bar) assertTrue(r.notes.none { it.startsWith("from ") && "the Wipe's own set" in it }, "${sc.name}: beside Pulse alone every line fits the shared set: ${r.notes}")
+            // size fits the shared set (`MusicPulseTest`'s figures), so that scene switches nothing; with the card's bar line 8 misses it.
+            // Beside Depth spectrum alone the five lines its scene hears (0–12 s) fit the shared set (`MusicDepthTest`'s figures: line 8,
+            // 4,225 B, is the one that misses, heard in its scene with the card's bar)
+            if (sc.wipe && (sc.pulse || sc.depth) && !sc.bar) assertTrue(r.notes.none { it.startsWith("from ") && "the Wipe's own set" in it }, "${sc.name}: beside ${if (sc.depth) "Depth spectrum" else "Pulse"} alone every line heard fits the shared set: ${r.notes}")
             else if (sc.wipe) assertTrue(r.notes.any { it.startsWith("from ") && "the Wipe's own set" in it } && r.notes.count { it.startsWith("from ") } >= 2,
                 "${sc.name}: a line of the face's size goes to the Wipe's own set and the next that fits comes back beside the strip: ${r.notes}")
         }
