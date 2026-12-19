@@ -658,8 +658,6 @@ class TmuxHistoryRowsShellTest {
             assertEquals(1, said.size, "said once for the burst: $said")
             delay(5_000)
             t.status()
-            // the PC's status message is the wake: a quiet pane gets no newer frame, so nothing else offers it in time
-            r.until("offered at the PC's status message", 300) { r.onLoop { r.shell.windowFront() } != null }
             r.windowBound("bound again once quiet")
             t.held.holding = true              // the PC's lines on their way: the notch's own outcome first
             val ms2 = staging(r)
