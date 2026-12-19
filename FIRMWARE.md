@@ -2558,7 +2558,8 @@ one-period wait; with this it is drawn a few ms late.
   form, and the band itself goes with the cells P3 holds to the motion's end. It plays None, Depth, Slide and Fall;
   asked for Crush it plays Slide, for any other effect Depth. It is kept while Main, the clock or a screen that is not a list is
   in front — the batch that brings it back carries its SETs and §6.7's DISCARD naming the row, no LIST and no record —
-  and is replaced when another window's list is in front; a change of its own view's row count, of the layout or of
+  and is replaced when another window's list is in front (a document's staging also goes when its own window, at the
+  staged level, shows a document of another model with no list in front, §7.11); a change of its own view's row count, of the layout or of
   its planes makes a new staging with a new mark. A staging of Main's that reaches into its space drops it (Main
   wins); one already staged where the wheel's block is laid out yields: its entries are CLEARed in a flush before any
   write of the block's, and it is staged again below the block.
