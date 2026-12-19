@@ -669,14 +669,14 @@ object DepthViz : VizRenderer {
  * it: the same maps, one picture across the ladder.
  *
  * The rings are bands of the oval's normalized radius (a circle's rings stretched to the oval), so each keeps its share of the
- * oval at every size and stays a whole stroke at rest, where a fixed-px pen broke into dashes (looked at on 1× strips, modeled
- * maps). Every number here is a tunable guess, kept together.
+ * oval at every size and stays a whole stroke at rest (a fixed-px pen breaks into dashes there: modeled maps). Every number here
+ * is a tunable guess, kept together.
  */
 object RingViz : VizRenderer {
     override val name = "Speaker ring"
 
-    /** The peak is the most ink of the nine poses: 0.28–0.31 over Music Mode's strips and `VizTest`'s (modeled; measured by
-     *  `VizTest.inkStaysUnderBudget`), in the band the others sit in. */
+    /** The peak is the most ink of the nine poses: 0.250–0.302 over Music Mode's strips and `VizTest`'s (measured on the paint at
+     *  every pose by `MusicRingTest.everyPromiseOfThePictureHoldsAtTheNinePoses`, which prints it), in the band the others sit in. */
     override val inkBudget = 0.32
 
     /** The poses past the rest: the bass group's ([GroupPose.POSES]), one px a side of depth each (`MusicMotion.pulseBack`). */
