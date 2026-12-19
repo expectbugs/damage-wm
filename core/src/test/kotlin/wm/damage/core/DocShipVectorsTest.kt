@@ -83,11 +83,10 @@ class DocShipVectorsTest {
     @Test
     fun tmuxLive_S5(): Unit = virtualTest { DocShipVectors.hold(DocShipVectors.tmuxLive()) }
 
-    /** The committed `v6-doc-*` files are the writer's acts, all of them once any is there. */
+    /** The committed `v6-doc-*` files are the writer's acts, all of them. */
     @Test
     fun theCommittedDocumentActsAreTheWritersActs_S5() {
         val committed = DocShipVectors.committed() ?: return
-        if (committed.isEmpty()) { println("DocShipVectorsTest: no v6-doc input committed yet"); return }
         assertEquals(DocShipVectors.NAMES.toSet(), committed.keys, "the committed v6-doc inputs are the writer's acts")
     }
 }
@@ -134,7 +133,6 @@ internal object DocShipVectors {
             return
         }
         val committed = committed() ?: return
-        if (committed.isEmpty()) { println("DocShipVectorsTest: no v6-doc input committed yet"); return }
         val c = committed[a.name] ?: throw AssertionError("${a.name}: not committed beside ${committed.keys}")
         for (k in a.vector.keys) if (k != "steps") assertEquals(a.vector[k], c[k], "${a.name}: its \"$k\"")
         val theirs = c["steps"]!!.jsonArray
