@@ -21,8 +21,8 @@ system Python's `websockets`. No flag here writes anything but those probes; `st
 import asyncio, json, os, re, sys, time, urllib.request
 
 # The flags RIGHT reports at each stage the phone arms (DRAW2 0x04 in a session with the cache for it, then the ladder's bits,
-# armed one at a time, lowest first and BIND last: CfwTransportBase.ladderFlags and armFeatures), so 0x04 is also a higher
-# stage mid-arming.
+# armed one at a time: the others lowest first, then BIND, EFFECTS and PULSE in the ladder's order — CfwTransportBase's
+# ARM_ORDER, ladderFlags and armFeatures), so 0x04 is also a higher stage mid-arming.
 FLAGS = {0x00: 'no flag armed (still arming, or held back after a reset)',
          0x04: 'stage 0 (DRAW2 alone, no ladder flag), or a higher stage still arming',
          0x3c: 'stage 4 (local input, no effects)', 0x7c: 'stage 5 or 6 (effects armed; 6 adds only the phone\'s text rows)',
