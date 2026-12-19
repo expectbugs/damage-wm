@@ -210,7 +210,10 @@ class DocumentRowsShellTest {
         } finally { r.onImage = null; r.close() }
     }
 
-    /** A figure ends the staged lines: the window holds text lines only; with the figure in view nothing is offered. */
+    /** A figure ends the staged lines: the window holds text lines only; with the figure in view nothing is offered, and
+     *  the staging stands — the same model, its own lines, unbound for now (Reader's figure frame): back off the figure it is
+     *  bound again on the same staging. A document of another model at the same level with its figure in view (another file
+     *  opened, no list in front) is no longer the staged one's lines: the staging goes. */
     @Test
     fun aFigureEndsTheStagedLines_S2a(): Unit = virtualTest {
         val win = DocWin(200, figures = (100 until 110).toSet()).also { it.model.topLine = 80 }
@@ -219,11 +222,20 @@ class DocumentRowsShellTest {
             r.up()
             r.open("doc")
             r.windowBound("Book")
-            val w = staging(r).window!!
+            val ms = staging(r)
+            val w = ms.window!!
             assertTrue((0 until w.size).all { w.rowOf(it) < 100 }, "every staged line before the figure: ${w.first}..${w.first + w.size}")
             assertEquals(100, w.first + w.size, "the window runs up to the figure")
             r.onLoop { win.model.topLine = 95; r.shell.composeContent() }
             r.until("unbound with the figure in view") { r.onLoop { r.shell.windowBoundForTest().first == null } }
+            r.done("the figure in view")
+            assertTrue(staging(r) === ms, "the same model with its figure in view keeps its staging")
+            r.onLoop { win.model.topLine = 80; r.shell.composeContent() }
+            r.windowBound("off the figure")
+            assertTrue(staging(r) === ms, "bound again on the same staging")
+            r.onLoop { win.model = DocModel().also { it.topLine = 95 }; r.shell.composeContent() }
+            r.until("another model with its figure in view: the staging goes") { r.onLoop { r.shell.windowListBinding.staging } == null }
+            assertTrue(r.notes("liststage").last { it.startsWith("dropped") }.contains("another model"), "said: ${r.notes("liststage").takeLast(2)}")
         } finally { r.close() }
     }
 
