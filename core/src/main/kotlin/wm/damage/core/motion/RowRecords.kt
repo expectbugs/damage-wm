@@ -206,9 +206,12 @@ object RowRecords {
     /** Records laid from byte [at], each 4-byte aligned (the off4s are in 4-byte units, §4). */
     private class Lay(val at: Int) {
         val out = java.io.ByteArrayOutputStream()
-        fun here4(): Int = (at + out.size()).let { if (it / 4 > 0xFFFF) throw LintError("a record at byte $it is past the u16 off4 reach (§4)"); it / 4 }
+        fun here4(): Int = (at + out.size()).let { if (it / 4 > 0xFFFF) throw PastReach("a record at byte $it is past the u16 off4 reach (§4)"); it / 4 }
         fun put(b: ByteArray) { out.write(b); repeat((4 - b.size % 4) % 4) { out.write(0) } }
     }
+
+    /** A face block or record laid past the cache's u16 offset reach: the space, typed so that a staging can try fewer rows. */
+    class PastReach(message: String) : LintError(message)
 
     /**
      * The face block for [rows], laid from byte [at] (4-byte aligned): the noise glyphs when [noise] is given (the

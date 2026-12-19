@@ -173,6 +173,7 @@ internal fun Shell.startDocSlide(v: WindowView.DocView, dyPx: Int) {
     if (slides.size != 1 || slides[0].region != region) {
         slides = listOf(Slide(comp, region, cachedText) { g, y0, h -> paintDocSlice(g, v, y0, h) })
         slides[0].splitStrip = { y0, h -> pictureEnters(v, y0, h) }
+        slides[0].coarse = { g, y0, h -> coarsenDocSlice(g, v, y0, h) }
     }
     slides[0].frames = settings.slideFrameCount()
     slides[0].splitFills = splitFills()
@@ -195,6 +196,63 @@ private fun Shell.pictureEnters(v: WindowView.DocView, y0: Int, h: Int): Boolean
         it in 0 until v.lineCount() && v.picture(it) &&
             stage.recordFor(it, key, v.lineHeight, region.w)?.state != StagedRecord.State.PROVEN
     }
+}
+
+/** The picture lines among document rows [y0, y0+h) painted in [g] made coarse in place, each on the 4-px grid from its
+ *  own corner ([Slide.coarsen]); a line a proven record holds is one draw and stays as it is. */
+private fun Shell.coarsenDocSlice(g: Gray8, v: WindowView.DocView, y0: Int, h: Int) {
+    val key = if (stage.records.isEmpty()) null else v.contentKey()
+    val w = docRegion(v).w
+    for (slot in Math.floorDiv(y0, v.lineHeight)..Math.floorDiv(y0 + h - 1, v.lineHeight)) {
+        val idx = v.model.topLine + slot
+        if (idx !in 0 until v.lineCount() || !v.picture(idx) ||
+            stage.recordFor(idx, key, v.lineHeight, w)?.state == StagedRecord.State.PROVEN) continue
+        val top = slot * v.lineHeight - y0
+        val a = maxOf(0, top); val b = minOf(h, top + v.lineHeight)
+        if (b > a) Slide.coarsen(g, Rect(0, a, g.w, b - a), 0, top)
+    }
+}
+
+/**
+ * `FIRMWARE.md` §7.11 "A figure's coarse picture": in a compose of [v]'s body, the lines it paints as a picture that
+ * neither lens shows yet and no proven record holds go out coarse where they are [Slide.SPLIT_FILL_PX] or more, and the
+ * full picture follows one message on ([docFillOwed]). Read from both lenses' belief, so a line the glasses already show
+ * (a compose of the same place, a bound notch's end) is never made coarse; never while the window's list is bound, with
+ * `Slide fill` = whole, or under a floating surface; the fill's own compose makes nothing coarse.
+ */
+internal fun Shell.coarseDoc(v: WindowView.DocView) {
+    if (docFull) return
+    docFillOwed = false
+    if (settings.slideFill == "whole" || surfaceFloats() || windowList.surface.bound() != null) return
+    val key = if (stage.records.isEmpty()) null else v.contentKey()
+    val body = docRegion(v)
+    val rows = (0 until kit.visibleLines(layout, v)).filter { i -> (v.model.topLine + i).let { idx -> idx in 0 until v.lineCount() && v.picture(idx) &&
+            stage.recordFor(idx, key, v.lineHeight, body.w)?.state != StagedRecord.State.PROVEN } }
+        .map { Rect(body.x, body.y + it * v.lineHeight, body.w, v.lineHeight) }.filterNot { onBothLenses(it) }
+    if (rows.sumOf { it.w * it.h } < Slide.SPLIT_FILL_PX) return
+    for (r in rows) Slide.coarsen(comp.composed, r, r.x, r.y)
+    docFillOwed = true
+    post(Msg.Run {
+        if (!docFillOwed) return@Run                             // a later compose took it
+        docFillOwed = false
+        if (slides.any { it.active }) return@Run                 // a notch's slide repaints the body whole at its settle
+        docFull = true
+        try { composeContent() } finally { docFull = false }
+    })
+}
+
+/** [r] of the frame being composed is what both lenses are believed to show, at the plane's disparity there. */
+private fun Shell.onBothLenses(r: Rect): Boolean {
+    val d = comp.laneDisparity(r)
+    for (left in listOf(true, false)) {
+        val b = comp.expectedLens(left)
+        val dx = if (left) -d else d
+        for (y in r.y until r.bottom) for (x in r.x until r.right) {
+            val bx = x + dx
+            if (bx !in 0 until b.w || wm.damage.core.gfx.Pack.level(b[bx, y]) != wm.damage.core.gfx.Pack.level(comp.composed[x, y])) return false
+        }
+    }
+    return true
 }
 
 private fun Shell.paintDocSlice(g: Gray8, v: WindowView.DocView, y0: Int, h: Int) {

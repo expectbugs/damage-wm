@@ -589,7 +589,7 @@ class DocumentRowsShellTest {
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the same staging")
             val want = assertNotNull(r.onLoop { ms.motion })
             assertEquals(450, want.lengthMs)
-            val doc = ScrollEffects.docTiming(ms.plays, ms.layout, d, want, ScrollEffects.docGlyphsPerStep(tr, d, d.step))
+            val doc = ScrollEffects.docTiming(ms.plays, ms.layout, d, want, ScrollEffects.docGlyphsPerStep(tr, d, d.step), ScrollEffects.docWalkPerStep(tr, d, d.step))
             val worst = listOf(d.step, -d.step).maxOf { s -> ms.pan(ListStaging.WHOLE, s).let { pan -> (0 until ms.count).maxOf { c -> ms.params(pan, c)?.let { pan.program.cost(it) } ?: 0L } } }
             val words = "re-made ${ms.t} steps × P ${ms.period}; docTiming's ${doc.second} × P ${doc.first} (${doc.second * doc.first * 1000 / 1024} ms); " +
                 "C at most ${"%,d".format(worst)} u " +

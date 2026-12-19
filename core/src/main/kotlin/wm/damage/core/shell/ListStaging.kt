@@ -957,13 +957,19 @@ class ListStaging private constructor(
         recordsRule(want, fx)?.let { return Remake.NoRoom(it, records = true) }
         val wantRecords = asked.effect.takeIf { ScrollEffects.hasRecords(it) }
         // the rules' P0 and P3 by the strip's own margin (k + 1 on a ring strip; `layout.rowsAbove` is one row short there)
-        val made = lay(staged, asked, fx, slots[to], specs, margin, count, ring, itemOffs, { recordOf(it) }) { pl ->
+        // a document's pans have no other form: the check's refusal at a cursor (§7.12's 80 %, the decay's term with Trails)
+        // is a refusal of the re-make, its staging staged again whole (and refused there, said) — never a fault in the pump
+        val made = try { lay(staged, asked, fx, slots[to], specs, margin, count, ring, itemOffs, { recordOf(it) }) { pl ->
             if (!reset) periodInForce to autoSteps(want)
             // a text-row staging's pans on their own fit (the ROWS term): a document's on its body, as at its staging
-            else staged.rows?.let { tr -> staged.doc?.let { d -> ScrollEffects.docTiming(pl, layout, d, want, ScrollEffects.docGlyphsPerStep(tr, d, d.step)) }
+            else staged.rows?.let { tr -> staged.doc?.let { d -> ScrollEffects.docTiming(pl, layout, d, want, ScrollEffects.docGlyphsPerStep(tr, d, d.step), ScrollEffects.docWalkPerStep(tr, d, d.step)) }
                 ?: ScrollEffects.rowsTiming(pl, layout, listD, bandD, want, ScrollEffects.rowsGlyphsPerStep(pl, tr, layout.rowsAbove, layout.rowsBelow, ring || window != null,
                 listD, bandD)) }
                 ?: ScrollEffects.timing(pl, layout, listD, bandD, want, stage5, form, cellsStep) }
+        } catch (e: LintError) {
+            if (staged.doc == null) throw e
+            return Remake.NoRoom("the document's re-made pans were refused (${e.message}): staged again whole", records = true)
+        }
         // text-row pans refused at a cursor (they came back as a picture fallback) are not made beside the rows
         if (staged.rows != null && made.plays != asked) return Remake.NoRoom("${asked.effect.word}'s text-row pans were refused (${made.plays.why}): staged again whole", records = true)
         // pans of an effect with records that come back as its fallback are not made beside its
@@ -1017,7 +1023,10 @@ class ListStaging private constructor(
                 /** The window a long list's staging is made for — [view] is then [RowWindow.view], its rows the slots. */
                 val window: RowWindow? = null,
                 /** A document's lines ([ListForm.DOCUMENT]): each row form a line high; no band form. */
-                val doc: DocShape? = null) {
+                val doc: DocShape? = null,
+                /** A document's: the rows its view paints as a picture with its pixels (`DocView.picture`, by this paint's
+                 *  row index) — each staged as one PIECE of its row form, its picture in the face block (`RowRecords`). */
+                val picture: ((Int) -> Boolean)? = null) {
         val n = view.rowCount()
         internal val rowForms = arrayOfNulls<Gray8>(n)
         internal val bandForms = arrayOfNulls<Gray8>(n)
@@ -1624,8 +1633,8 @@ class ListStaging private constructor(
                         relay: (Gray8, () -> Unit) -> Unit = { _, b -> b() },
                         /** At ladder stage 6 — the token, the cached text its rows are recorded through, the noise's text. */
                         rows: Motion.Rows? = null, runs: wm.damage.core.comp.CachedText? = null, text: TextRasterizer? = null, window: RowWindow? = null,
-                        doc: DocShape? = null): ListStaging {
-            val p = Paint(layout, view, kit, bands = rows != null && doc == null, runs = runs.takeIf { rows != null }, rowsPaint = rows != null, window = window, doc = doc)
+                        doc: DocShape? = null, picture: ((Int) -> Boolean)? = null): ListStaging {
+            val p = Paint(layout, view, kit, bands = rows != null && doc == null, runs = runs.takeIf { rows != null }, rowsPaint = rows != null, window = window, doc = doc, picture = picture)
             while (!p.done) p.step(relay)
             return assembleWindow(p, listD, bandD, cacheSize, motion, fx, floor, top, rows = rows, text = text)
         }
@@ -1656,7 +1665,7 @@ class ListStaging private constructor(
             val specs = if (doc != null) intArrayOf(doc.step, -doc.step).map { PanSpec(WHOLE, 0, 0, it, 0) } else intArrayOf(1, -1).map { PanSpec(WHOLE, mA, mB, it, 0) }
             fun noPicture(@Suppress("UNUSED_PARAMETER") strip: Int): Motion.Source.Record = throw LintError("a text-row pan names no picture")
             // the fit — a pan's area and its glyphs a step (the ROWS term)
-            fun fit(tr: ScrollEffects.TextRows, pl: ScrollEffects.Plays, m: ScrollMotion) = if (doc != null) ScrollEffects.docTiming(pl, l, doc, m, ScrollEffects.docGlyphsPerStep(tr, doc, doc.step))
+            fun fit(tr: ScrollEffects.TextRows, pl: ScrollEffects.Plays, m: ScrollMotion) = if (doc != null) ScrollEffects.docTiming(pl, l, doc, m, ScrollEffects.docGlyphsPerStep(tr, doc, doc.step), ScrollEffects.docWalkPerStep(tr, doc, doc.step))
                 else ScrollEffects.rowsTiming(pl, l, listD, bandD, m, ScrollEffects.rowsGlyphsPerStep(pl, tr, mA, mB, ring || paint.window != null, listD, bandD))
             fun stagedOf(tr: ScrollEffects.TextRows) = ScrollEffects.Staged(l, listD, bandD, null, emptyList(), form, rows = tr, doc = doc)
             // each pan slot holds the largest of the pans a programs-only re-make can reach: a change out of these effects
@@ -1769,7 +1778,10 @@ class ListStaging private constructor(
             // reason is kept and said. A character the atlas does not pack is its own small PIECE
             val asPixels = ArrayList<String>()
             val (rowName, bandName) = rowNames(form)
-            val rows = (0 until n).map { i -> describedRow(rowName, i, paint.rowForms[i]!!, drawn(i, paint.rowPaint, "row form"), entries, kern, asPixels) }
+            // a document's picture line (a figure's strip with its pixels) goes straight to that PIECE: no refusal to say
+            val pictures = (0 until n).filterTo(HashSet()) { doc && paint.picture?.invoke(it) == true }
+            val rows = (0 until n).map { i -> if (i in pictures) asPiece(rowName, i, paint.rowForms[i]!!)
+                else describedRow(rowName, i, paint.rowForms[i]!!, drawn(i, paint.rowPaint, "row form"), entries, kern, asPixels) }
             val bands = if (doc) emptyList() else (0 until n).map { i -> describedRow(bandName, i, paint.bandForms[i]!!, drawn(i, paint.bandPaint, "band form"), entries, kern, asPixels) }
             return DescribedRows(rows, bands, asPixels, entries, ScrollEffects.noiseRecords(noiseText, "${rowNames(form).first}'s text rows"), whole, beside)
         }
@@ -1787,7 +1799,9 @@ class ListStaging private constructor(
             // a document lays its row table alone (no band table, `FIRMWARE.md` §8.9 "A document on text rows")
             val doc = paint.doc
             val tables = if (doc != null) 1 else 2
-            val faces = RowRecords.faceBlock(at + tables * tab, rows + bands, d.entries, d.noise, d.whole, d.beside, rainAt = paint.layout)
+            // a face block past the cache's reach (a document's pictures are its PIECEs') is the space: a window of fewer rows is tried
+            val faces = try { RowRecords.faceBlock(at + tables * tab, rows + bands, d.entries, d.noise, d.whole, d.beside, rainAt = paint.layout) }
+                catch (e: RowRecords.PastReach) { if (form == ListForm.MAIN_BANDS) throw e else throw DoesNotFit("${rowNames(form).first} of $n text rows: its face block laid from $at does not fit — ${e.message}") }
             val line = MainSurface.FACES[1]
             val le = d.entries[line]
             val rowW = paint.layout.content.w - Layout.RAIL_W
@@ -1820,7 +1834,9 @@ class ListStaging private constructor(
             val bytes = rowTable.bytes + (if (doc != null) ByteArray(0) else bandTable.bytes) + faces.bytes + out.toByteArray()
             return ScrollEffects.TextRows(at, bytes, rowTable, bandTable,
                 IntArray(n) { rowGlyphs(recs[it]) }, IntArray(bands.size) { rowGlyphs(recs[n + it]) }, d.asPixels,
-                faces, recAt, recRoom, recs, paint.window, (rows + bands).count { r -> r.items.any { it is RowRecords.Piece && it.words } })
+                faces, recAt, recRoom, recs, paint.window, (rows + bands).count { r -> r.items.any { it is RowRecords.Piece && it.words } },
+                // a document's: the PIECE bytes each line's record names, the fit's picture term (`ScrollEffects.docWalkPerStep`)
+                if (doc == null) IntArray(0) else IntArray(n) { k -> rows[k].items.sumOf { if (it is RowRecords.Piece) TextureCache.Image2(it.w, it.h, it.levels).encode().size else 0 } })
         }
 
         /** The letters and digits [e] packs: what the room below measures the line face by. */
@@ -1860,8 +1876,12 @@ class ListStaging private constructor(
                                   kern: (wm.damage.core.text.FontSpec) -> (Char, Char) -> Int, asPixels: MutableList<String>): RowRecords.Row =
             try { RowRecords.describe(list, i, pic, ps, entries, kern) } catch (e: LintError) {
                 asPixels += e.message ?: "$list row $i"
-                RowRecords.Row(list, i, listOf(RowRecords.Piece(pic.w, pic.h, ByteArray(pic.w * pic.h) { Pack.level(pic.pix[it].toInt() and 0xFF).toByte() }, 0, 0, 15)))
+                asPiece(list, i, pic)
             }
+
+        /** [list]'s row [i] as one PIECE of its picture [pic] at L 15, which draws it pixel for pixel at rest. */
+        internal fun asPiece(list: String, i: Int, pic: Gray8): RowRecords.Row =
+            RowRecords.Row(list, i, listOf(RowRecords.Piece(pic.w, pic.h, ByteArray(pic.w * pic.h) { Pack.level(pic.pix[it].toInt() and 0xFF).toByte() }, 0, 0, 15)))
 
         /** Scramble's text from [paint]'s runs ([Paint.runs]: its atlas's entries and its kerning) — refused
          *  where no runs were recorded (cached text off, or no atlas): Scramble then plays Depth, said. */

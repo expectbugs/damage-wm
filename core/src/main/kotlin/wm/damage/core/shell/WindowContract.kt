@@ -244,7 +244,8 @@ sealed interface WindowView {
          *  text rows and bound as the list in front, a notch drawn by the glasses at once. False (the default): the phone
          *  draws every notch. */
         val local: Boolean = false,
-        /** [paintLine] paints this line as text (no figure): a document bound on the glasses stages a window of such lines
+        /** A line the glasses may stage: text, or a picture whose pixels [paintLine] paints (one PIECE of the line); a
+         *  figure's frame or a failed decode's words is not. A document bound on the glasses stages a window of such lines
          *  only (`FIRMWARE.md` §8.9 "A document on text rows"). */
         val textLine: (line: Int) -> Boolean = { !picture(it) },
         /** Why the glasses do not draw its notches now, in the window's words (its lines are pictures; they change faster

@@ -327,7 +327,7 @@ internal fun Shell.paintContentOf(w: DamageWindow?) {
         kit.paintList(comp.composed, layout, main.view(), resting = main.resting)
     } else when (val v = w.view()) {
         is WindowView.ListView -> kit.paintList(comp.composed, layout, v)
-        is WindowView.DocView -> kit.paintDoc(comp.composed, layout, v)
+        is WindowView.DocView -> { kit.paintDoc(comp.composed, layout, v); if (mode == Mode.WINDOW && !switcher.open) coarseDoc(v) }
         is WindowView.CanvasView -> { paintCanvasOf(v); return }   // a canvas maps itself before its move is read
     }
     dimAgain()

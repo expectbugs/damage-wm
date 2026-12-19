@@ -2583,10 +2583,25 @@ one-period wait; with this it is drawn a few ms late.
   its last line is never staged, so its last top line lies outside every window's count, and the notch that reaches it
   is the staged edge (§6.4); the phone runs the hook as below stage 6, and the glasses never draw the last top line.
   Tmux offers a history as a list once the PC's answer has been laid out or has ended (the capture or its layout
-  failed, or its lines did not join); until then the phone draws its notches as at stage 5, so an entry is staged once. A site opens a fresh `DocModel` for
+  failed, or its lines did not join); until then the phone draws its notches as at stage 5, so an entry is staged once —
+  the history is `local` from its entry, its `unbound` "the PC's lines are not in yet", so `liststage` says when it starts waiting. A site opens a fresh `DocModel` for
   each document it shows (another file, character, hand, release, track or history): the staging is keyed on the model,
   so another document with the same line count is a new staging, never the last one's rows offered again. Reader keeps one model for every book: another book is a
   relayout, which changes the line count or the line height, so the poll drops the staging.
+  **A figure's coarse picture** (decisions D108; the sizing read's form, 4×4 blocks of 16 levels): where the phone
+  draws a notch or composes the body and a line it paints as a picture enters that the glasses do not already show and
+  no staged record holds — a strip of 12,000 px or more, as the split of `Slide fill` — the first flush carries that
+  line coarse (each 4×4 block, anchored at the line's corner, the mean of its pixels at 16 levels) and the next flush
+  the full picture. At `Slide frames` = off a notch is one flush, the translation with the entering figure coarse, and
+  the next flush the full picture (824 B, then 10,202 B: a 7-line figure 200 px wide at 352, simulator, measured); at
+  more frames each frame's strip goes out coarse and the next frame fills it. Never staged on the glasses, and never sent where the glasses draw the notch (inside a bound
+  document's window they draw it from its records, and a compose while it is bound makes nothing coarse); a notch the
+  phone draws at a bound document's staged edge sends an entering figure coarse, and the fill follows. A compose that
+  sends it coarse does not compare the document's staged lines with what it drew (§8.9) — a return from Reader's
+  actions level to a figure filling the view would otherwise drop the staging and stage it again whole — and the
+  fill's compose does, unless a notch's slide is under way when the fill's message runs: no compose follows then, and
+  the compare waits for the next compose of the content. Never
+  with `Slide fill` = whole or a surface floating on the content; a figure not yet decoded keeps its frame.
 - **A window's list under a transition** (decisions DA (c) 1, DK 1, GC 1–3, 5): from the act to the run's end a
   window's list that has no counted staging is painted a row per idle turn (the atlas takes the characters its rows
   draw under the Pacing rule above); under a run whose effect does not hold the cache it is then laid out and its
@@ -3377,24 +3392,45 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   band forms, no press. *Its face block* is a window's list's, its line face the one that draws the most characters of
   its lines; any other character is a PIECE in its record's own room, the room a window's list's records have.
   *Its lines are always a window* (*A long list*, below): at most 64 consecutive lines (48, then 32, where the space is
-  short), never counted round the end, and never a line the view draws as a picture (a figure): the window lies inside
-  the run of text lines round the top line, cut at a figure and at the document's ends, and a run of fewer than the
-  visible lines + its lines a notch is not bound (the glasses could draw no notch inside it). The window keeps the
-  size it was asked at: in each run it holds that many lines or
+  short, each said; the size reached is kept, as a long list's, while the layout, the line count, the region and the
+  list in front stand — for Reader, the book — across sessions too: a session start does not clear it, and no window
+  steps back up), never counted round the end. Where 32 lines do not fit either, that window is not bound: said once in
+  `liststage`, and the phone draws its notches, a figure coarse first (§7.11 "A figure's coarse picture"). The refusal's
+  key says whether the window holds a picture line: the windows over that figure share it (nothing is painted or tried
+  again a notch), and the first window of text past the figure, or before it, is tried at the held size and bound;
+  coming back onto the figure is one new attempt, said again. The key does not say which figures a window holds, so a
+  window over a smaller figure that would fit, reached from the refused one with no window of text bound between, is
+  not tried until a window of text has been bound. *A figure's line*
+  that the view paints as a picture with its pixels is staged as one PIECE of its painted line (§8.4), its picture in
+  the face block as every PIECE's (its record names it, so the rooms are a window's list's). A line the view draws as a frame (a
+  figure not yet decoded) or as a failed decode's words is not staged: the window lies inside the run of staged lines
+  round the top line, cut at such a line and at the document's ends, and a run of fewer than the visible lines + its
+  lines a notch is not bound (the glasses could draw no notch inside it). The window keeps the size it was asked at: in
+  each run it holds that many lines or
   the whole run, so after a short run between two figures the next run's window is of 64 lines again. *The rebase* is
   the long list's, its window clamped to the run, and a document's margin is at least its lines a notch (a notch inside
-  the bound lines never meets the staged edge before the window moves). A top line with no window round it (its visible
-  lines hold a figure, or its run is too short) is no list in front — nothing waits for it, the wheel's block and its
+  the bound lines never meets the staged edge before the window moves). A move that gains a picture line is a new
+  staging, never a write in place (a picture does not fit a text line's room; the window is unbound until it lands): at
+  64 lines once for each figure that enters a window (a whole staging: 62,964 B for 64 lines holding a 7-line figure
+  200 px wide at 352; a move at 32 onto four figure lines 360 px wide, 55,424 B; simulator, measured,
+  `DocumentFiguresShellTest`); at a smaller size each move that gains one. A top line with no window round it (a line in view
+  the glasses may not stage, or its run is too short) is no list in front — nothing waits for it, the wheel's block and its
   writes included — and leaves the staging as it stands and unbound, its notches the phone's, as today, until the top
-  line is back inside the window or in a run the window moves to; a run that holds another size is a new staging.
+  line is back inside the window or in a run the window moves to; a run that holds another size is a new staging —
+  with the top line inside the window too: a figure decoded beside the window (a frame become a picture) grows its run,
+  and a new staging takes it in. A landing never changes a staged line, so it is never written into a read interval.
+  Reader keeps the pixels of every line a window can stage (its kept reach is at least 64 lines + the visible ones).
   *Its key* is its window, level and `DocModel` (§7.11): another document is another model, so a new staging (Reader
   keeps one model for every book: another book is a relayout, which changes the line count or the line height, and the
   poll drops the staging); a document whose line count changes is not offered from that turn on, and is a new staging
   of its new length.
   Below ladder stage 6 a document is never a list in front.
-  *The 80 % check* (§7.12) runs on each pan at every cursor of the window, at the staging and at each rebase; a window
-  over it is not staged, said. Page staging (contract 2) goes on beside it, for the notches the phone draws (the
-  staged edge, a rebase's withdrawal, a figure in view).
+  *The 80 % check* (§7.12) runs on each pan at every cursor of the window, at the staging, at each rebase and at each
+  re-make; a window over it is not staged, said (a re-make refused: the staging is dropped, the next staging is refused
+  and said, and the phone draws its notches). A smaller window does not lower a step's cost, so none is tried for it.
+  The fit (§7.12) prices a step's pictures: the PIECE record bytes of the visible + s lines with the most, at the walk's
+  rate. Page staging (contract 2) goes on beside it, for the notches the phone draws (the
+  staged edge, a rebase's withdrawal, a figure in view not yet decoded).
 - **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, one row
   per 5 s in all, with no entry live; a data window's rows in another order are a new list. After the staging a band
   form is painted again only for a row whose row form changed or for the row under the cursor. A record past its room stages

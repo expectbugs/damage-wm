@@ -342,6 +342,7 @@ class TmuxHistoryRowsShellTest {
             assertNull(r.onLoop { r.shell.windowBoundForTest().first }, "(a) no list bound")
             assertEquals(emptyList(), t.stagedSince(notes0), "(a) no staging note")
             assertEquals(emptyList(), t.boundSince(at, atLeft), "(a) no message of the bound-list kinds")
+            assertEquals(1, r.notes("liststage").drop(notes0).count { "the PC's lines are not in yet" in it }, "(a) the wait said once: ${r.notes("liststage").drop(notes0)}")
             val title0 = r.onLoop { t.win.title() }
             val top0 = t.pixels(doc, r.onLoop { doc.model.topLine })
             t.held.release()
@@ -446,7 +447,7 @@ class TmuxHistoryRowsShellTest {
             for (step in listOf(d.step, -d.step))
                 assertTrue(r.onLoop { ms.pan(ListStaging.WHOLE, step).program.tracks.single().backdrop } is wm.damage.core.motion.Motion.Backdrop.Decay, "step $step: the track decays")
             val fit = r.onLoop { wm.damage.core.motion.ScrollEffects.docTiming(ms.plays, ms.layout, d, ms.motion!!,
-                wm.damage.core.motion.ScrollEffects.docGlyphsPerStep(ms.textRows!!, d, d.step)) }
+                wm.damage.core.motion.ScrollEffects.docGlyphsPerStep(ms.textRows!!, d, d.step), wm.damage.core.motion.ScrollEffects.docWalkPerStep(ms.textRows!!, d, d.step)) }
             assertEquals(fit, r.onLoop { ms.period to ms.t }, "the re-made pans on the document's fit with the decay")
             lists.notch(r, CfwModes.EV_DOWNROLL, "a notch up with Trails")
             lists.notch(r, CfwModes.EV_UPROLL, "and down")

@@ -57,6 +57,10 @@ class Slide(
      *  although [splitFills] says no — a document's, when a picture enters. Null: a list. */
     var splitStrip: ((y0: Int, h: Int) -> Boolean)? = null
 
+    /** Makes the pictures among target rows [y0, y0+h) painted in a strip coarse in place ([coarsen]): a strip that
+     *  splits for a picture ([splitStrip]) goes out with them coarse, not blank, and the fill brings the full ones. */
+    var coarse: ((g: Gray8, y0: Int, h: Int) -> Unit)? = null
+
     /** A strip the last frame left BLANK (copy first, fill second): its
      *  bytes go out one flush after the translation that exposed it, so the
      *  band moves on the glass ~70 ms after the notch instead of after the
@@ -153,11 +157,19 @@ class Slide(
         // incoming edge shows target rows at (stripY - o).
         val stripY: Int = if (down) region.h - s else 0
         val r = Rect(region.x, region.y + stripY, region.w, s)
-        if (r.w * r.h >= SPLIT_FILL_PX && (splitFills || splitStrip?.invoke(stripY - offsetPx, s) == true)) {
+        val picture = r.w * r.h >= SPLIT_FILL_PX && splitStrip?.invoke(stripY - offsetPx, s) == true
+        if (r.w * r.h >= SPLIT_FILL_PX && (splitFills || picture)) {
             // the strip is worth a flush of its own — blank it now (a
             // uniform run, a few bytes) so this flush is the translation, and
-            // fill it on the next pump. Active until that lands.
-            g.fillRect(r.x, r.y, r.w, r.h, Level.BG)
+            // fill it on the next pump. Active until that lands. A picture in it
+            // goes coarse instead (`FIRMWARE.md` §7.11 "A figure's coarse picture")
+            val c = coarse
+            if (picture && c != null) {
+                val tmp = Gray8(region.w, s)
+                paintInto(tmp, stripY - offsetPx, s, r.x, r.y)
+                c(tmp, stripY - offsetPx, s)
+                g.blit(tmp, Rect(0, 0, region.w, s), r.x, r.y)
+            } else g.fillRect(r.x, r.y, r.w, r.h, Level.BG)
             comp.damage(r)
             deferred = r
             return true
@@ -192,5 +204,23 @@ class Slide(
          *  and 1 KB is ~200 ms of the link. A list row's first half-step
          *  (16 px) stays under it; a document's or a terminal's strip does not. */
         const val SPLIT_FILL_PX = 12_000
+
+        /** [r] of [g] made coarse in place (`FIRMWARE.md` §7.11 "A figure's coarse picture": 4×4 blocks of 16 levels): each block of the 4-px grid from ([ox], [oy]), cut to [r], the mean of its pixels on a level. */
+        fun coarsen(g: Gray8, r: Rect, ox: Int, oy: Int) {
+            var by = oy + Math.floorDiv(r.y - oy, 4) * 4
+            while (by < r.bottom) {
+                val y0 = maxOf(by, r.y); val y1 = minOf(by + 4, r.bottom)
+                var bx = ox + Math.floorDiv(r.x - ox, 4) * 4
+                while (bx < r.right) {
+                    val x0 = maxOf(bx, r.x); val x1 = minOf(bx + 4, r.right)
+                    var sum = 0
+                    for (y in y0 until y1) for (x in x0 until x1) sum += g[x, y]
+                    val v = ((sum / ((y1 - y0) * (x1 - x0)) + 8) / 17).coerceAtMost(15) * 17
+                    for (y in y0 until y1) for (x in x0 until x1) g[x, y] = v
+                    bx += 4
+                }
+                by += 4
+            }
+        }
     }
 }

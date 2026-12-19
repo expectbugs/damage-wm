@@ -160,6 +160,26 @@ class ReaderFiguresTest {
         assertEquals(8, pics.decoded.size, "none twice: ${pics.decoded}")
     }
 
+    /** SCR S3 (`FIRMWARE.md` §8.9 "A document on text rows"): at eight lines on screen a figure's line with its pixels is
+     *  a line the glasses may stage and its frame is not; and its pixels are kept as far as a bound window reaches (64
+     *  lines round the screen) — 56 lines away they stay, 83 away they go. Unfixed: no figure line was stageable, and the
+     *  pixels went past 48 lines while a window could still hold the figure's lines. */
+    @Test
+    fun aFiguresLinesWithPixelsAreStageableAndKeptAcrossTheWindowsReach_S3(): Unit = runBlocking {
+        FakePictures.book(books.resolve("p.epub"), List(2, one), before = 60, between = 8)       // at 120 and at 152
+        svc.height = 8 * 18
+        val g = open()
+        g.goTo(120)
+        readerAwait("the picture on the screen: ${g.held()}") { g.held() == listOf(0) }
+        val v = g.docView()
+        assertTrue(svc.onLoop { v.textLine(0) && v.textLine(120) && v.textLine(134) }, "text and a figure's lines with pixels: stageable")
+        assertTrue(svc.onLoop { !v.textLine(152) && !v.picture(152) }, "a figure not decoded (25 lines away) is its frame: not staged")
+        g.goTo(57)                              // the picture 56 lines below the screen's last line
+        assertEquals(listOf(0), g.held(), "kept within a window's reach")
+        g.goTo(30)                              // 83 lines
+        assertEquals(emptyList(), g.held(), "dropped past it")
+    }
+
     /** SCR S1F: at eight lines on screen (his height) and five a notch the asking reaches one notch further than page staging,
      *  so the notch that brings a picture into the staged reach finds its pixels there and the strip staged for it is used.
      *  Unfixed: asked within 16 lines where 20 are needed — only one place of the five was in time. */
@@ -338,7 +358,7 @@ class ReaderFiguresTest {
         rig.settle("before the notch")
         val f = rig.notch()
         assertTrue(f.size >= 2 && moves(f[0]), "a translation and more: ${shape(f)}")
-        assertTrue(pixels(f[0]) < 400, "the first flush is the copy and a blank strip: ${shape(f)}")
+        assertTrue(pixels(f[0]) >= 400 && pixels(f[0]) * 4 < pixels(f[1]), "the first flush is the copy and the strip with the picture coarse (4×4 blocks), not blank: ${shape(f)}")
         assertTrue(pixels(f[1]) > 4_000, "the strip's pixels follow in the next: ${shape(f)}")
         rig.assertGlassMatchesBelief("after the notch into a picture")
         // Slide fill = whole: his word that no strip is sent blank holds for a picture too

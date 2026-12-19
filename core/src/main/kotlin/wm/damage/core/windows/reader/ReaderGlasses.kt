@@ -321,8 +321,9 @@ class ReaderGlasses(
                 // figure in the staged reach has only its frame
                 contentKey = { if (figuresThere(b)) b else null },
                 picture = { i -> b.lines[i].img.let { it >= 0 && b.figs[it].px != null } },     // a frame is no picture
-                // at stage 6 the glasses draw its notches; a figure's lines (framed or drawn) end the staged lines
-                local = true, textLine = { i -> b.lines[i].img < 0 })
+                // at stage 6 the glasses draw its notches: a figure's line with its pixels is staged as one PIECE; its
+                // frame (not decoded yet) or a failed decode's words end the staged lines (`FIRMWARE.md` §8.9)
+                local = true, textLine = { i -> b.lines[i].img.let { it < 0 || b.figs[it].px != null } })
         }
         Level_.ACTIONS -> WindowView.ListView(actModel, { actions().size },
             ::paintActRow, ::paintActLens, ::commitAction)
@@ -912,7 +913,9 @@ class ReaderGlasses(
 
     /** One notch further than [figuresThere]'s three: the asking is from the place BEFORE the notch that brings a figure in. */
     private fun nearLines(b: Loaded): Int = maxOf(2 * visibleLines(b), 4 * scrollLines)
-    private fun keptLines(b: Loaded): Int = maxOf(6 * visibleLines(b), nearLines(b))
+    /** Kept at least as far as a bound document's window reaches (its 64 lines round the screen): a staged picture line
+     *  whose pixels were dropped would paint its frame while the glasses' record holds the picture. */
+    private fun keptLines(b: Loaded): Int = maxOf(6 * visibleLines(b), nearLines(b), wm.damage.core.shell.RowWindow.SIZE + visibleLines(b))
 
     /** The strips page staging writes reach one notch behind the screen and three ahead (`Shell.stagePlan`). */
     private fun figuresThere(b: Loaded): Boolean = b.figs.none {

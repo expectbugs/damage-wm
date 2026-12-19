@@ -2547,9 +2547,9 @@ class Shell(
      *  `DocModel`'s own `ListModel`, so the key holds while the model does) — where text rows are in force (ladder stage
      *  6: below it a document is never a list in front), it lets the glasses draw its notches with no reason against it
      *  ([WindowView.DocView.unbound], said), its scroll acceleration is off (a SET's step is one number: with it on the
-     *  phone draws every notch, said), and a window of its lines stands round the top line (none with a figure in view or
-     *  in a run of text too short for a notch: its notches are then the phone's, and nothing waits for it — §8.9 "A
-     *  document on text rows"). Its tap is report-only: the stock tap reaches [WindowView.DocView.onTap] as today. A
+     *  phone draws every notch, said), and a window of its lines stands round the top line (none where a line in view is one
+     *  the glasses may not stage — a figure's frame before its pixels land, a failed decode — or in a run too short for a
+     *  notch: its notches are then the phone's, and nothing waits for it — §8.9 "A document on text rows"). Its tap is report-only: the stock tap reaches [WindowView.DocView.onTap] as today. A
      *  document with an end hook ([WindowView.DocView.onPastEnd], Tmux's history) is a list of its lines less the last:
      *  the notch that reaches its last top line lands outside the count, the staged edge, and the phone runs the hook. */
     private fun docFront(w: DamageWindow, v: WindowView.DocView): WindowFront? {
@@ -2903,6 +2903,8 @@ class Shell(
             val ms = listBind.staging
             val f = (if (ms != null) stagedFront() else windowFront()) ?: return
             if (contentWindow() !== f.w) return
+            // a document's picture lines this compose sent coarse are compared by the fill's compose, which owes nothing
+            if (f.doc != null && docFillOwed) return
             val l = layout
             val rr = refusedRows?.takeIf { ms == null && it.second == f.id && it.third == l && it.first.size == f.v.rowCount() }
             val ref: Any = (if (ms != null && ms.layout == l) ms else rr?.first) ?: run { bandSeen = null; return }
@@ -3023,7 +3025,8 @@ class Shell(
 
         /** §8.9 "A document on text rows": why a document's staging gives way to a new one round its top line — its
          *  lines' shape changed, or the top line stands in a run of text lines whose window is of another size than the
-         *  staged one (a window of the same size is the rebase's, a figure in view keeps the staging unbound); or null. */
+         *  staged one (a window of the same size is the rebase's; a line in view the glasses may not stage — a figure's
+         *  frame, a failed decode — leaves it unbound, no list in front); or null. */
         private fun docMoved(ms: ListStaging): String? {
             val d = ms.docShape ?: return null
             val f = stagedFront() ?: return null
@@ -3031,9 +3034,11 @@ class Shell(
             if (fd.shape != d) return "the document's lines changed shape (${d.lineH}/${d.visible}/${d.step} to ${fd.shape.lineH}/${fd.shape.visible}/${fd.shape.step}: line height, visible lines, lines a notch): a new staging"
             val w = ms.window ?: return null
             val top = f.v.model.cursor
-            if (w.cursorOf(top) != null) return null
-            val at = RowWindow.docAt(w.total, d.visible, top, w.cap, d.step, fd.v.textLine) ?: return null
-            return if (at.size != w.size) "the top line $top stands in a run of ${at.size} text lines, the staged window holds ${w.size}: a new staging round it" else null
+            // read with the top line inside the window too: a figure decoded beside it grows its run (a frame became a
+            // picture), and a staged line that stops being one (its pixels dropped) leaves a run of another size or none
+            val at = RowWindow.docAt(w.total, d.visible, top, w.cap, d.step, fd.v.textLine)
+                ?: return if (w.cursorOf(top) != null) "a line round the top line $top is no longer one the glasses may stage: a new staging" else null
+            return if (at.size != w.size) "the top line $top stands in a run of ${at.size} staged lines, the staged window holds ${w.size}: a new staging round it" else null
         }
 
         /** Why the bytes of [ms] are no longer its own — the session's cache, Main's region, Main's staging — or null. */
@@ -3469,7 +3474,10 @@ class Shell(
             else listBindPaint?.takeIf { it.window?.total == total && it.window?.size == size && it.layout == lay }?.window ?: RowWindow.of(total, lay, surface.view()?.model?.cursor ?: return false, size)
         val n = win?.size ?: total
         val what = "$lay $listD/$bandD $total/$n ${region.first}..${region.last} ${st.cacheSize} ${motionInForce()} stage5=$stage5 ${List(n) { rowKey(it) }.hashCode()}${stagingOf()?.let { " $it" } ?: ""}" +
-            (if (rowsWhy == null) " rows" else "") + (docW?.let { " doc ${it.shape}" } ?: "")
+            (if (rowsWhy == null) " rows" else "") +
+            // a document's key holds whether its window holds a picture line: the windows over a figure it was refused for
+            // share one key (nothing painted or tried again a notch), and the first window of text past it is tried
+            (docW?.let { d -> " doc ${d.shape}" + if (win != null && (win.first until win.first + n).any { d.v.picture(it) }) " pictures" else "" } ?: "")
         if (listBindRefusedFor == what) return false
         if (this === mainList && wheelBind.offered != null && mainWaitsForWheel == what) return false     // the wheel's wait, below
         // a row count the window form can never take is refused before any row
@@ -3486,6 +3494,8 @@ class Shell(
         val pt = listBindPaint?.takeIf { listBindPaintFor == what && it.n == n } ?: run {
             listBindPaintFor = what; listBindPaintVersions = ct?.wantVersion to ct?.seenVersion
             ListStaging.Paint(lay, surface.view()?.let { v -> win?.view(v) ?: v } ?: return false, kit, window = win, doc = docW?.shape,
+                // a document's picture lines (a figure's strips with their pixels): one PIECE each, by the window's rows
+                picture = docW?.let { dw -> win?.let { w -> { i: Int -> dw.v.picture(w.rowOf(i)) } } },
                 bands = (form == wm.damage.core.motion.ListForm.MAIN_BANDS || rowsTok != null) && docW == null,
                 // Scramble's cells are made from the rows' text runs, recorded as they are painted for the staging
                 runs = ct?.takeIf { rowsTok != null || form == wm.damage.core.motion.ListForm.MAIN_BANDS && motionInForce().effect == wm.damage.core.motion.ScrollEffect.SCRAMBLE },
@@ -4166,6 +4176,11 @@ class Shell(
     /** A canvas strip sent blank by [paintCanvasOf] whose content is still
      *  owed. */
     internal var canvasFillOwed = false
+
+    /** A document's picture lines composed coarse ([coarseDoc]) whose full picture is still owed; [docFull] while the
+     *  compose that brings it runs. */
+    internal var docFillOwed = false
+    internal var docFull = false
 
     /** The notice box's plane in the map [updatePlanes] last set (null: none) — what Encode's cells leave out. */
     internal var noticePlane: Compositor.PlaneRegion? = null

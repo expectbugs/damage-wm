@@ -222,6 +222,7 @@ class TrailsTest {
             val a = d.body(l).let { it.w * it.h }
             val tr = assertNotNull(pr.on.textRows, pr.what)
             val g = ScrollEffects.docGlyphsPerStep(tr, d, d.step)
+            val wb = ScrollEffects.docWalkPerStep(tr, d, d.step)
             assertTrue(pr.on.plays.trails && !pr.off.plays.trails, "${pr.what}: Trails on the trailed staging only")
             assertEquals(records(pr.off), records(pr.on), "${pr.what}: the same records")
             var worst = 0L to 0L
@@ -239,18 +240,18 @@ class TrailsTest {
                 }
             }
             for (m in listOf(motion(pr.on.plays.effect, true), ListStaging.ScrollMotion.DEFAULT.copy(effect = pr.on.plays.effect, trails = true))) {
-                val plain = ScrollEffects.docTiming(pr.off.plays, l, d, m.copy(trails = false), g)
-                val trailed = ScrollEffects.docTiming(pr.on.plays, l, d, m, g)
+                val plain = ScrollEffects.docTiming(pr.off.plays, l, d, m.copy(trails = false), g, wb)
+                val trailed = ScrollEffects.docTiming(pr.on.plays, l, d, m, g, wb)
                 val none = pr.on.plays.effect == ScrollEffect.NONE
                 val mm = if (none) m.copy(frames = 0) else m
-                fun want(decay: Int) = ListStaging.timingOf(ListStaging.fastStepMs(a, 0, glyphs = g, decayPx = decay), mm).let { if (none) it.first to 1 else it }
+                fun want(decay: Int) = ListStaging.timingOf(ListStaging.fastStepMs(a, wb, glyphs = g, decayPx = decay), mm).let { if (none) it.first to 1 else it }
                 assertEquals(want(0), plain, "${pr.what} ${m.words()}: the plain fit")
                 assertEquals(want(a), trailed, "${pr.what} ${m.words()}: the fit with the body's decay term once")
                 if (trailed.first > plain.first) raised++
                 if (m.frames == 0 && !none) got += "${pr.what}: A $a px, term ${"%.2f".format(ListStaging.FAST_US_PER_DECAY_PX * a / 1000.0)} ms; 300 ms Auto: " +
                     "${plain.second} steps × P ${plain.first} plain, ${trailed.second} × P ${trailed.first} with the decay"
             }
-            assertEquals(ScrollEffects.docTiming(pr.on.plays, l, d, motion(pr.on.plays.effect, true), g), pr.on.period to pr.on.t, "${pr.what}: the staging's period and T")
+            assertEquals(ScrollEffects.docTiming(pr.on.plays, l, d, motion(pr.on.plays.effect, true), g, wb), pr.on.period to pr.on.t, "${pr.what}: the staging's period and T")
             got += "${pr.what}: the largest C ${"%,d".format(worst.second)} u (${"%.1f".format(worst.second * 100.0 / Motion.BUDGET_CAP)} % of the cap; plain ${"%,d".format(worst.first)}), the check at ${ListStaging.BUDGET_PCT} %"
         }
         println("TRD a document's decay (modeled):\n  ${got.joinToString("\n  ")}\n  periods raised by the term: $raised")
