@@ -332,7 +332,7 @@ class FontScaleTest {
             await("the live view") { win.title() == "claude" }
             val target = wm.damage.core.windows.tmux.TmuxTarget("beardos", "claude")
             for (l in listeners) l.frame(target, wm.damage.core.windows.tmux.PaneFrame(
-                (1..8).map { "line $it of the pane" }, 80, 24, 0, 8, true, false, System.currentTimeMillis()))
+                (1..8).map { "line $it of the pane" }, 80, 24, 0, 8, true, true, System.currentTimeMillis()))   // the alternate screen: LIVE stays the canvas that draws the state line
             for (l in listeners) l.state("slappy unreachable 12s")
             settle()
             // paint the live canvas straight into a scratch surface: every
