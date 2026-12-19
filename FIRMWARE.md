@@ -2579,7 +2579,8 @@ one-period wait; with this it is drawn a few ms late.
   pane while it changed within Tmux's own pace (its output changes faster than its lines are staged again; one constant
   of Tmux's, never the shared re-stage pace); the reason is said once while it stands, naming the window by its id.
   Reader, Files' text (its text and its PDF text), Games' character, bankroll and hand history, Music's track info,
-  Torrents' tracker page and Tmux's live pane (the normal screen, its top line following the end) and history may be
+  Torrents' tracker page and Tmux's live pane (the normal screen, its top line following the end; a document only while
+  the shell says bound lists are in force, `ShellServices.boundListsInForce`, the canvas below) and history may be
   bound (where their lines run past the visible ones and a notch). **A document with an end hook** (Tmux's history: the notch toward
   the end that reaches its last top line returns to the live pane, `onPastEnd`) is a list of its lines less the last:
   its last line is never staged, so its last top line lies outside every window's count, and the notch that reaches it
