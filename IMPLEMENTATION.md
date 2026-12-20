@@ -1174,7 +1174,7 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–17 and §13's bit 18 (TILES' frame, no program names it) are modeled; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
+C3, 12–13 C4); §12's bits 14–17 and §13's bit 18 (TILES with its specks, no program names it) are modeled; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
 where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17, which the glasses' build does not report; a fork build on a branch does, `0x13fdff`). C2's guards are under
 "Review hardening".
 
@@ -1427,12 +1427,12 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   expectations unchanged (`v5-pieces-old` and `v5-shrink` keep the sets without bit 14, §12.13); the differential
   fuzz draws them under `firmware/fuzz_vectors.py --c5a`. `ReshapeSimTest`, `BurnSimTest`, `Version2MotionTest`,
   `ConformanceVectorTest`, `V7ActsVectorsTest`.
-- **§13's TILES frame, modeled** (AK3a; DamageCaps bit 18, `FIRMWARE.md` §13.3–§13.6): the model (`sim/TilesSim.kt` with
+- **§13's TILES, modeled** (AK3a, AK3b; DamageCaps bit 18, `FIRMWARE.md` §13.3–§13.7): the model (`sim/TilesSim.kt` with
   `MotionSim`: the tile record's walk, the grid, each lens's mask — cleared at every release point and at boot — the
-  schedule and the tile pass; verb 9 on bit 18 alone, OWN only, in place; `GlassFirmwareSim.FEATURE_TILES`) and the DSL
-  (`Motion.tiles`, `Motion.TileRecord`). The specks (§13.7) are not modeled: a TILES step that asks for one stops the model
-  with an error naming the next stage. No program names TILES; its inputs (`v7-tiles-*`, `v7-tl-*`) are kept outside the
-  tree until the fork fills them; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesDslTest`.
+  schedule, the tile pass and the specks with §13.2's sine table; verb 9 on bit 18 alone, OWN only, in place; `GlassFirmwareSim.FEATURE_TILES`) and the DSL
+  (`Motion.tiles`, `Motion.TileRecord`). The streak, the overlay and the bolt column need bit 19
+  (refused 5). No program names TILES; its inputs (`v7-tiles-*`, `v7-tl-*`) are kept outside the
+  tree until the fork fills them; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesSpecksTest`, `TilesDslTest`.
 - **`Trails`** (DamageCaps bit 20, `FIRMWARE.md` §14.2, §14.9, §14.11; the Scroll tier's row, off by default): with
   the row on and the bit reported, a version-2 pan's level-0 tracks take the decay backdrop 0x22, so what a step
   leaves fades over the next steps; Matrix's whole-list track takes it and its rows and band none, and at depth 8 the
