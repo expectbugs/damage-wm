@@ -95,7 +95,8 @@ later, from the same stream), so that `--c5a` seeds write the vectors they wrote
 f1 = 0 one in six (still); later tracks kept to §7.2's fold condition as `--c5a`'s, with model 3 moving unless f1 = 0;
 one program in five with one byte of its first segment changed. "features": [0x13fdff], the build with bit 17. `--c5t` (with
 `--c3 --c5a --c5f`; §13.3–§13.7) adds bit 18's TILES in two to four programs a file (`rnd_prog_tiles`), after `--c5f`'s, so
-`--c5f` seeds write the vectors they wrote before; with the specks (density, S, the paths, the draws, depth, sb);
+`--c5f` seeds write the vectors they wrote before; with the specks (density, S, the paths, the draws, depth, sb); areas flush
+with a panel edge, WAITs around the TILES segment, and one file in two the first program's TAKE/USE twin on its grid;
 "features": [0x17fdff]. Its sets
 are written under the stage's scratch.
 
@@ -807,9 +808,10 @@ def build_c5a(r, c, cc):
             cc["v2c5"].append((c.add(rec), rec))
     if C5T:                                           # --c5t: 2–4 programs with TILES (§13.3, bit 18), after --c5f's programs
         cc["tiles"] = True
-        for _ in range(r.randrange(2, 5)):
-            rec = rnd_prog_tiles(r, c)
-            cc["v2c5"].append((c.add(rec), rec))
+        twin = r.random() < 0.5                      # one file in two: the first program's TAKE/USE twin beside it
+        for i in range(r.randrange(2, 5)):
+            for rec in rnd_prog_tiles(r, c, twin=twin and i == 0):
+                cc["v2c5"].append((c.add(rec), rec))
     cc["v2"] += cc["v2c5"]
     cc["rec_bytes"] = {o4: d for o4, d in c.entries}
 
@@ -933,20 +935,31 @@ def rnd_prog_fall(r, flat):
         rec[seg0 + r.choice([3, 10, 11, 12, 13, 16, 17, 26, 27, 33, 35, 36, 37, 38, 39])] = r.randrange(256)
     return bytes(rec)
 
-def rnd_prog_tiles(r, c):
+def rnd_prog_tiles(r, c, twin=False):
     """An OWN program (a third with LAND) whose first track is TILES (§13.3) in place, backdrop none, over an area with an
     even left edge (one in four per lens), its tile record added to the cache first: each side, flags drawn from the taken
     forms (TAKE, USE or neither; LAND; GLOW with G 1..15, GLOW ALL; OLD, or NEW with LAND); the three schedules (a sweep's
     cx and cy in range, radial's centre anywhere); every path with the dot, or the fragment (NEW and LAND, no OLD); the
     bytes in range. The specks (§13.7): the density 0, 1, 64, 200 or 256, S 0..7 (0 with the fragment), the depth modes
-    0–2 with D 0, 5, 7 and 15, sb small (a step stopped part-way) or up to 2,000. Then 0–2 later tracks apart from it. One
-    in five has one byte of its record or segment changed (a refusal at the walk or the values, or a form still taken)."""
+    0–2 with D 0, 5, 7 and 15, sb small (a step stopped part-way) or up to 2,000. One area in four lies flush with a panel
+    edge (specks past it are clipped); one track in four has WAITs before the TILES segment, one in four after it. Then 0–2
+    later tracks apart from it. One in five has one byte of its record or segment changed (a refusal at the walk or the
+    values, or a form still taken). Returns the program in a list; with [twin] the record takes TAKE, and its twin follows —
+    the same program and record with TAKE changed to USE, on the same grid (area, tw, th) and σ — so that a later PLAY or
+    PLAY-AFTER of the twin reads the first one's mask (§13.4)."""
     l, t, w, h = rnd_area2(r); l &= ~1
+    if r.random() < 0.25:                             # flush with an edge: left, right (its left edge kept even), top, bottom
+        e = r.randrange(4)
+        if e == 0: l = 0
+        elif e == 1: l = (640 - w) & ~1; w = 640 - l
+        elif e == 2: t = 0
+        else: t = 480 - h
     per = r.random() < 0.25
     d = max(0, min(2 * r.randrange(0, 5), 640 - (l + w)))
     sched, path = r.randrange(3), r.randrange(4)
     draw = DR_DOT if path == PA_TWINKLE or r.random() < 0.6 else DR_FRAG
     fl = r.choice([0, T_TAKE, T_TAKE, T_USE]) | (T_LAND if r.random() < 0.8 else 0)
+    if twin: fl = fl & ~T_USE | T_TAKE
     if r.random() < 0.4: fl |= T_GLOW | (T_GLOWALL if r.random() < 0.3 else 0)
     if draw == DR_FRAG: fl |= T_LAND | T_NEW
     elif r.random() < 0.3: fl |= T_OLD
@@ -971,12 +984,21 @@ def rnd_prog_tiles(r, c):
     r4 = c.add(bytes(rec))
     sg[4:6] = u16(r4)
     A, AR = (l, t, w, h), (l + d, t, w, h)
-    tracks = [track((rect(*A), rect(*AR)) if per else rect(*A), 0xFF, bytes(sg))]
+    pre = [w2(r.randrange(1, 4))] if r.random() < 0.25 else []
+    post = [w2(r.randrange(1, 4))] if r.random() < 0.25 else []
+    area = (rect(*A), rect(*AR)) if per else rect(*A)
+    later = []
     for _ in range(r.randrange(0, 3)):
         a = rnd_area2(r, A)
         if a is None or overlaps(a, AR): continue
-        tracks.append(track(rect(*a), r.randrange(16), f2(r.randrange(1, 9), r.randrange(16))))
-    return prog2(*tracks, fl=OWN | (LAND if r.random() < 0.3 else 0), reg=False)
+        later.append(track(rect(*a), r.randrange(16), f2(r.randrange(1, 9), r.randrange(16))))
+    pfl = OWN | (LAND if r.random() < 0.3 else 0)
+    out = [prog2(track(area, 0xFF, *pre, bytes(sg), *post), *later, fl=pfl, reg=False)]
+    if twin:                                          # TAKE → USE in a record of its own; everything else the same
+        rec[2] = rec[2] & ~T_TAKE | T_USE
+        sg[4:6] = u16(c.add(bytes(rec)))
+        out.append(prog2(track(area, 0xFF, *pre, bytes(sg), *post), *later, fl=pfl, reg=False))
+    return out
 
 def rnd_prog_burn(r, edges, flat):
     """An OWN program with BURN (§12.6; a third with LAND) and the P it is played with, None when no field takes one. Its

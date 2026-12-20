@@ -1429,10 +1429,10 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   `ConformanceVectorTest`, `V7ActsVectorsTest`.
 - **§13's TILES, modeled** (AK3a, AK3b; DamageCaps bit 18, `FIRMWARE.md` §13.3–§13.7): the model (`sim/TilesSim.kt` with
   `MotionSim`: the tile record's walk, the grid, each lens's mask — cleared at every release point and at boot — the
-  schedule, the tile pass and the specks with §13.2's sine table; verb 9 on bit 18 alone, OWN only, in place; `GlassFirmwareSim.FEATURE_TILES`) and the DSL
+  schedule, the tile pass and the specks with §13.2's sine table; verb 9 on bit 18 alone, OWN only, in place; `DamageMsg.FEATURE_TILES`) and the DSL
   (`Motion.tiles`, `Motion.TileRecord`). The streak, the overlay and the bolt column need bit 19
-  (refused 5). No program names TILES; its inputs (`v7-tiles-*`, `v7-tl-*`) are kept outside the
-  tree until the fork fills them; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesSpecksTest`, `TilesDslTest`.
+  (refused 5). No program names TILES; its inputs (`v7-tiles-*`, `v7-tl-*`) are filled by the fork's
+  bit-18 host build and committed; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesSpecksTest`, `TilesDslTest`.
 - **`Trails`** (DamageCaps bit 20, `FIRMWARE.md` §14.2, §14.9, §14.11; the Scroll tier's row, off by default): with
   the row on and the bit reported, a version-2 pan's level-0 tracks take the decay backdrop 0x22, so what a step
   leaves fades over the next steps; Matrix's whole-list track takes it and its rows and band none, and at depth 8 the
