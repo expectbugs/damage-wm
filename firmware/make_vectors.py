@@ -6637,7 +6637,7 @@ def vectors_v7(kf, v5):
            b1(life=0), b1(nlife=0), b1(flight=0),                                                                    # life, nlife, flight 1..255
            b1(sw=0), b1(sh=5), b1(m=2), b1(path=PA_TWINKLE, m=0), b1(path=PA_TWINKLE, m=5), b1(slag=1),              # sw, sh 1..4; m 1 (1..4 with twinkle); slag 0
            b1(dep=0x40), b1(dep=0x30), b1(flags=TL | T_GLOW), b1(flags=TL | T_GLOW, G=16), b1(G=1),                  # dep bits 6–7, mode 3; G with and without GLOW
-           b1(ov=0), b1(ov=0xFFFE), b1(vb=1),                                                                        # an overlay (bit 19); vb (ruled 5)
+           b1(ov=0), b1(ov=0xFFFE), b1(vb=1),                                                                        # an overlay (bit 19); vb 0 without streak (§13.3)
            b1(path=PA_DRIFT, P=(0, 0, 0, 0, 0, 0, 1, 0)), b1(path=PA_TWINKLE, P=(1, 0, 0, 0, 0, 0, 0, 0)),           # a P the path does not use
            b1(path=PA_RADIAL, P=(0, 0, 0, 4097, 0, 0, 0, 0)), b1(path=PA_RADIAL, P=(0, 0, 0, -1, 0, 0, 0, 0)), b1(path=PA_RADIAL, P=(0, 0, 0, 0, 0, 2, 0, 0)),   # radial's P3, P5
            one(tl(8, PAST)), one(tl(8, PAST - 11))]                                                                  # a record past the cache, one ending 4 B past it
@@ -6836,7 +6836,7 @@ def vectors_v7(kf, v5):
 
     # v7-tiles-bounds — §13.7 "once sb have drawn, no further speck draws this step": over 2 × 4 tiles made lit in both pictures
     # (a frame of levels 1..15 first, which the seed puts on the panel too), every tile lifting at step 1 and landing at 6 —
-    # at steps 2..5 three stars, then each tile's old speck and its new one (19 specks a step): sb 0, below S, S, between the
+    # at steps 1..5 three stars, then each tile's old speck and its new one (19 specks a step): sb 0, below S, S, between the
     # first tile's old and new speck (4), between the second's (6), between the last's (18), the count (19) and one above
     # (20); level-0 specks not counted (hi 0, lo 2); the whole panel at the cap with old specks of 2 × 2 dots drawn (sb 17,969
     # taken, 17,970 refused 12).
@@ -6863,6 +6863,98 @@ def vectors_v7(kf, v5):
             r4 = c.add(sk(**kw))
             return c, c.add(prog2(track(OA, BD_NONE, tl(10, r4, seed=0x0E0E, dens=256, S=S_)), fl=OWN))
         pair(f"v7-tiles-specks-fold-{name}", b_sk, 10, (3, 7, 9), feats=V7_TILES_SETS)
+
+    # ---------------------------------------------------------------------------------------------------------------
+    # TILES' cases the files above do not play (after AK3's two reviews), each in a file of its own, `[0x17fdff]` alone.
+
+    # v7-tiles-edges — §13.6 "every pixel written lies inside the area": specks carried past the panel's edges over the top
+    # 48 rows at full width (a designed act's tracks start at column 0 and row 0; span and lspan 8: every tile lifts and lands
+    # inside the ten steps) — drift with the wind to the left and a rise; flock with its cloud past the right edge; twinkle's
+    # 4 × 4 dots, whose top-left falls at −1 on row 0 and on column 0; depth 1 with D 15 and depth 2 with D 15 (the right
+    # lens's x past both edges); the fragment at depth 1.
+    c, ok, sd, one, R = tl_cache()
+    EDGE = rect(0, 0, 640, 48)
+    ske = lambda **kw: c.add(sk(span=8, lspan=8, **kw))
+    FLK_E = (320, 24, 40, 30, 60, 150, 1500, 900)                                    # flock over the band's middle
+    good = [(one(tl(10, ske(path=PA_DRIFT, P=(-40, -8, 2000, 30, 40, 80, 0, 0), sw=2, sh=2), seed=0x0E01, dens=256, S=4), area=EDGE), 10),   # drift: wind left, a rise
+            (one(tl(10, ske(P=(700, 24, 20, 30, 60, 150, 1500, 900), sw=2, sh=2), seed=0x0E02, dens=256, S=4), area=EDGE), 10),           # flock: cloud at x 700
+            (one(tl(10, ske(path=PA_TWINKLE, m=4, sw=4, sh=4, sb=4000), seed=0x0E03, dens=256, S=3), area=EDGE), 10),                     # twinkle m 4, 4 × 4 dots
+            (one(tl(10, ske(P=FLK_E, dep=0x1F, sw=2, sh=2), seed=0x0E04, dens=256, S=4), area=EDGE), 10),                                 # depth 1, D 15
+            (one(tl(10, ske(path=PA_DRIFT, P=DRF, dep=0x2F, sw=2, sh=2), seed=0x0E05, dens=256, S=4), area=EDGE), 10),                    # depth 2, D 15
+            (one(tl(10, ske(P=FLK_E, dep=0x1F, flags=TS | T_NEW, draw=DR_FRAG, nlife=6), seed=0x0E06, dens=256), area=EDGE), 10)]          # the fragment, depth 1
+    st, t = plays(good, tag=0x7B00, seed=sd)
+    vec("v7-tiles-edges", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tiles-largest — §13.3 the largest grid by its other two sides: the whole panel at 2 × 8 (320 × 60 tiles) and at 8 × 2
+    # (80 × 240), 19,200 bits each (TAKE, the lit tiles standing to their lift), over a keyframe whose unlit 8 × 8 blocks follow
+    # no row or column period, so that a mask read with any other column count reads other bits.
+    c, ok, sd, one, R = tl_cache()
+    unlit = lambda bx, by: (bx * 7 + by * 13 + (bx * by) % 5) % 4 == 0
+    frame = [0 if unlit(x // 8, y // 8) else 1 + (x * 5 + y * 3) % 15 for y in range(H) for x in range(W)]
+    good = [(one(tl(8, R(tw=tw_, th=th_, flags=TL, lift0=1, land0=3, span=255, lspan=255)), area=rect(0, 0, 640, 480)), 8) for tw_, th_ in ((2, 8), (8, 2))]
+    st = [step(tk(1500), msg(keyframe(frame)))]                                       # the shadow's picture; the seed puts it on the panel
+    s_, t = plays(good, 2000, 0x7B20, seed=sd); st += s_
+    vec("v7-tiles-largest", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tiles-waits — §13.3's clock (ruled): TILES draws at every step of its track, at τ = τ0 through the leading WAITs and
+    # τ0 + n through the trailing ones — wait 2, TILES 6 (S 3 and τ0 4: the stars drawn at j 0), wait 3; a phone frame written
+    # after step 9 (the first trailing WAIT), which the landed tiles show at steps 10 and 11 only if TILES draws there.
+    c, ok, sd, one, R = tl_cache()
+    pw = one(w2(2), tl(6, c.add(sk(P=FLK, sw=2, sh=2, lift0=1, land0=3, span=20, lspan=20)), seed=0x0F01, dens=256, S=3, tau0=4), w2(3))
+    st = [step(tk(2000), em(play(0, P, sd, 0x7B40), still=SEED_WHY)), step(tk(2050), em(play(0, P, pw, 0x7B41), 0, 12))]
+    for k in range(1, 11):                                                            # the wake at 2050 + k·P draws step k + 1 (T 11)
+        st += [step(tk(2050 + k * P), wake())]
+        if k == 8: st += [step(tk(2050 + k * P + 5), msg(delta(160, 100, 80, 40, 1, pattern(80, 40, 79))))]
+    vec("v7-tiles-waits", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tiles-walk — one rule a case: jit 255 (taken: jit + 1 is 256); a cache write over the tile record's first word, over
+    # its last (the record's 48 B are in the instance's first read range) and over the TILES segment, each closing the
+    # instance; refused (5): GLOW ALL without GLOW with G 0 (G's own rule holds), verb 10 on a build without bit 19, and the
+    # unused fields dxL (one rect), xR and dxR (a per-lens track, where they are read), each alone.
+    c, ok, sd, one, R = tl_cache()
+    st, t = plays([(one(tl(8, R(flags=TL, jit=255, land0=2), seed=0x0C00)), 8)], tag=0x7B60, seed=sd)
+    for i, where in enumerate(("the record's first word", "its last word", "the segment")):
+        kw = dict(flags=TL, lift0=1, land0=3, span=40, lspan=40)
+        r4 = R(**kw); sg = tl(8, r4, seed=0x0C01 + i); p4 = one(sg)
+        assert bytes(c.buf[p4 * 4 + 20:p4 * 4 + 60]) == sg                            # the program's one segment at byte 20
+        rb = tile_rec(**kw)
+        w = ((r4, rb[:4]), (r4 + 11, rb[44:48]), (p4 + 5, sg[:4]))[i]                # the same bytes again: the write meets the range
+        st += [step(tk(t), em(play(0, P, sd, 0x7B70 + 2 * i), still=SEED_WHY)), step(tk(t + 50), em(play(0, P, p4, 0x7B71 + 2 * i), 0, 5)),
+               step(tk(t + 50 + P), wake()), step(tk(t + 55 + P), msg(cache_write2(w))),    # over ``where``, after step 2: closed
+               step(tk(t + 50 + 2 * P), wake()), step(tk(t + 50 + 3 * P), wake())]
+        t += 50 + 4 * P + 100
+    r = R(flags=TL, land0=2)
+    bad = [one(tl(8, R(flags=TL | T_GLOWALL, land0=2))),                              # GLOW ALL without GLOW, G 0
+           one(seg2(10, 8, src=r)),                                                   # verb 10 (LINES, bit 19)
+           one(tl(8, r, dxL=1)),                                                      # dxL, one rect
+           c.add(prog2(track((OA, OA_R), BD_NONE, tl(8, r, xR=2)), fl=OWN)),         # xR, per lens
+           c.add(prog2(track((OA, OA_R), BD_NONE, tl(8, r, dxR=1)), fl=OWN))]        # dxR, per lens
+    s2, t = refused(ok, [play(0, P, b, 0x7B80 + i) for i, b in enumerate(bad)], t, codes=[5] * len(bad))
+    vec("v7-tiles-walk", [arm(c)] + st + s2, feats=V7_TILES_SETS)
+
+    # v7-tiles-take — §13.4 "TAKE: at the instance's first drawn step — base b = 0, whichever k that step draws": an in half
+    # with TAKE by PLAY-AFTER, named at its out half's step 3 and first woken three periods after its t0, so that its first
+    # drawn step is 4 (steps 1–3 passed over); the out half (a level 11 over a block the frame before it left 0) leaves the
+    # last pose that TAKE reads, its block lit there and not in the base. Then lenses whose pictures differ at the TAKE (a
+    # stereo frame 8 px apart): TAKE on one rect, then USE by a PLAY after its end — each lens its own mask.
+    c, ok, sd, one, R = tl_cache()
+    out = c.add(prog2(track(rect(200, 100, 64, 48), 11, w2(6)), fl=OWN))              # T 6: level 11 over the block
+    inn = one(tl(8, R(flags=TL, lift0=4, span=255, land0=6, lspan=255)))              # TAKE at its first drawn step
+    st = [step(tk(1500), msg(delta(200, 100, 64, 48, 1, [0] * (64 * 48))))]           # the block unlit in the base
+    t = 2000
+    st += [step(tk(t), em(play(0, P, sd, 0x7BA0), still=SEED_WHY))]; t += 50
+    st += [step(tk(t), em(play(2, P, out, 0x7BA1), 0, 3))] + [step(tk(t + k * P), wake()) for k in (1, 2)]
+    st += [step(tk(t + 3 * P - 10), em(play_after(3, P, inn, 0x7BA2, 2), 0, 9))]
+    st += [step(tk(t + k * P), wake()) for k in (3, 4, 5)]                            # the out half's steps 4..6; the in half's t0 at 6·P
+    st += [step(tk(t + k * P), wake()) for k in range(9, 14)]                         # the in half's steps 4..8 (1–3 passed over)
+    t += 14 * P + 100
+    blocks = [0 if (x // 4 + y // 4) % 3 == 0 else 1 + (x + 2 * y) % 15 for y in range(40) for x in range(120)]
+    st += [step(tk(t), msg(delta_stereo(160, 168, 100, 120, 40, 2, blocks)))]; t += 50   # LEFT at x 160, RIGHT at 168
+    tk6 = one(tl(6, R(flags=TL, lift0=1, span=255, land0=4, lspan=255)))
+    us6 = one(tl(6, R(flags=T_USE | T_LAND, lift0=1, span=255, land0=4, lspan=255)))
+    s_, t = plays([(tk6, 6)], t, 0x7BB0, seed=sd); st += s_
+    s_, t = plays([(us6, 6)], t, 0x7BB1); st += s_
+    vec("v7-tiles-take", [arm(c)] + st, feats=V7_TILES_SETS)
     return v
 
 def check_pairs(vecs):

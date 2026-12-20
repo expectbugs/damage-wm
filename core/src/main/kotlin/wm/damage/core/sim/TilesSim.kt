@@ -42,8 +42,8 @@ object TilesSim {
     }
 
     /** §13.3's walk of the 48 B at [off] (every rule 5): null for a record outside the cache or breaking a rule, in the
-     *  table's order. Without bit 19 (this model) the streak, the bolt column and an overlay are 5; `vb` is 0 without a
-     *  streak (ruled 5). */
+     *  table's order. Without bit 19 (this model) the streak, the bolt column and an overlay are 5; `vb` is 0 without
+     *  streak (§13.3's table). */
     fun walk(cache: ByteArray, off: Int): Record? = read(cache, off).first
 
     /** The rule [walk] refuses the record at [off] by, in words (null: taken) — the DSL's message. */

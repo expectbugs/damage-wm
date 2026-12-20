@@ -30,7 +30,7 @@ class TilesSimTest {
     }
 
     /** §13.3's walk, each rule alone (5), in the table's order, with each rule's taken edge; §13.10: the streak, the bolt
-     *  column, an overlay and slag refused without bit 19; `vb` 0 without a streak (ruled 5); the record inside the cache. */
+     *  column, an overlay and slag refused without bit 19; `vb` 0 without streak (§13.3's table); the record inside the cache. */
     @Test
     fun theWalkRefusesEachRuleAlone_13_3() {
         val taken = listOf("tw·th 16 (2 × 8)" to rec(tw = 2, th = 8), "8 × 2" to rec(tw = 8, th = 2), "8 × 8" to rec(tw = 8, th = 8),
@@ -44,7 +44,7 @@ class TilesSimTest {
         for ((what, r) in taken) assertEquals(0, why(prog(), r), what)
         val bad = listOf("tw 3" to rec(tw = 3), "tw 16" to rec(tw = 16), "tw·th 8" to rec(tw = 2, th = 4), "th 0" to rec(th = 0),
             "flags bit 7" to rec(flags = TL or 0x80), "TAKE and USE" to rec(flags = TL or USE), "NEW without LAND" to rec(flags = TAKE or NEW),
-            "GLOW ALL without GLOW" to rec(flags = TL or GLOW_ALL, g = 1),
+            "GLOW ALL without GLOW (G 0: that rule alone)" to rec(flags = TL or GLOW_ALL),
             "form bit 6" to rec(form = 0x40), "form bit 7" to rec(form = 0x80), "the bolt column (bit 19)" to rec(form = 3), "draw 3" to rec(form = 0x30),
             "the streak (bit 19)" to rec(form = STREAK shl 4, slag = 1), "twinkle with the fragment" to rec(flags = LAND or NEW, form = (TWINKLE shl 2) or (FRAG shl 4)),
             "the fragment without NEW" to rec(form = FRAG shl 4), "the fragment with OLD" to rec(flags = LAND or NEW or OLD, form = FRAG shl 4),
@@ -53,7 +53,7 @@ class TilesSimTest {
             "m 2 without twinkle" to rec(m = 2), "twinkle m 0" to rec(form = TWINKLE shl 2, m = 0), "twinkle m 5" to rec(form = TWINKLE shl 2, m = 5),
             "slag 1 without a streak" to rec(slag = 1), "dep bit 6" to rec(dep = 0x40), "dep mode 3" to rec(dep = 0x30),
             "GLOW with G 0" to rec(flags = TL or GLOW), "GLOW with G 16" to rec(flags = TL or GLOW, g = 16), "G 1 without GLOW" to rec(g = 1),
-            "an overlay (bit 19)" to rec(ov = 0), "vb 1 (ruled)" to rec(vb = 1),
+            "an overlay (bit 19)" to rec(ov = 0), "vb 1 without a streak" to rec(vb = 1),
             "drift P6" to rec(form = DRIFT shl 2, p = intArrayOf(0, 0, 0, 0, 0, 0, 1, 0)), "twinkle P0" to rec(form = TWINKLE shl 2, p = intArrayOf(1, 0, 0, 0, 0, 0, 0, 0)),
             "radial P3 4097" to rec(form = RADIALP shl 2, p = intArrayOf(0, 0, 0, 4097, 0, 0, 0, 0)), "radial P3 −1" to rec(form = RADIALP shl 2, p = intArrayOf(0, 0, 0, -1, 0, 0, 0, 0)),
             "radial P5 2" to rec(form = RADIALP shl 2, p = intArrayOf(0, 0, 0, 0, 0, 2, 0, 0)))
@@ -132,7 +132,8 @@ class TilesSimTest {
     }
 
     /** §13.4–§13.6 from the text, every pixel of the area at every step: the grid (whole and part tiles), the old-lit bit
-     *  from TAKE, the three schedules with jit, lag and lspan, τ0, standing, landed with GLOW and GLOW ALL, cleared. */
+     *  from TAKE, the three schedules with jit, lag and lspan, τ0, standing, landed with GLOW and GLOW ALL, cleared; the
+     *  sweep's largest key, a tile with no old-lit bit before its lift, GLOW ALL over tiles unlit in the shadow. */
     @Test
     fun theTilePassIsTheTextsAtEveryStep_13_4_13_6() {
         val cases = listOf(
@@ -146,7 +147,13 @@ class TilesSimTest {
             Case("radial, one tile, ρmax 0", rec(flags = TL, form = RADIAL, cx = 2, cy = 2, lift0 = 1, land0 = 3), 5, 1, area = Rect(200, 120, 4, 4)),
             Case("TAKE alone: cleared for good", rec(flags = TAKE, lift0 = 2, span = 255), 8, 13),
             Case("LAND alone: nothing old lit", rec(flags = LAND, land0 = 3, lspan = 255), 8, 15),
-            Case("τ0 6", rec(flags = TL, lift0 = 4, land0 = 8, span = 255, jit = 1), 10, 17, tau0 = 6))
+            Case("τ0 6", rec(flags = TL, lift0 = 4, land0 = 8, span = 255, jit = 1), 10, 17, tau0 = 6),
+            // the sweep's largest key is 4095: with span 1 every tile, the last column too, lifts at lift0
+            Case("sweep, the last column's key 4095", rec(flags = TL, form = SWEEP, cx = 1, lift0 = 2, land0 = 4, span = 1), 6, 21),
+            // no old-lit bit without TAKE or USE: before its lift a tile is cleared, never standing
+            Case("LAND alone, a late lift: nothing stands", rec(flags = LAND, lift0 = 3, land0 = 5), 6, 23),
+            // 8 × 8 tiles on the picture's 8 × 8 blocks: the unlit ones glow under GLOW ALL alone
+            Case("GLOW ALL over unlit tiles", rec(tw = 8, th = 8, flags = TL or GLOW or GLOW_ALL, land0 = 2, g = 4), 6, 25, area = Rect(96, 96, 96, 48)))
         for (c in cases) Rig(TILES_BUILD).run {
             write(REC4, c.rec); write(PROG4, prog(n = c.n, area = c.area, h0 = c.sigma, aux0 = c.tau0))
             assertEquals(0, start(), c.what)

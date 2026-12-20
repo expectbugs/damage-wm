@@ -91,7 +91,10 @@ class TilesSpecksTest {
             Case("life, nlife and flight 1, density 1", r(p = flock, life = 1, nlife = 1, flight = 1, lv = 0xF8), 10, 0xCDEF, density = 1, stars = 2),
             Case("density 0: stars alone, lvl to 0", r(form = path(1), p = drift), 10, 0x0F0F, density = 0, stars = 9, lvl1 = 0),
             Case("USE with nothing taken: no old speck", r(flags = USE or LAND or OLD or NEW, p = flock), 10, 0x1F1F),
-            Case("τ0 9", r(form = path(2), p = radOut), 10, 0x2F2F, stars = 3, tau0 = 9))
+            Case("τ0 9", r(form = path(2), p = radOut), 10, 0x2F2F, stars = 3, tau0 = 9),
+            // kept_p is H3(σ, p, 3) & 255 < density: tile 2 (lit, lifting at step 1) at the density equal to its own value is not kept
+            Case("the keep test's edge: tile 2's value as the density", rec(flags = on, lift0 = 1, land0 = 5, lag = 2, life = 6, nlife = 5, flight = 3,
+                lv = 0x2F, sb = 4000, p = flock), 8, 0xD15C, density = EffectsSim.h3(0xD15C, 2, 3) and 255, stars = 2))
         for (c in cases) {
             val drawn = listOf(Arm.LEFT, Arm.RIGHT).map { run(c, it) }
             if (!c.what.startsWith("USE")) assertTrue(drawn.all { it > 0 }, "${c.what}: specks drew ($drawn)")

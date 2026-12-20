@@ -450,7 +450,7 @@ class ConformanceVectorTest {
     }
 
     /** Likewise every such list names 0x13fdff, the image's build with the fall (bit 17), or is one of
-     *  [KEEP_WITHOUT_C5F], the six that answer otherwise on it by design; a new file whose list misses it fails here. */
+     *  [KEEP_WITHOUT_C5F], those that answer otherwise on it by design; a new file whose list misses it fails here. */
     @Test
     fun everyListNamesTheFallsBuildButSix_VW2() {
         val problems = listsWithout(C5F_FEATURES, KEEP_WITHOUT_C5F, "the image's build with the fall (stage VW2)")
@@ -1254,7 +1254,8 @@ class ConformanceVectorTest {
         /** §13.10 (ruled): 0x13fdff with bit 18 (TILES) — the set a TILES build reports; a v7 input that holds TILES lists it alone. */
         val V7_TILES_SETS = listOf(0x17FDFF)
         /** The files whose lists do not name [C5D_FEATURES] — each answers otherwise on it (measured: the fork's
-         *  host build at 0x11fdff, its filter off), by design. */
+         *  host build at 0x11fdff, its filter off), by design; TILES' names inferred, not run at that build (verb 9 is 5
+         *  without bit 18, §13.10). */
         val KEEP_WITHOUT_C5D = mapOf(
             "v5-pieces-old" to "it sends `src` 16, a value bit 14 defines (§12.13)",
             "v5-shrink" to "it sends `src` 16, a value bit 14 defines (§12.13)",
@@ -1265,12 +1266,14 @@ class ConformanceVectorTest {
                 listOf(352, 480).flatMap { h -> listOf("v7-acts-shatter-$h", "v7-acts-shatter-$h-late") })
                 .associateWith { "model 3 is refused 5 on a build without bit 17, which 0x11fdff lacks (§12.10)" } +
             (listOf("v7-tiles-grid", "v7-tiles-record", "v7-tiles-mask", "v7-tiles-sched", "v7-tiles-fold-frame", "v7-tl-order", "v7-tl-budget",
-                "v7-tiles-specks", "v7-tiles-depth", "v7-tiles-bounds") +
+                "v7-tiles-specks", "v7-tiles-depth", "v7-tiles-bounds", "v7-tiles-edges", "v7-tiles-largest", "v7-tiles-waits", "v7-tiles-walk",
+                "v7-tiles-take") +
                 listOf("random", "sweep", "radial").flatMap { f -> listOf("v7-tiles-fold-$f-a", "v7-tiles-fold-$f-b") } +
                 listOf("flock", "drift", "radial", "twinkle").flatMap { f -> listOf("v7-tiles-specks-fold-$f-a", "v7-tiles-specks-fold-$f-b") })
                 .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" }
         /** The files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
-         *  host build at 0x13fdff, its filter off), by design. */
+         *  host build at 0x13fdff, its filter off), by design; TILES' names inferred, not run at that build (verb 9 is 5
+         *  without bit 18, §13.10). */
         val KEEP_WITHOUT_C5F = KEEP_WITHOUT_C5D.filterValues { !it.startsWith("model 3 is refused") } +
             ("v7-order-fall-c5d" to "it sends model 3 as a refused value, which bit 17 defines (§12.10)")
         /** The capability token Warp's out half is built with (TransitionsTest's). */
