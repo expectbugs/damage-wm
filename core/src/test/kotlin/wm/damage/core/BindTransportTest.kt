@@ -841,7 +841,11 @@ class BindTransportTest {
             BoundList.Entry(1, CfwModes.EV_TAP, 0, 34, CfwModes.PROG_NONE, List(4) { BindParam(0, 0) }, null)))
         t.devProbe("selftest", "live:" + CfwModes.cacheUpdate2(prog.records.map { CfwModes.CacheWrite2(it.first, it.second) }, t.state.value.cacheSize).hex())
         for (m in list.sets() + list.listMessage()) t.devProbe("selftest", "live:" + m.hex())
-        waitUntil(10_000, message = { "the table is up on RIGHT: ${sim.bindForTest(Arm.RIGHT)}" }) { sim.bindForTest(Arm.RIGHT).field39() == 0x11 }
+        // Both SETs (field 39) AND the LIST (list 0's count): field 39 reads 0x11 one image before the LIST lands, and a
+        // notch then meets list 0 at count 0 and is reported as the edge. Read under the model's lock, so the write that
+        // applied the LIST, with its ack, has returned before a test counts acks or sends a gesture.
+        waitUntil(10_000, message = { synchronized(sim) { sim.bindForTest(Arm.RIGHT).let { "the table is up on RIGHT: field 39 0x${it.field39().toString(16)}, list 0 count ${it.lists[0].count}" } } }) {
+            synchronized(sim) { sim.bindForTest(Arm.RIGHT).let { it.field39() == 0x11 && it.lists[0].count == 8 } } }
         return sim to t
     }
 
