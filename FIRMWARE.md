@@ -3657,7 +3657,7 @@ still out); flag bits 8–14; telemetry fields 44 and up; ladder stage 8; mode-2
 re-cut of the vectors that pin them, §8.3); row item types 4 and up; GLYPHS kinds 3 and up.
 **§12 takes** (2026-12-01): DamageCaps bits 14–17, verbs 7 and 8, PIECES model 3, `src` 0x10 and 0x11 with the ramp
 byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telemetry field, reason or ladder stage.
-**§13 takes** (2026-12-01): DamageCaps bits 18 and 19 (a full build reports `0xffdff`), verbs 9 and 10; no flag bit, telemetry field, reason or ladder stage.
+**§13 takes** (2026-12-01): DamageCaps bits 18 and 19 (a build with both on the second image's word reports `0x1ffdff`, §13.10), verbs 9 and 10; no flag bit, telemetry field, reason or ladder stage.
 **§14 takes** (2026-12-01): DamageCaps bits 20–24 (a full build reports `0x1fffdff`), backdrop 0x22 with the track
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
@@ -4159,20 +4159,22 @@ lightning bolt) — one piece of kept state, **the mask** of the old screen's li
 image. TILES is in place and OWN-only, as C3's in-place verbs are; LINES is absolute and runs in any program, and is
 also TILES' overlay. Two capability bits (18, 19); no flag bit, telemetry field, reason or ladder stage; no new call
 site, thread or allocation. Grades as §7: **V-src** read in the fork's C (`private/wt/cfw-c4`, branch `c4` at
-`958075f`), **I** inferred or modeled; nothing here is measured. §13.12's examples are not normative bytes.
+`958075f`), **I** inferred or modeled; nothing here is measured but §13.15's starting figures (the context and the
+headroom of the `anim2` image, read on the PC). §13.12's examples are not normative bytes.
 
 ### 13.1 What §13 carries, and the facts it stands on
 
 | piece | what it is | capability | where |
 |---|---|---|---|
 | TILES | verb 9: the grid, the mask (TAKE, USE), the schedule, the tile pass, the specks (four paths; the dot and the fragment), per-lens depth | bit 18 | §13.3–§13.7 |
-| LINES | verb 10: the line, the sine table, MESH and its projection, BOLT; inside TILES the streak draw and the overlay | bit 19 | §13.2, §13.8 |
+| LINES | verb 10: the line, MESH and its projection, BOLT; inside TILES the streak draw and the overlay | bit 19 | §13.2, §13.8 |
+| the sine table | S, sin, cos and sm, read by the specks' flock, drift and radial paths and by MESH | bit 18 or 19: a build with either holds it | §13.2 |
 
 | fact | grade | where |
 |---|---|---|
 | No copy of the old screen exists beside the shadow and the framebuffer, so a speck drawn over a standing old tile could never be erased: specks and lines pass behind what is left of the old text (D28) | V-src (§7.1's row) | `zlib_glue.c` 223, 779–799 |
 | PLAY-AFTER empties the out half at the in half's first drawn step, so state the in half reads of the out half's cannot live in the out half's instance: the mask is a lens's | the contract's text | §7.7 |
-| The engine's call-scoped scratch today: `eng_marks` 4 × 80 B, `eng_rowbuf` 320 B, `eng_piece` (C3's 1,024 B in all) and §12's 1,280 B, each used under the engine word by one draw at a time | V-src (C3's); §12.15 (§12's) | `cfw_context.h` 512–522 |
+| The engine's call-scoped scratch today: `eng_marks` 2 × 80 B, `eng_rowbuf` 320 B, `eng_piece` 384 B (C3's three, 864 B) and §12's 1,280 B, each used under the engine word by one draw at a time | V-src (`d27c1a8`, `anim2`'s head) | `cfw_context.h` 514, 522, 526, 558 |
 | A transition's tracks start at column 0 and row 0 of the panel, so every TILES area's left edge is even | V (Damage's code) | `Shell.kt` 9495 at the reading; now `ShellTransitions.kt`, `transitionAct` (`CLAIMS.md`, C4) |
 
 ### 13.2 The arithmetic, the sine table and the line
@@ -4185,12 +4187,13 @@ and are taken mod 1024 (`& 1023` of the 64-bit value). **Positions** are in 1/16
 position is clamped to −2^24..2^24 when it is formed. A C that proves a 32-bit form exact may use it: the pixels are
 the text's.
 
-**The sine table** (in the image, 514 B, Q14 s16): **S[i] = ⌊16,384·sin(π·i / 512) + ½⌋**, i = 0..256 — S[0] = 0, S[1] =
-101, S[2] = 201, S[128] = 11,585, S[171] = 14,206, S[256] = 16,384. Computed in IEEE double no entry lies within 0.0003
-of a half, so every correct double `sin` gives the same table; its 514 bytes (little-endian s16) have **CRC-32
-0x38A3AE55**, pinned on both sides (`v7-lines-table`). **sin(a)**, with a' = a & 1023, q = a' >> 8, i = a' & 255: q = 0
-S[i] · 1 S[256 − i] · 2 −S[i] · 3 −S[256 − i]; **cos(a) = sin(a + 256)**. **sm(u)** (u 0..4096) = (((u·u) >> 12)·(12,288 −
-2u)) >> 12: sm(0) = 0, sm(4096) = 4096.
+**The sine table** (in the image of a build with bit 18 or 19, §13.10; 514 B, Q14 s16): **S[i] = ⌊16,384·sin(π·i
+/ 512) + ½⌋**, i = 0..256 — S[0] = 0, S[1] = 101, S[2] = 201, S[128] = 11,585, S[171] = 14,206, S[256] = 16,384.
+Computed in IEEE double no entry lies within 0.0003 of a half, so every correct double `sin` gives the same
+table; its 514 bytes (little-endian s16) have **CRC-32 0x38A3AE55**, pinned on both sides (`v7-lines-table`).
+**sin(a)**, with a' = a & 1023, q = a' >> 8, i = a' & 255: q = 0 S[i] · 1 S[256 − i] · 2 −S[i] · 3 −S[256 − i];
+**cos(a) = sin(a + 256)**. **sm(u)** (u 0..4096) = (((u·u) >> 12)·(12,288 − 2u)) >> 12: sm(0) = 0, sm(4096) =
+4096.
 
 **The line** from P0 to P1 (1/16 px, made panel-absolute by adding (16·l, 16·t)) at level ℓ (ℓ = 0 draws nothing),
 clipped to a rect (the track's area). It is **x-major** when |x1 − x0| ≥ |y1 − y0|, else **y-major**, drawn by the same
@@ -4228,7 +4231,7 @@ after it). The schedule and the paths read τ, never an eased value; e = E[j] fe
 | 20–23 | **sw** u8 · **sh** u8 (each 1..4) · **m** u8 (1..4 with twinkle, else 1) · **slag** u8 (1..255 with streak, else 0) |
 | 24 · 25 | **dep** u8 (bits 0–3 D in px, bits 4–5 the mode 0..2 (3 is 5), bits 6–7 zero) · **G** u8 (1..15 with GLOW, else 0) |
 | 26 | **ov** u16: the overlay segment's off4 (§13.8), 0xFFFF none |
-| 28 · 30 | **sb** u16 (the specks a step may draw) · **vb** u16 (the streaks' visits a step, in 16s) |
+| 28 · 30 | **sb** u16 (the specks a step may draw) · **vb** u16 (the streaks' visits a step, in 16s; 0 without streak) |
 | 32 | **P[8]** s16: the path's parameters (§13.7) |
 
 Twinkle takes only the dot; the fragment needs NEW and no OLD; the streak and the bolt-column schedule need bit 19 and
@@ -4431,8 +4434,9 @@ LINES is taken wherever a version-2 verb is (a SET walks no named record). RETAR
 | LINES | kind, src, xL/xR, y, dxL/dxR, dy, lvl0, lvl1, h0, w0, w1, aux0, aux1 | 7 |
 
 **The terms** (§7.12's sum and cap; A, Wa, Ha and T_n the larger lens's; unsigned 64-bit):
-- **TILES: 1,024 + 4·A + 128·T_n**, **+ 10·A with GLOW**, plus the specks' (sb counts a tile's old and new speck two)
-  — dot **sb·(192 + 12·m·sw·sh)** · streak **sb·512 + 24·16·vb** · fragment **sb·(192 + 12·tw·th)** — plus the overlay's (below, at 24 u a visit), plus with the bolt column **256·(2^d +
+- **TILES: 4·A + 128·T_n** (beside §7.12's 1,024 a track, which every track carries), **+ 10·A with GLOW**, plus the
+  specks' (sb counts a tile's old and new speck two) — dot **sb·(192 + 12·m·sw·sh)** · streak **sb·512 + 24·16·vb** ·
+  fragment **sb·(192 + 12·tw·th)** — plus the overlay's (below, at 24 u a visit), plus with the bolt column **256·(2^d +
   1) + 16·2^d·rows**.
 - **LINES: MESH 1,024 + 512·Np + 128·Ne + 20·16·vb**, Np the points projected a step (CONTOURS Σn, twice with depth > 0;
   EDGES 2·ne) and Ne the lines (CONTOURS 3·Σn with depth > 0, else Σn; EDGES ne) · **BOLT 1,024 + 256·Nb + 128·Ne +
@@ -4446,9 +4450,10 @@ bounded by its model length (an off-axis edge near the near plane spreads withou
 must count each line its clip's whole extent — 7.5 M for the logo; the bounds the phone sets from its model make the
 terms tight (§13.7).
 
-**The largest accepted cases** (one instance at the cap, 640 × 480, 4 × 4; I): TILES' fixed part is 3.69 M, leaving
-17,969 specks of 2 × 2 dots (1 × 1 dots: 21,140, every tile's old speck and 1,940 more); LINES alone about 400,000 visits (800,000 pixels),
-or a mesh of about 11,000 points with no visit.
+**The largest accepted cases** (one instance at the cap, 640 × 480, 4 × 4; I): TILES' fixed part is 3.69 M (4·A +
+128·T_n = 3,686,400, and the track's 1,024), leaving (8,000,000 − 3,687,424) / 240 = 17,969 specks of 2 × 2 dots (1 × 1
+dots, / 204: 21,140, every tile's old speck and 1,940 more); LINES alone about 400,000 visits (800,000 pixels), or a mesh
+of about 11,000 points with no visit.
 
 **The designed programs** (I; the larger half with LAND counted, full width; lit tiles from `ANIM-B2-spec.md` §2.9; at
 4 × 4, and where 4 × 4 passes 80 % of the cap at 8 × 4, else 8 × 8 — the phone's per-act pick, §13.11;
@@ -4471,9 +4476,12 @@ larger (§7.12's chain rule).
 
 - **DamageCaps bit 18 (TILES):** verb 9 — the grid, the mask, the schedule's random, sweep and radial forms, the tile
   pass with LAND and GLOW, the specks' four paths, the dot and the fragment, depth, the bounds. **Bit 19 (LINES):** verb
-  10 — the line, the sine table, MESH, BOLT — and, with bit 18, the streak, the overlay and the bolt column. Each ships
-  alone: a TILES build without bit 19 refuses those three (5), a LINES build without bit 18 runs LINES alone. A build
-  with §12's four and both reports **features `0xffdff`**.
+  10 — the line, MESH, BOLT — and, with bit 18, the streak, the overlay and the bolt column. **The sine table** with sin,
+  cos and sm (§13.2) is in a build with either bit: the specks' flock, drift and radial paths and s(a) read it, and so
+  does MESH. Verb 9 needs bit 18 alone and verb 10 bit 19 alone: no other capability bit, bit 14 among them, beyond what
+  every version-2 verb under EFFECTS already asks. Each ships alone: a TILES build without bit 19 refuses those three
+  (5), a LINES build without bit 18 runs LINES alone. A build with TILES on the second image's word (`0x13fdff`,
+  §12.10) reports **features `0x17fdff`**, and one with TILES and LINES **`0x1ffdff`**.
 - **No flag bit** (both are version-2 verbs gated by EFFECTS, as C3's; a disarm closes nothing, §7.9), **no telemetry
   field, no reason, no ladder stage**: the phone offers them at stage 5 and above when the bits are reported.
 - **Without its bit** the image refuses the verb as C4 does (5) and the phone never sends it.
@@ -4578,14 +4586,15 @@ amp 64, hl 4, Pr 4096 throughout, level 15 → 0, opt bit 7 (each notch's tag a 
 
 ### 13.13 Vectors: §13's part of the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
-Every vector below carries the feature sets of the builds it can run on (bit 18, bit 19 or both, beside §12's sets);
-`make_vectors.py` adds those sets to every earlier vector, whose expectations come back byte-identical (nothing of §13
-is reachable without its bits). Each is played at every step and, where it is in place, as a `"pair"`.
+Every vector below carries the features words of the builds it can run on: a `v7-tiles-*` input and TILES' rows of the
+`v7-tl-*` files **`[0x17fdff]` alone** until a build with both bits exists, and LINES' vectors and rows that build's
+`0x1ffdff`; `make_vectors.py` adds those sets to every earlier vector, whose expectations come back byte-identical
+(nothing of §13 is reachable without its bits). Each is played at every step and, where it is in place, as a `"pair"`.
 
 | vector | what it exercises |
 |---|---|
 | `v7-tiles-grid` | tw × th of {2, 4, 8} with tw·th ≥ 16, and 2 × 4 (5); odd Wa and Ha (part tiles, a nibble at the right edge); a per-lens track (each lens its grid); the largest grid (640 × 480 at 4 × 4, 2 × 8 and 8 × 2: 19,200 bits); an odd left edge (12) |
-| `v7-tiles-record` | each tile-record rule refused (5): flags bit 7, NEW without LAND, GLOW ALL without GLOW; form bits 6–7, draw 3, twinkle with a streak or the fragment, the fragment with OLD; sw or sh 0 or 5, m, slag, dep mode 3, G; ov outside the cache; a sweep's cx or cy outside −128..127, a bolt column's weights below 0, a bolt column with a MESH or with no overlay; a P a path does not use not 0, radial's P3 4,097 and P5 2; a cache write over the tile record, over the overlay segment and over its record, each closing the instance |
+| `v7-tiles-record` | each tile-record rule refused (5): flags bit 7, NEW without LAND, GLOW ALL without GLOW; form bits 6–7, draw 3, twinkle with a streak or the fragment, the fragment with OLD; sw or sh 0 or 5, m, slag, vb not 0 without a streak, dep mode 3, G; ov outside the cache; a sweep's cx or cy outside −128..127, a bolt column's weights below 0, a bolt column with a MESH or with no overlay; a P a path does not use not 0, radial's P3 4,097 and P5 2; a cache write over the tile record, over the overlay segment and over its record, each closing the instance |
 | `v7-tiles-mask` | TAKE at the first drawn step on time and at a late first step (the same mask); USE in a PLAY-AFTER on time and late; USE with no TAKE (after FB_RELEASE, after mode 11: the whole area painted) and with a grid that differs; a second TAKE overwriting; TAKE with USE (5); both lenses' pictures different |
 | `v7-tiles-sched` | each form at every step — random; sweep in four directions and a zero one; radial with the centre inside and outside; the bolt column; jit 0 and 255; land by lag and by land0 + lspan; GLOW and GLOW ALL over α = 0..G |
 | `v7-tiles-fold` | a `"pair"` for each form with specks and an overlay; a phone frame written under the in half shown in its landed tiles at the next step |
@@ -4602,15 +4611,17 @@ is reachable without its bits). Each is played at every step and, where it is in
 | `v7-tl-budget` | for each term — the dot, the streak, the fragment, GLOW, the overlay's MESH and BOLT, the bolt column, LINES' MESH and BOLT — a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (as `v7-budget`) |
 | `v7-tl-acts` | §13.12's six transitions, both halves at 352 and 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late, every step, LAND; Arc on Main's pan |
 
-The differential fuzz (`firmware/fuzz_vectors.py --c3`) gains TILES (with its halves' equal parameters) and LINES
-records, generated to keep the fold condition (§7.2); the fold invariant (§7.13) is pinned on every one.
+Damage's differential fuzz (`firmware/fuzz_vectors.py`) gains TILES (with its halves' equal parameters) under a new
+switch beside `--c5f`, and LINES records (with TILES' streak, overlay and bolt column) under a new switch of their own —
+every older switch's output byte-identical —, generated to keep the fold condition (§7.2); the fold invariant (§7.13) is
+pinned on every one. The fork's own host test gains random TILES programs under the fold invariant (§7.13).
 
 ### 13.14 The failure envelope (`FORK.md` §3.8: a clears · b a write that never lands · c keyed on · d other tasks, the other lens · e one read · f siblings)
 
 | piece | a | b | c | d | e | f |
 |---|---|---|---|---|---|---|
 | **the mask** (a lens) and the grid it was taken on | a TAKE overwrites it whole; every release point (the settlement) and boot clear its taken mark; not a close, a keyframe or LAND | a lost out half (no TAKE): the in half's USE reads the last TAKE whose grid matches, or nothing — its standing tiles keep what the panel shows until they lift, and LAND ends it | nothing: the last TAKE on this lens, read only when its grid equals the reader's (a key guard is not built, §13.16) | one writer, TILES' TAKE on the display task under the engine word; the release point's clear in the settlement; readers, TILES' steps on the display task; two TAKE instances open at once would share it — never sent, one act at a time; each lens takes its own, LEFT cannot report it | taken once (b = 0); a bit read once a tile a pass | the `self` capture (§5.4); PLAY-AFTER's emptying (§7.7: per-instance state could not carry it); the owns mark's release-point clear |
-| the standing bitmap and the bolt's nodes (call-scoped scratch) | die with the draw | — | — | the engine word's holder, one draw at a time | built once a step | `eng_marks`, `eng_rowbuf`, `eng_piece`, §12's scratch |
+| the standing bitmap and the bolt's nodes (call-scoped, each in a field of its own, §13.15) | die with the draw | — | — | the engine word's holder, one draw at a time | built once a step | `eng_marks`, `eng_rowbuf`, `eng_piece`, §12's scratch |
 | the bounds' counts (sb, vb) | per track and step | a bound below the step's count stops the rest of that step's draw; the model draws the same and the phone logs it | the record's sb and vb | the display task | — | the budget's terms (§13.9) |
 | the schedule, specks, lines, mesh and bolt | no state: functions of the record, σ, p, τ (or j), the mask and the shadow at k | — | the segment's parameters and seed | the display task under the word | once a step | §7.6's hash; §7.4's grid; §12's line profile |
 | the tile record, the overlay segment and its record, a LINES segment's record | the read range closes the instance on a meeting write (§5.6) | a record not written: the walk refuses the play (5), the act lands at once with its note (§7.11) | walked once at the opening walk | the ui_task walks under the word; the display task reads under its claim; LEFT walks the same bytes | a field read once a step | the ease table, §12's line profile, the read range |
@@ -4622,15 +4633,20 @@ records, generated to keep the fold condition (§7.2); the fold invariant (§7.1
 
 | piece | code (I) | context a lens | cache | paint frame |
 |---|---|---|---|---|
-| TILES: the mask, the schedule, the tile pass, the specks (paths, dot, fragment), depth | 6–9 KB | the mask 2,400 B and its grid 16 B; call-scoped, the standing bitmap ≤ 2,400 B | the tile record, 48 B a half, in the act's slot | ≤ 240 B, a `noinline` sibling under `damage_effects_paint` |
-| LINES: the line, the table (514 B), MESH, BOLT; the streak and the overlay | 4.5–6.5 KB | call-scoped, the bolt's nodes ≤ 336 B | an overlay segment 40 B and a BOLT record 16 B in the slot; the logo ≈ 700 B in the +1 KiB resident block (D28) | ≤ 160 B, under TILES' |
-| **§13** | **≈ 11–16 KB** of the 236,972-B headroom (C4 F2), beside §12's ≈ 11–17 KB | **+2,416 B** kept, and the call-scoped scratch from 2,304 B (C3's 1,024, §12's 1,280) to 2,736 B: **+2,848 B**, 16,036 → 18,884 B | ≈ 100–250 B an act, and 1 KiB resident | the paint path ≈ 908 + 400 = 1,308 B, under the stock copy's 1,512: the display task's worst stays 1,916 of 2,048 B (`tools/verify.py` step 7; telemetry 41 ≥ 132 on glass) |
+| TILES: the mask, the schedule, the tile pass, the specks (paths, dot, fragment), depth; the table (514 B) with sin, cos and sm, which a LINES build holds as well | 6.5–9.5 KB | the mask 2,400 B and its grid 16 B; the standing bitmap ≤ 2,400 B, a field of its own (built and read inside one step's draw) | the tile record, 48 B a half, in the act's slot | ≤ 240 B, a `noinline` sibling under `damage_effects_paint` |
+| LINES: the line, MESH, BOLT; the streak and the overlay | 4–6 KB | the bolt's nodes ≤ 336 B, a field of its own (inside one draw) | an overlay segment 40 B and a BOLT record 16 B in the slot; the logo ≈ 700 B in the +1 KiB resident block (D28) | ≤ 160 B, under TILES' |
+| **§13** | **≈ 11–16 KB** of the 223,976 B the `anim2` image leaves below 0x007F0000 (measured on the PC; §12's bits 14–17 and bit 20 are inside it) | **+2,416 B** kept and **+2,400 B** for the standing bitmap: **+4,816 B**, from 15,876 B (measured on the PC: `cfw_malloc`'s argument in the `anim2` image) to about **20,692 B** with TILES (modeled; the first build with bit 18 measures its own); LINES' bolt nodes ≤ 336 B more, ≤ 21,028 B (modeled) | ≈ 100–250 B an act, and 1 KiB resident | the paint path ≈ 908 + 400 = 1,308 B, under the stock copy's 1,512: the display task's worst stays 1,916 of 2,048 B (`tools/verify.py` step 7; telemetry 41 ≥ 132 on glass) |
 
-The call-scoped figure is one union of C3's, §12's and §13's scratch, which today are separate (C3's three buffers are
-separate fields of `cfw_context.h`): it holds because TILES and LINES run inside no draw that holds the others' buffers.
-Inside `ANIM-B2-spec.md` §5's ceilings (block +20 KB, context +3 KB a lens, the paint path ≤ 1,400 B, the engine thread
-0; the region for the act and the resident blocks ≤ 7 KiB). The heap's fields 8 and 28 are read before the sitting
-(D28). Field 34 per verb on the glasses decides the periods.
+The standing bitmap and the bolt's nodes are fields of the context of their own, beside C3's three buffers and §12's
+scratch (each a field of `cfw_context.h`): no field moves or is folded, and no user of one changes. The context's layout
+changes, so its magic changes with it: an image of the earlier layout may run on the glasses before one with §13.
+**Not built:** one union of C3's, §12's and §13's call-scoped scratch. TILES and LINES run inside no draw that holds the
+others' buffers, so it would keep C3's 864 B and §12's 1,280 B inside §13's 2,400 B (2,736 B with the bolt's nodes):
+2,144 B a lens less, 18,548 B with TILES and 18,884 B with both (modeled). It is the way back if the heap's fields 8 and
+28, read before the sitting (D28), ask for those bytes. Inside `ANIM-B2-spec.md` §5's ceilings for the block (+20 KB),
+the paint path (≤ 1,400 B), the engine thread (0) and the region for the act and the resident blocks (≤ 7 KiB); the
+context passes its +3 KB a lens (read as 3,072 B): +4,816 B with TILES, 1,744 B over, and +5,152 B with both, 2,080 B
+over (modeled). Field 34 per verb on the glasses decides the periods.
 
 ### 13.16 Not built
 
@@ -4640,7 +4656,8 @@ fragments in flight (no tile's old picture survives leaving the panel); a textur
 guard on the mask (the grid check is all); rotating about Z, a mesh of more than one object, clipping a line at the near
 plane (a line with a point behind it is skipped); per-effect options; scroll forms of Swarm, Vector 3D, Hyperspace or
 Lightning (D23); a run-time logo trace; TILES in a bound program (OWN only; bound programs stay absolute); a RETARGET of
-either verb; Arc's bolt outside the band; a flag bit, telemetry field, reason or ladder stage for §13.
+either verb; Arc's bolt outside the band; one union of C3's, §12's and §13's call-scoped scratch (§13.15: the way back if
+the heap asks for the bytes); a flag bit, telemetry field, reason or ladder stage for §13.
 
 ## 14. The row effects (contract 2026-12-01, the animations' third engine family; not built but for bit 20's decay, which the fork's candidate carries and the phone models and offers as Trails)
 
@@ -5014,7 +5031,7 @@ with its reason.
 | sparkle | 0.4–0.8 KB | 0 | 0 | a leaf ≤ 40 B |
 | sparks | 0.5–1 KB | 0 | 0 | a leaf ≤ 40 B |
 | drum | 1.5–2 KB | 0 | the drum record, 40 + 4n ≤ 172 B, with a list's resident records | the row-mapped writer ≤ 56 B, the entry's leaf ≤ 24 B |
-| **§14** | **≈ 3.7–5.9 KB** of the 236,972 B headroom (`C4-F2-built.md` §6), beside §12's 11–17 KB and §13's 11–16 KB | **0** (16,036 → 18,884 B with §12 and §13, unchanged by §14) | ≤ 172 B a list height | **§8.8's rule kept:** `damage_rows_paint`'s own frame ≤ 240 B (224 B today, M) and the deepest chain below it ≤ 56 B, so ROWS' path stays ≤ kind 0's 416 B; the display task's worst stays the stock copy's 1,916 of 2,048 B (`-fstack-usage` and `tools/verify.py` step 7 decide on the candidate) |
+| **§14** | **≈ 3.7–5.9 KB** of the 236,972 B headroom (`C4-F2-built.md` §6), beside §12's 11–17 KB and §13's 11–16 KB | **0** (15,876 B with §12, measured on the PC; about 20,692 B with §13's TILES and ≤ 21,028 B with LINES, modeled; unchanged by §14) | ≤ 172 B a list height | **§8.8's rule kept:** `damage_rows_paint`'s own frame ≤ 240 B (224 B today, M) and the deepest chain below it ≤ 56 B, so ROWS' path stays ≤ kind 0's 416 B; the display task's worst stays the stock copy's 1,916 of 2,048 B (`-fstack-usage` and `tools/verify.py` step 7 decide on the candidate) |
 
 Inside `ANIM-B1-spec.md` §1's ceiling for P7–P9 (≈ 2.8–4.1 KB of it here) and `ANIM-B2-spec.md` §5's for the ROWS bits
 (+1–2 KB, +16 B of frame). The heap's fields 8 and 28 are read before the sitting (D28).
