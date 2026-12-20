@@ -4149,7 +4149,7 @@ exists, §7.1); rotating, tumbling or free-polygon shards; FLOW, BURN or model 3
 programs stay absolute); a RETARGET of any of them; a firmware curve table (every curve is the phone's, in the program's
 bytes); a flag bit, telemetry field, reason or ladder stage for §12.
 
-## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; not built)
+## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; TILES' frame — bit 18's walk, grid, mask, schedule and tile pass, §13.3–§13.6 — modeled on the phone, its inputs waiting for the fork's fill; the specks, LINES and the fork's side not built)
 
 §13 is the contract for the second engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B2-spec.md` §2, §4, §5): Swarm, Dust, Hologram, Vector 3D, Hyperspace,

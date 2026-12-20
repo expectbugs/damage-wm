@@ -172,8 +172,6 @@ object Motion {
             p.forEachIndexed { i, v -> put16(b, 32 + 2 * i, v and 0xFFFF) }
             TilesSim.refusal(b, 0)?.let { throw LintError("§13.3: the tile record at off4 $off4 — $it — refused (5)") }
         }
-        /** As the glasses walk it. */
-        internal val walked: TilesSim.Record = TilesSim.walk(bytes, 0)!!
         fun has(bit: Int) = flags and bit != 0
     }
 
@@ -1380,8 +1378,13 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                 val tmax = s.aux0 and 0xFF; val kw = if (tmax == 0) 1 else s.aux0 shr 8; val nl = (wa + 1) / 2
                 3 * a + 10 * wa * minOf(((s.aux1 and 0xFF) + tmax).toLong(), ha) + 64 * (nl + (nl + kw - 1) / kw + 1)
             }
-            // §13.9 (ruled: §7.12's 1,024 a track, no second): 4·A + 128·T_n, 10·A with GLOW, the specks'
-            Motion.TILES -> TilesSim.cost(s.tiles!!.walked, a, wa, ha)
+            // §13.9 (ruled: §7.12's 1,024 a track, no second): 4·A + 128·T_n, 10·A more with GLOW, the specks' — dot
+            // sb·(192 + 12·m·sw·sh), fragment sb·(192 + 12·tw·th); the DSL's own twin of the model's [TilesSim.cost]
+            Motion.TILES -> s.tiles!!.let { r ->
+                val tn = ((wa + r.tw - 1) / r.tw) * ((ha + r.th - 1) / r.th)
+                4 * a + 128 * tn + (if (r.has(TilesSim.GLOW)) 10 * a else 0L) +
+                    r.sb * (192L + if (r.draw == TilesSim.DOT) 12L * r.m * r.sw * r.sh else 12L * r.tw * r.th)
+            }
             else -> s.rows?.let { rowsTerm(s, it, wa, ha) } ?: s.cells?.let { tb ->
                 val l = tb.lists[s.aux0]
                 l.cells.sumOf { cell ->

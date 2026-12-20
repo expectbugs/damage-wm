@@ -1782,6 +1782,8 @@ V7_BURN_SETS = [FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5]   # AK1b-
 V7_FALL_SETS = [FEATURES_C5F]              # a v7 input that holds model 3 (§12.7): the build with bit 17
 V7_NOFALL_SETS = [FEATURES_C3, FEATURES_C4, FEATURES_C5A, FEATURES_C5B, FEATURES_C5D]   # `-c5d`: model 3 on the builds without bit 17 (5)
 V7_DECAY_SETS = [FEATURES_C5D, FEATURES_C5F]   # §14.11: a v7 input that takes the backdrop 0x22 — the builds with bit 20 (§14.9)
+FEATURES_C5T = 0x17FDFF                    # §13.10 (ruled): 0x13fdff with bit 18 (TILES) — the set a TILES build reports
+V7_TILES_SETS = [FEATURES_C5T]             # a v7 input that holds TILES (§13.3): the build with bit 18 (verb 9 is 5 without it)
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
                                            # sets of the builds without bit 14 (a v7 input carries the refusal with 0x12)
 TAP, DOUBLE, LONG, UP, DOWN, PRESS, RELEASE = 0, 1, 3, 4, 5, 0xD, 0xE    # §6.1 stock's event ids (4 UPROLL, 5 DOWNROLL)
@@ -2609,6 +2611,31 @@ def bn(n, edge4, y=0, dy=0, tmax=0, kw=1, s=0, fl=1, hot=15, tip=5, scorch=3, em
     ember density | char << 8 (`w1` adds its reserved bits), aux0 Tmax | kw << 8, aux1 S | fl << 8, h0 the seed, src the below."""
     return seg2(BURN, n, src=below, y=y, dy=dy, h0=seed, h1=edge4, w0=hot | tip << 4 | scorch << 8 | ember << 12, w1=dens | char << 8 | w1,
                 aux0=tmax | kw << 8, aux1=s | fl << 8, **kws)
+TILES = 9                                          # §13.3 (DamageCaps bit 18): verb 9
+T_TAKE, T_USE, T_LAND, T_OLD, T_NEW, T_GLOW, T_GLOWALL = 1, 2, 4, 8, 0x10, 0x20, 0x40   # §13.3 the tile record's flags
+SC_RANDOM, SC_SWEEP, SC_RADIAL, SC_BOLT = 0, 1, 2, 3   # §13.3 form bits 0-1 the schedule
+PA_FLOCK, PA_DRIFT, PA_RADIAL, PA_TWINKLE = 0, 1, 2, 3   # bits 2-3 the path
+DR_DOT, DR_STREAK, DR_FRAG = 0, 1, 2                # bits 4-5 the draw (3 is 5)
+def tile_rec(tw=4, th=4, flags=0, sched=0, path=0, draw=0, form=None, lift0=0, land0=0, span=0, jit=0, lag=0, lspan=0, cx=0, cy=0,
+             life=1, nlife=1, flight=1, lv=0, sw=1, sh=1, m=1, slag=0, dep=0, G=0, ov=0xFFFF, sb=0, vb=0, P=(0,) * 8):
+    """§13.3: a tile record (48 B) — tw th flags form u8 · lift0 land0 u16 · span jit lag lspan u8 · cx cy s16 · life nlife
+    flight lv sw sh m slag dep G u8 · ov sb vb u16 · P[8] s16; `form` (when given) replaces sched | path << 2 | draw << 4."""
+    f = sched | path << 2 | draw << 4 if form is None else form
+    return (bytes([tw, th, flags, f]) + u16(lift0) + u16(land0) + bytes([span, jit, lag, lspan]) + s16(cx) + s16(cy)
+            + bytes([life, nlife, flight, lv, sw, sh, m, slag, dep, G]) + u16(ov) + u16(sb) + u16(vb) + b"".join(s16(x) for x in P))
+def tl(n, rec4, seed=0, lvl=(15, 15), dens=0, S=0, tau0=0, **kw):
+    """TILES (§13.3): src the tile record, h0 σ, lvl0 lvl1 the specks' level, w0 the density, w1 S, aux0 τ0."""
+    return seg2(TILES, n, src=rec4, h0=seed, lvl0=lvl[0], lvl1=lvl[1], w0=dens, w1=S, aux0=tau0, **kw)
+def tiles_term(buf, s, A, Wa, Ha):
+    """§13.9's TILES term (ruled: §7.12's 1,024 a track, no second): 4·A + 128·T_n, 10·A more with GLOW, and the specks' —
+    dot sb·(192 + 12·m·sw·sh), fragment sb·(192 + 12·tw·th); the streak's (bit 19) is not built."""
+    o = s["src"] * 4
+    tw, th, fl, form = buf[o:o + 4]
+    sw, sh_, m = buf[o + 20], buf[o + 21], buf[o + 22]
+    sb, draw = rd16(buf, o + 28), form >> 4 & 3
+    if draw not in (DR_DOT, DR_FRAG): raise ValueError(f"§13.9: draw {draw} needs bit 19 (not built)")
+    specks = sb * (192 + (12 * m * sw * sh_ if draw == DR_DOT else 12 * tw * th))
+    return 4 * A + 128 * (-(-Wa // tw) * -(-Ha // th)) + (10 * A if fl & T_GLOW else 0) + specks
 def glyph(w, h, levels): return bytes([w, h]) + rle(levels)           # a v1 glyph record (§4)
 def pad4(b): return b + bytes(-len(b) % 4)
 def font224(entries): return b"".join(u16(o) for o in entries)         # §7.6, §4: 224 × off4, code c → entry c − 32
@@ -2825,6 +2852,7 @@ def cost(buf, off4, P=(), count32=False, memo=None):
                 tm, nl = s["aux0"] & 0xFF, (Wa + 1) >> 1
                 k_ = s["aux0"] >> 8 if tm else 1                    # "kw read as 1 when Tmax is 0"
                 t = 3 * A + 10 * Wa * min((s["aux1"] & 0xFF) + tm, Ha) + 64 * (nl + (nl + k_ - 1) // k_ + 1)
+            elif vb == TILES: t = tiles_term(buf, s, A, Wa, Ha)
             elif vb == GLYPHS and k == CELLS: t = cells_term(buf, s, Wa, Ha, memo)
             elif vb == GLYPHS and k == RAIN: t = rain_term(buf, s, A, count32, memo)
             elif vb == GLYPHS and k == ROWS: t = rows_term(buf, s, Wa, Ha, memo)
@@ -5107,7 +5135,8 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
                 if c3 and rec[0] == 2: n_glyphs += walk_glyphs(cache, off)
         if c5:                                          # §12.13: the v7 sets — those with bit 16 where the vector holds BURN
             fall = vec["name"].startswith(("v7-fall", "v7-order-fall", "v7-budget-fall"))
-            want = (V7_NOFALL_SETS if fall and vec["name"].endswith("-c5d") else V7_FALL_SETS if fall
+            tiles = vec["name"].startswith(("v7-tiles", "v7-tl-"))
+            want = (V7_SETS if tiles and vec["name"].endswith("-c5f") else V7_TILES_SETS if tiles else V7_NOFALL_SETS if fall and vec["name"].endswith("-c5d") else V7_FALL_SETS if fall
                     else [FEATURES_C3, FEATURES_C4] if vec["name"].endswith("-c4") else [FEATURES_C3, FEATURES_C4, FEATURES_C5A] if vec["name"].endswith("-c5a")
                     else V7_SETS if vec["name"] == "v7-decay-order" else V7_DECAY_SETS if vec["name"].startswith("v7-decay")
                     else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget", "v7-table-close")) else V7_SETS)
@@ -6559,6 +6588,181 @@ def vectors_v7(kf, v5):
         s_, t = plays([(items[i], 4)], t, 0x7C40 + i, seed=sd); st += s_
         s_, t = plays([(items[i + 1], 4)], t, 0x7C41 + i, code=12); st += s_
     vec("v7-budget-fall", [arm(c)] + st, feats=V7_FALL_SETS)
+
+    # ---------------------------------------------------------------------------------------------------------------
+    # §13.3–§13.6 (bit 18), TILES, verb 9 — the frame: the grid, the tile record's walk, the mask (§13.4), the schedule
+    # (§13.5), the tile pass (§13.6), the fold, and TILES' rows of the order and the budget (§13.9). Each lists the build with
+    # bit 18 (0x17fdff, ruled) but `v7-tl-order-c5f`, verb 9 on the builds without it (5). No input asks for a speck
+    # (§13.7): OLD and NEW come only with the density 0, and S is 0.
+    def tl_cache():
+        c = Cache2(); ok = okp(c); sd = seedp(c)
+        one = lambda *segs, area=OA, bd=BD_NONE, fl=OWN: c.add(prog2(track(area, bd, *segs), fl=fl))
+        R = lambda **kw: c.add(tile_rec(**kw))
+        return c, ok, sd, one, R
+    TL = T_TAKE | T_LAND
+
+    # v7-tiles-grid — §13.3 "cols = ⌈Wa / tw⌉, rows = ⌈Ha / th⌉": each legal side, whole and part tiles at the right and
+    # bottom edges, one part tile, the whole panel (19,200 tiles), per lens, WAITs first (TAKE at the first drawn step).
+    c, ok, sd, one, R = tl_cache()
+    good = [(one(tl(8, R(flags=TL, lift0=1, land0=4))), 8),                                                       # 4 × 4 over 300 × 200: 75 × 50 whole tiles
+            (one(tl(8, R(tw=8, th=8, flags=T_LAND, land0=3, lspan=255, jit=2), seed=0x1357), area=rect(100, 60, 297, 203)), 8),   # 8 × 8: 38 × 26, the last column 1 px wide, the last row 3 rows
+            (one(tl(8, R(tw=2, th=8, flags=T_TAKE, lift0=2, span=128)), area=rect(102, 61, 299, 199)), 8),        # 2 × 8: the last column 1 px, the last row 7
+            (one(tl(8, R(tw=8, th=2, flags=TL, lift0=1, land0=5, span=64, lspan=64)), area=rect(0, 0, 637, 131)), 8),   # 8 × 2 at the panel's corner: 80 × 66, part tiles at both edges
+            (one(tl(6, R(tw=8, th=4, flags=TL, land0=2)), area=rect(320, 200, 6, 3)), 6),                           # one part tile (6 × 3 of 8 × 4)
+            (one(tl(8, R(flags=TL, lift0=1, land0=3, span=255, lspan=255)), area=rect(0, 0, 640, 480)), 8),         # the whole panel: 160 × 120 = 19,200 tiles
+            (c.add(prog2(track((OA, OA_R), BD_NONE, tl(8, R(tw=4, th=8, flags=TL, lift0=1, land0=4, span=200, lspan=200))), fl=OWN)), 8),   # per lens: a grid on each
+            (one(w2(2), tl(6, R(flags=TL, lift0=2, land0=4))), 8)]                                                  # WAITs first: TAKE at the first drawn step
+    st, t = plays(good, seed=sd)
+    vec("v7-tiles-grid", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tiles-record — §13.3's walk (every rule 5, in the table's order), with each rule's taken edge; §13.10: the streak,
+    # the bolt column, an overlay, slag and vb (ruled) refused on a build without bit 19.
+    c, ok, sd, one, R = tl_cache()
+    base = dict(flags=TL, land0=2)
+    b1 = lambda **kw: one(tl(8, R(**{**base, **kw})))
+    good = [(b1(tw=2, th=8), 8), (b1(tw=8, th=2, life=255, nlife=255, flight=255, lv=255), 8),                       # tw·th 16 both ways; the bytes at 255
+            (b1(flags=T_USE | T_LAND | T_OLD | T_NEW, sw=4, sh=4), 8),                                                # USE, OLD and NEW (density 0: no speck), sw = sh = 4
+            (b1(flags=T_LAND | T_NEW, draw=DR_FRAG, sb=10), 8),                                                      # the fragment: NEW, no OLD
+            (b1(path=PA_TWINKLE, m=4, dep=0x2F), 8),                                                                  # twinkle with m 4; dep mode 2 with bits 0–3
+            (b1(path=PA_DRIFT, P=(40, -40, 1024, 24, 300, -5, 0, 0)), 8),                                             # drift: P0–P5, P6 = P7 = 0
+            (b1(path=PA_RADIAL, P=(320, 240, 2048, 4096, 9, 1, 0, 0)), 8), (b1(path=PA_RADIAL, P=(0, 0, 0, 0, 0, 0, 0, 0)), 8),   # radial: P3 4,096, P5 1; and 0
+            (b1(P=(1, -1, 32767, -32768, 5, 6, 7, 8)), 8),                                                            # flock: all eight
+            (b1(flags=TL | T_GLOW, G=15), 8), (b1(flags=TL | T_GLOW | T_GLOWALL, G=1), 8)]                            # G 15 and 1 with GLOW
+    st, t = plays(good, seed=sd)
+    bad = [b1(tw=3), b1(tw=16, th=8), b1(tw=2, th=4), b1(tw=0),                                                        # tw, th 2/4/8 with tw·th ≥ 16
+           b1(flags=TL | 0x80), b1(flags=T_TAKE | T_USE | T_LAND), b1(flags=T_TAKE | T_NEW), b1(flags=TL | T_GLOWALL, G=1),   # bit 7, TAKE with USE, NEW without LAND, GLOW ALL without GLOW
+           b1(form=0x40), b1(form=0x80), b1(sched=SC_BOLT), b1(form=0x30), b1(draw=DR_STREAK, slag=1),               # form bits 6–7, the bolt column, draw 3, the streak (bit 19)
+           b1(path=PA_TWINKLE, draw=DR_FRAG, flags=T_LAND | T_NEW), b1(draw=DR_FRAG), b1(draw=DR_FRAG, flags=T_LAND | T_NEW | T_OLD),   # twinkle with the fragment; the fragment without NEW, with OLD
+           b1(sched=SC_SWEEP, cx=128), b1(sched=SC_SWEEP, cy=-129), b1(cx=1), b1(cy=-1),                             # a sweep's cx/cy past −128..127; random's not 0
+           b1(life=0), b1(nlife=0), b1(flight=0),                                                                    # life, nlife, flight 1..255
+           b1(sw=0), b1(sh=5), b1(m=2), b1(path=PA_TWINKLE, m=0), b1(path=PA_TWINKLE, m=5), b1(slag=1),              # sw, sh 1..4; m 1 (1..4 with twinkle); slag 0
+           b1(dep=0x40), b1(dep=0x30), b1(flags=TL | T_GLOW), b1(flags=TL | T_GLOW, G=16), b1(G=1),                  # dep bits 6–7, mode 3; G with and without GLOW
+           b1(ov=0), b1(ov=0xFFFE), b1(vb=1),                                                                        # an overlay (bit 19); vb (ruled 5)
+           b1(path=PA_DRIFT, P=(0, 0, 0, 0, 0, 0, 1, 0)), b1(path=PA_TWINKLE, P=(1, 0, 0, 0, 0, 0, 0, 0)),           # a P the path does not use
+           b1(path=PA_RADIAL, P=(0, 0, 0, 4097, 0, 0, 0, 0)), b1(path=PA_RADIAL, P=(0, 0, 0, -1, 0, 0, 0, 0)), b1(path=PA_RADIAL, P=(0, 0, 0, 0, 0, 2, 0, 0)),   # radial's P3, P5
+           one(tl(8, PAST)), one(tl(8, PAST - 11))]                                                                  # a record past the cache, one ending 4 B past it
+    s2, t = refused(ok, [play(0, P, b, 0x7D00 + i) for i, b in enumerate(bad)], t, codes=[5] * len(bad))
+    vec("v7-tiles-record", [arm(c)] + st + s2, feats=V7_TILES_SETS)
+
+    # v7-tiles-mask — §13.4: TAKE at the first drawn step overwrites the lens's mask whole; USE reads it; the old-lit bit
+    # needs the mask taken and its grid equal to this track's. TAKE's half then USE's half by PLAY-AFTER (on time) and by a
+    # PLAY after the end (late); a grid that differs; kept across a close, a keyframe (mode 6) and LAND; cleared by a
+    # release (FB_RELEASE, then the fresh acquire that re-arms) and by mode 11.
+    c, ok, sd, one, R = tl_cache()
+    tk4 = one(tl(6, R(flags=TL, lift0=1, land0=4)))                                                                   # TAKE: the lit tiles stand a step, then all clear and land by T
+    tkl = one(tl(6, R(flags=TL, lift0=1, land0=4)), fl=OWN | LAND)                                                    # the same with the program's LAND
+    us4 = one(tl(6, R(flags=T_USE | T_LAND, lift0=2, span=255, land0=3, lspan=255)))                                   # USE: the old lit stand to their lift
+    us8 = one(tl(6, R(tw=8, th=8, flags=T_USE | T_LAND, lift0=2, span=255, land0=3, lspan=255)))                      # USE on another grid
+    st, t = [], 2000
+    s_, t = after(tk4, us4, t, False, 0x7D80); st += s_                                                               # on time
+    s_, t = after(tk4, us4, t, True, 0x7D82); st += s_                                                                # late
+    s_, t = after(tk4, us8, t, True, 0x7D84); st += s_                                                                # the grid differs: no tile old lit
+    for i, between in enumerate(([em(close(0xFF), 0, 0)], [msg(kf)], [])):                                                  # a close, a keyframe, LAND: kept
+        s_, t = plays([(tkl if i == 2 else tk4, 6)], t, 0x7D90 + 2 * i, seed=sd); st += s_
+        st += [step(tk(t), *between)]; t += 50
+        s_, t = plays([(us4, 6)], t, 0x7D91 + 2 * i); st += s_
+    s_, t = plays([(tk4, 6)], t, 0x7DA0, seed=sd); st += s_
+    st += [step(tk(t), {"lease": "release"})]; t += 50
+    st += [arm(c, t)]; t += 50                                                                                         # FB_RELEASE, a fresh acquire: cleared
+    s_, t = plays([(us4, 6)], t, 0x7DA1, seed=sd); st += s_
+    s_, t = plays([(tk4, 6)], t, 0x7DA2, seed=sd); st += s_
+    st += [step(tk(t), msg(bytes([11])))]; t += 50
+    st += [arm(c, t)]; t += 50                                                                                         # mode 11 (the cache with it), re-armed: cleared
+    s_, t = plays([(us4, 6)], t, 0x7DA3, seed=sd); st += s_
+    vec("v7-tiles-mask", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tiles-sched — §13.5: the random key, the sweep (both signs, the extremes, cx = cy = 0: one π), radial (from the
+    # area's centre, from far outside it, a lone tile at its centre: ρmax 0); jit, lag, lspan; τ0; σ and τ0 by parameters;
+    # σ with the tag; §13.6: GLOW (G 4) over new lit tiles and GLOW ALL; the program's LAND.
+    c, ok, sd, one, R = tl_cache()
+    good = [(one(tl(12, R(flags=TL, lift0=1, land0=2, span=255, jit=3, lag=2, lspan=200), seed=0xACE1)), 12),
+            (one(tl(12, R(flags=TL, sched=SC_SWEEP, cx=127, span=255, land0=4, lspan=255))), 12),                     # left to right
+            (one(tl(12, R(tw=8, th=4, flags=TL, sched=SC_SWEEP, cx=-128, cy=-128, span=200, lag=3, lspan=100))), 12),   # up and left, the extremes
+            (one(tl(12, R(tw=4, th=8, flags=TL, sched=SC_SWEEP, cy=127, span=255, jit=1, land0=6))), 12),             # top to bottom
+            (one(tl(10, R(flags=TL, sched=SC_SWEEP, lift0=3, land0=6))), 10),                                         # cx = cy = 0: every π equal, ζ 0
+            (one(tl(12, R(flags=TL, sched=SC_RADIAL, cx=150, cy=100, span=255, lspan=255, land0=2))), 12),            # radial from the area's centre
+            (one(tl(12, R(tw=8, th=8, flags=TL, sched=SC_RADIAL, cx=-2000, cy=3000, span=8, jit=3, lag=1))), 12),   # from far outside the area
+            (one(tl(8, R(flags=TL, sched=SC_RADIAL, cx=2, cy=2, span=255, land0=3)), area=rect(200, 100, 4, 4)), 8),   # one tile, the centre on it: ρmax 0
+            (one(tl(10, R(flags=TL | T_GLOW, land0=2, span=128, lspan=128, G=4))), 10),                               # GLOW over the new lit tiles
+            (one(tl(10, R(flags=TL | T_GLOW | T_GLOWALL, land0=1, lspan=255, G=15))), 10),                            # GLOW ALL, G 15
+            (one(tl(10, R(flags=TL, lift0=4, land0=8, span=255), tau0=6)), 10),                                       # τ0 6
+            (one(tl(10, R(flags=TL, span=128, lag=2, lspan=128), pref0=0xAC, pref1=0xC1)), 10, (0x2468, 3)),                 # σ = P0 (h0), τ0 = P1 (aux0)
+            (one(tl(8, R(flags=TL, land0=3), opt=0x80, seed=0x55)), 8),                                               # σ with the tag
+            (one(tl(8, R(flags=T_TAKE, lift0=2, span=255)), fl=OWN | LAND), 8)]                                       # the program's LAND: step T the shadow
+    st, t = plays(good, seed=sd)
+    vec("v7-tiles-sched", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tiles-fold — §7.2's fold invariant over TILES (pairs: every step, a few), one a schedule form; `-frame`: a phone
+    # frame written under the motion shows in the tiles that land after it.
+    for form, kw in (("random", {}), ("sweep", dict(sched=SC_SWEEP, cx=90, cy=-40)), ("radial", dict(sched=SC_RADIAL, cx=160, cy=40))):
+        def b_tl(kw=kw):
+            c = Cache2()
+            r4 = c.add(tile_rec(flags=TL, lift0=1, land0=3, span=200, jit=2, lag=1, lspan=200, **kw))
+            return c, c.add(prog2(track(OA, BD_NONE, tl(10, r4, seed=0x0D0D)), fl=OWN))
+        pair(f"v7-tiles-fold-{form}", b_tl, 10, (3, 7, 9), feats=V7_TILES_SETS)
+    c, ok, sd, one, R = tl_cache()
+    under = one(tl(10, R(flags=TL, lift0=1, land0=4, span=255, lspan=255)))
+    st = [step(tk(2000), em(play(0, P, sd, 0x7DF0), still=SEED_WHY)),
+          step(tk(2050), em(play(0, P, under, 0x7DF1), 0, 10)), step(tk(2050 + P), wake()),
+          step(tk(2050 + P + 5), msg(delta(160, 100, 80, 40, 1, pattern(80, 40, 77))))]
+    st += [step(tk(2050 + k * P), wake()) for k in range(2, 10)]
+    vec("v7-tiles-fold-frame", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tl-order — §13.9 "each new check at its place": verb 9's walk (kind 0, the record, opt bit 7 only) (5) before areas
+    # (2) before the values (12); OWN only (5 at a PLAY, a PLAY-AFTER, a SET and a COMMIT; never 12); in place: backdrop
+    # none and an ease that never falls (5), one non-WAIT segment and the first in-place track (12); the values (12):
+    # w0 > 256, w1 > 255, S with the fragment, an odd left edge (either lens), an eased level past 0..15, a later track
+    # meeting it — §12.8's waiting track is not taken over TILES. `-c5f`: verb 9 on the builds without bit 18 (5).
+    c, ok, sd, one, R = tl_cache()
+    r = R(flags=TL, land0=2); rf = R(flags=T_LAND | T_NEW, draw=DR_FRAG); rbad = R(flags=TL, life=0)
+    fallt = c.add(easing([1500, 1200, 3000, 4096]))
+    offa = rect(600, 60, 100, 200)
+    ms = [(one(tl(8, r, kind=1), area=offa), 5), (one(tl(8, rbad), area=offa), 5), (one(tl(8, r, opt=0x01), area=offa), 5),   # kind, the record, opt bit 0 (5) before areas (2)
+          (one(tl(8, r, dens=257), area=rect(620, 60, 30, 20)), 2), (one(tl(8, r, dens=257), fl=0), 5),             # areas (2), the context (5) before values (12)
+          (one(tl(8, r), fl=0), 5), (one(tl(8, r), bd=3), 5), (one(tl(4, r, ease=TABLE, table=fallt)), 5),           # without OWN; a backdrop; a falling ease
+          (one(tl(8, r, xL=2), area=offa), 5), (one(tl(8, r, h1=1), area=offa), 5), (one(tl(8, r, aux1=1), area=offa), 5),   # unused fields (5)
+          (one(tl(8, r, y=1), area=offa), 5), (one(tl(8, r, dy=1), area=offa), 5), (one(tl(8, r, anchor=1), area=offa), 5),
+          (one(tl(4, r), tl(4, r)), 12), (c.add(prog2(track(OA, 3, f2(8, 9)), track(OA, BD_NONE, tl(8, r)), fl=OWN)), 12),   # two in one track; not the first track
+          (one(tl(8, r, dens=257)), 12), (one(tl(8, r, S=256)), 12), (one(tl(8, rf, S=1)), 12),                       # w0, w1, S with the fragment
+          (one(tl(8, r), area=rect(101, 60, 300, 200)), 12), (c.add(prog2(track((OA, rect(117, 60, 300, 200)), BD_NONE, tl(8, r)), fl=OWN)), 12),   # an odd left edge, on RIGHT alone
+          (one(tl(8, r, lvl=(15, 16))), 12),                                                                        # an eased level past 15
+          (c.add(prog2(track(OA, BD_NONE, tl(6, r)), track(rect(150, 100, 80, 40), 7, f2(6, 12)), fl=OWN)), 12),       # a later track over it
+          (c.add(prog2(track(OA, BD_NONE, tl(6, r)), track(rect(150, 100, 80, 40), 7, w2(6), f2(2, 12)), fl=OWN)), 12)]   # one that waits out its steps: not taken over TILES
+    s2, t = refused(ok, [play(0, P, m_, 0x7E00 + i) for i, (m_, _) in enumerate(ms)], 2000, codes=[k for _, k in ms])
+    nonown, owned = one(tl(8, r), fl=0), one(tl(8, r))
+    s3, t = refused(ok, [bind_set(0, RING, TAP, 0, 0, 0, P, nonown), bind_set(0, RING, TAP, 0, 0, 0, P, owned)], t, 0x7E40, codes=[5, 5])
+    st = [step(tk(t), em(bind_list(0, PAST - 64, 8, 0, 10, 1), 0, 0)), step(tk(t + 10), em(commit(0, 0x1234, 0, 0, nonown), 5)),
+          step(tk(t + 20), em(commit(0, 0x1235, 0, 0, owned), 5))]; t += 100
+    st += [step(tk(t), em(play(2, P, owned, 0x7E50), 0, 3))] + [step(tk(t + k * P), wake()) for k in range(1, 3)]
+    st += [step(tk(t + 3 * P - 10), em(play_after(3, P, nonown, 0x7E51, 2), 5))] + [step(tk(t + k * P), wake()) for k in range(3, 9)]
+    vec("v7-tl-order", [arm(c)] + s2 + s3 + st, feats=V7_TILES_SETS)
+    c, ok, sd, one, R = tl_cache()
+    r = R(flags=TL, land0=2)
+    s2, t = refused(ok, [play(0, P, one(tl(8, r)), 0x7E60), play(0, P, one(tl(8, r), fl=0), 0x7E61), bind_set(0, RING, TAP, 0, 0, 0, P, one(tl(8, r), fl=0))],
+                    2000, codes=[5, 5, 5])
+    vec("v7-tl-order-c5f", [arm(c)] + s2, feats=V7_SETS)                                  # the builds without bit 18: verb 9 is 5 there
+
+    # v7-tl-budget — §13.9 "4·A + 128·T_n, 10·A more with GLOW, the specks' (dot sb·(192 + 12·m·sw·sh), fragment
+    # sb·(192 + 12·tw·th))", one 1,024 a track (ruled): each in a program of exactly 8,000,000 (taken) and 8,000,001 (12),
+    # v7-budget's construction; and the whole panel at 2 × 2 dots with sb 17,969 taken, 17,970 refused, 1 × 1 at 21,140 / 21,141.
+    c = Cache2(); M = {}
+    Rb = lambda **kw: c.add(tile_rec(**kw))
+    cases = [[track(TOP, BD_NONE, tl(4, Rb(flags=TL, land0=2, sb=300)))],                                              # 4 × 4 dots
+             [track(TOP, BD_NONE, tl(4, Rb(tw=8, th=8, flags=TL | T_GLOW, land0=2, G=4, sw=3, sh=2, sb=900)))],         # 8 × 8, GLOW, 3 × 2 dots
+             [track(TOP, BD_NONE, tl(4, Rb(tw=2, th=8, flags=T_LAND | T_NEW, land0=2, draw=DR_FRAG, sb=1000)))],        # the fragment: 12·tw·th
+             [track(TOP, BD_NONE, tl(4, Rb(flags=TL, land0=2, path=PA_TWINKLE, m=4, sw=4, sh=4, sb=120)))],             # twinkle m 4 of 4 × 4
+             [track((rect(0, 0, 601, 120), rect(38, 0, 601, 120)), BD_NONE, tl(4, Rb(tw=8, th=4, flags=TL, land0=2, sb=50)))]]   # per lens, an odd Wa (601: 76 columns)
+    items = [o for cs in cases for o in exact(cs)]
+    whole = rect(0, 0, 640, 480)
+    for sw_, sb_ in ((2, 17969), (1, 21140)):
+        for sb2 in (sb_, sb_ + 1):
+            items.append(c.add(prog2(track(whole, BD_NONE, tl(4, Rb(flags=TL, land0=2, sw=sw_, sh=sw_, sb=sb2))), fl=OWN)))
+    sd = seedp(c)
+    st = []; t = 2000
+    for i in range(0, len(items), 2):                                # (taken, refused 12) a case
+        s_, t = plays([(items[i], 4)], t, 0x7E80 + i, seed=sd); st += s_
+        s_, t = plays([(items[i + 1], 4)], t, 0x7E81 + i, code=12); st += s_
+    vec("v7-tl-budget", [arm(c)] + st, feats=V7_TILES_SETS)
     return v
 
 def check_pairs(vecs):

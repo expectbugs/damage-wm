@@ -2487,6 +2487,10 @@ class GlassFirmwareSim() : LensPanels {
     @Synchronized
     fun conformanceControl(arm: Arm, op: Int, arg: Int, now: Long) = settings(arm, DamageMsg.control(op, arg), now)
 
+    /** Whether [arm]'s TILES mask is taken (`FIRMWARE.md` §13.4) — for the tests of its clears. */
+    @Synchronized
+    fun tilesMaskTaken(arm: Arm): Boolean = ctx(arm).motion.mask.taken
+
     /** CRC-32 (zlib polynomial) over [arm]'s packed 640x480 shadow, rows in order. */
     @Synchronized
     fun shadowCrc32(arm: Arm): Long = java.util.zip.CRC32().also { it.update(ctx(arm).shadow) }.value
