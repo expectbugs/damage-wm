@@ -23489,8 +23489,8 @@
   "file": "sim/MotionSim.kt",
   "edits": [
    [
-    "BURN -> s.kind == 0 && s.opt and 0x7F == 0",
-    "BURN -> s.opt and 0x7F == 0"
+    "BURN, TILES -> s.kind == 0 && s.opt and 0x7F == 0",
+    "TILES -> s.kind == 0 && s.opt and 0x7F == 0\n            BURN -> s.opt and 0x7F == 0"
    ]
   ],
   "tests": [
@@ -23499,7 +23499,7 @@
   "expect": [
    "burnsFieldsContextEaseAndEdgeAre5_12_6"
   ],
-  "note": "§12.6: kind 0 only",
+  "note": "§12.6: kind 0 only (re-pointed by ANIM-AK3a: BURN's opt line now names TILES too)",
   "from": "C5-AK1b1"
  },
  {
@@ -23507,8 +23507,8 @@
   "file": "sim/MotionSim.kt",
   "edits": [
    [
-    "BURN -> s.kind == 0 && s.opt and 0x7F == 0",
-    "BURN -> s.kind == 0"
+    "BURN, TILES -> s.kind == 0 && s.opt and 0x7F == 0",
+    "TILES -> s.kind == 0 && s.opt and 0x7F == 0\n            BURN -> s.kind == 0"
    ]
   ],
   "tests": [
@@ -23517,7 +23517,7 @@
   "expect": [
    "burnsFieldsContextEaseAndEdgeAre5_12_6"
   ],
-  "note": "§12.6: opt bit 7 only",
+  "note": "§12.6: opt bit 7 only (re-pointed by ANIM-AK3a: BURN's opt line now names TILES too)",
   "from": "C5-AK1b1"
  },
  {
@@ -28625,8 +28625,8 @@
   "file": "motion/Motion.kt",
   "edits": [
    [
-    "decay = { true },\n            fall = { true })",
-    "decay = { true })"
+    "decay = { true },\n            fall = { true }, tiles = { true })",
+    "decay = { true },\n            tiles = { true })"
    ]
   ],
   "tests": [
@@ -28635,7 +28635,7 @@
   "expect": [
    "whatTheDslBuildsTheModelsWalkAccepts_12_7"
   ],
-  "note": "ANIM AK2a, §12.7 model 3: Motion.endOnModel walks a build without bit 17 (model 3's END refused 5)",
+  "note": "ANIM AK2a, §12.7 model 3: Motion.endOnModel walks a build without bit 17 (model 3's END refused 5) (re-pointed by ANIM-AK3a: the DSL's model now takes tiles too)",
   "from": "ANIM-AK2a"
  },
  {
@@ -31160,5 +31160,1293 @@
   ],
   "note": "FIRMWARE.md §7.11: the same model keeps its staging while it is unbound (a figure's frame in view)",
   "from": "SCR-S4b"
+ },
+ {
+  "id": "AK3a-verb9-without-bit18",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "|| (s.verb == TILES && s.v2 && tiles())",
+    "|| (s.verb == TILES && s.v2)"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*",
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "verb9NeedsBit18Alone_13_10",
+   "whatTheDslBuildsTheModelsWalkAccepts_13_3"
+  ],
+  "note": "ANIM AK3a, §13 TILES: verb 9 taken without bit 18",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-outside-own",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (!own && (t.usesNew || t.segs.any { it.inPlaceVerb || it.verb == BURN })) return null",
+    "if (!own && (t.usesNew || t.segs.any { (it.inPlaceVerb && it.verb != TILES) || it.verb == BURN })) return null"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "ownOnlyAndInPlace_13_3"
+  ],
+  "note": "ANIM AK3a, §13 TILES: TILES taken outside an OWN program (a PLAY, a PLAY-AFTER, a SET, a COMMIT)",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-backdrop-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "for (t in tracks) if (t.inPlace && (t.backdrop != BD_NONE || t.segs.any { it.verb != WAIT && !nonDecreasing(it) })) return null",
+    "for (t in tracks) if (t.inPlace && ((t.backdrop != BD_NONE && t.segs.none { it.verb == TILES }) || t.segs.any { it.verb != WAIT && !nonDecreasing(it) })) return null"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "ownOnlyAndInPlace_13_3"
+  ],
+  "note": "ANIM AK3a, §13 TILES: a TILES track's backdrop not none taken",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-falling-ease-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "for (t in tracks) if (t.inPlace && (t.backdrop != BD_NONE || t.segs.any { it.verb != WAIT && !nonDecreasing(it) })) return null",
+    "for (t in tracks) if (t.inPlace && (t.backdrop != BD_NONE || t.segs.any { it.verb != WAIT && it.verb != TILES && !nonDecreasing(it) })) return null"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "ownOnlyAndInPlace_13_3"
+  ],
+  "note": "ANIM AK3a, §13 TILES: a falling ease on TILES taken",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-waiting-track-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (moving.size != 1 || moving[0].verb == TILES || !movesPixels(moving[0])",
+    "if (moving.size != 1 || !movesPixels(moving[0])"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "ownOnlyAndInPlace_13_3"
+  ],
+  "note": "ANIM AK3a, §13 TILES: §12.8's waiting track taken over TILES",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-opt-bit7-only",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "            BURN, TILES -> s.kind == 0 && s.opt and 0x7F == 0",
+    "            BURN -> s.kind == 0 && s.opt and 0x7F == 0\n            TILES -> s.kind == 0 && s.opt and 0x7E == 0"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theSegmentsFieldsAre5EachAlone_13_3"
+  ],
+  "note": "ANIM AK3a, §13 TILES: TILES' opt bit 0 taken (opt bit 7 alone is the rule)",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-values-density",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.w0 > 256 || s.w1 > 255 || (s.w1 >= 1 && s.tile!!.draw == TilesSim.FRAGMENT)) return false",
+    "if (s.w0 > 257 || s.w1 > 255 || (s.w1 >= 1 && s.tile!!.draw == TilesSim.FRAGMENT)) return false"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theValuesAre12_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the density 257 taken",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-values-odd-edge",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.w0 > 256 || s.w1 > 255 || (s.w1 >= 1 && s.tile!!.draw == TilesSim.FRAGMENT)) return false\n                        if (t.rectL.x and 1 != 0 || t.rectR.x and 1 != 0) return false",
+    "if (s.w0 > 256 || s.w1 > 255 || (s.w1 >= 1 && s.tile!!.draw == TilesSim.FRAGMENT)) return false"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theValuesAre12_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: an odd left edge taken",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-take-every-step",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (b == 0 && rec.has(TilesSim.TAKE)) TilesSim.take(mask, buf, stride, area, g)",
+    "if (rec.has(TilesSim.TAKE)) TilesSim.take(mask, buf, stride, area, g)"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "useReadsTheLastTakeOnItsGrid_13_4"
+  ],
+  "note": "ANIM AK3a, §13 TILES: TAKE at every drawn step, not at b = 0 alone",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-mask-not-cleared",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "        slots.fill(null)\n        mask.clear()\n",
+    "        slots.fill(null)\n"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theMaskIsClearedAtReleasePointsAndBootOnly_13_4"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the mask not cleared at a release point",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-mask-cleared-at-close",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "        for (i in 0 until SLOTS) if (close(i, uptime)) ended = true\n        return ended\n    }\n\n    /** §5.6: a cache write",
+    "        for (i in 0 until SLOTS) if (close(i, uptime)) ended = true\n        mask.clear()\n        return ended\n    }\n\n    /** §5.6: a cache write"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theMaskIsClearedAtReleasePointsAndBootOnly_13_4"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the mask cleared at a close",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-term-model-tiles",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "return 4 * a + 128 * tn + (if (rec.has(GLOW)) 10 * a else 0L) + specks",
+    "return 4 * a + 64 * tn + (if (rec.has(GLOW)) 10 * a else 0L) + specks"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*",
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "aTilesSumOfExactly8MillionIsTakenOneOverRefused_13_9",
+   "theTermAtTheCapAndOneOver_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the model's 128·T_n halved",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-term-model-m",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "DOT -> rec.sb.toLong() * (192 + 12L * rec.m * rec.sw * rec.sh)",
+    "DOT -> rec.sb.toLong() * (192 + 12L * rec.sw * rec.sh)"
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theTermAtTheCapAndOneOver_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the model's dot term without m",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-grid-compare",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "(rec.has(TAKE) || rec.has(USE)) && mask.taken && mask.grid == g && mask.bits[p]",
+    "(rec.has(TAKE) || rec.has(USE)) && mask.taken && mask.bits[p]"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "useReadsTheLastTakeOnItsGrid_13_4"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the old-lit bit read on another grid",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-key-random",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "RANDOM -> (EffectsSim.h3(sigma, p, 0) and 4095).toLong()",
+    "RANDOM -> (EffectsSim.h3(sigma, p, 2) and 4095).toLong()"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theTilePassIsTheTextsAtEveryStep_13_4_13_6"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the random key's hash input 2",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-key-sweep",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "((pi(c, r) - piMin) * 4095) / (piMax - piMin)",
+    "((pi(c, r) - piMin) * 4096) / (piMax - piMin)"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theTilePassIsTheTextsAtEveryStep_13_4_13_6"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the sweep's key scaled by 4096 (ANIM-AK3x: a case added to the expected test)",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-key-radial",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "return maxOf(dx, dy) + ((3 * minOf(dx, dy)) shr 3)",
+    "return maxOf(dx, dy) + ((3 * minOf(dx, dy)) shr 2)"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theTilePassIsTheTextsAtEveryStep_13_4_13_6"
+  ],
+  "note": "ANIM AK3a, §13 TILES: ρ's octagon term >> 2",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-jit-input",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "EffectsSim.umod(EffectsSim.h3(sigma, p, 1), rec.jit + 1)",
+    "EffectsSim.umod(EffectsSim.h3(sigma, p, 0), rec.jit + 1)"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theTilePassIsTheTextsAtEveryStep_13_4_13_6"
+  ],
+  "note": "ANIM AK3a, §13 TILES: jit_p's hash input 0",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-land-no-lag",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "maxOf(lift(p) + rec.lag, rec.land0",
+    "maxOf(lift(p), rec.land0"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theTilePassIsTheTextsAtEveryStep_13_4_13_6"
+  ],
+  "note": "ANIM AK3a, §13 TILES: land_p without the lag",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-standing-without-old",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val standing = BooleanArray(g.count) { p -> oldLit(p) && tau < s.lift(p) }",
+    "val standing = BooleanArray(g.count) { p -> tau < s.lift(p) }"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theTilePassIsTheTextsAtEveryStep_13_4_13_6"
+  ],
+  "note": "ANIM AK3a, §13 TILES: a tile stands without its old-lit bit (re-pointed at the standing bitmap the tile pass now returns) (ANIM-AK3x: a case added to the expected test)",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-land-flag-ignored",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (rec.has(LAND) && tau >= s.land(p)) {",
+    "if (tau >= s.land(p)) {"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theTilePassIsTheTextsAtEveryStep_13_4_13_6"
+  ],
+  "note": "ANIM AK3a, §13 TILES: tiles land without LAND",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-glow-formula",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "v + ((15 - v) * (rec.g - alpha.toInt())) / rec.g",
+    "v + ((15 - v) * (rec.g - alpha.toInt() - 1)) / rec.g"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theTilePassIsTheTextsAtEveryStep_13_4_13_6"
+  ],
+  "note": "ANIM AK3a, §13 TILES: GLOW's G − α off by one",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-glow-all-ignored",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "(rec.has(GLOW_ALL) || lit(sh, stride, r))",
+    "lit(sh, stride, r)"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theTilePassIsTheTextsAtEveryStep_13_4_13_6"
+  ],
+  "note": "ANIM AK3a, §13 TILES: GLOW ALL ignored (only new lit tiles glow) (ANIM-AK3x: a case added to the expected test)",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-walk-both-bits",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (flags and TAKE != 0 && flags and USE != 0) return no(\"TAKE and USE both\")",
+    "// TAKE with USE taken"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*",
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theWalkRefusesEachRuleAlone_13_3",
+   "theDslRefusesWhatTheWalkAndTheValuesRefuse_13_3_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: TAKE with USE taken by the walk",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-dsl-term-glow",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "4 * a + 128 * tn + (if (r.has(TilesSim.GLOW)) 10 * a else 0L) +",
+    "4 * a + 128 * tn + (if (r.has(TilesSim.GLOW)) 9 * a else 0L) +"
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theTermAtTheCapAndOneOver_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the DSL's GLOW term 9·A",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-dsl-term-m",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "12L * r.m * r.sw * r.sh",
+    "12L * r.sw * r.sh"
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theTermAtTheCapAndOneOver_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the DSL's dot term without m",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-dsl-waits-twin",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "        if (ip.firstOrNull { it.first != WAIT }?.first == TILES) return false\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkAndTheValuesRefuse_13_3_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the DSL takes §12.8's waiting track over TILES",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-dsl-in-place",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "(verb == GLYPHS && (rain?.reveal ?: 0) != 0) || verb == TILES",
+    "(verb == GLYPHS && (rain?.reveal ?: 0) != 0)"
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkAndTheValuesRefuse_13_3_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the DSL's TILES not in place (OWN, the backdrop, the ease unchecked)",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-dsl-record-layout",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "b[8] = span.toByte(); b[9] = jit.toByte()",
+    "b[8] = jit.toByte(); b[9] = span.toByte()"
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theDslLaysTilesOutAsSection13_3Says"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the DSL's span and jit swapped",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-dsl-segment-layout",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "w0 = density, w1 = stars, aux0 = tau0, tiles = rec))",
+    "w0 = stars, w1 = density, aux0 = tau0, tiles = rec))"
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theDslLaysTilesOutAsSection13_3Says"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the DSL's density and S swapped",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-dsl-values-density",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "r.w0 > 256) throw LintError(\"track $ti: TILES' density",
+    "r.w0 > 257) throw LintError(\"track $ti: TILES' density"
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkAndTheValuesRefuse_13_3_13_9"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the DSL takes the density 257",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-dsl-first-range",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "            s.tiles?.let { tr -> add(tr.off4 * 4, tr.off4 * 4 + TilesSim.RECORD_BYTES) }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theDslLaysTilesOutAsSection13_3Says"
+  ],
+  "note": "ANIM AK3a, §13 TILES: the tile record outside the DSL's first read range",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3a-dsl-model-bit18",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "fall = { true }, tiles = { true })",
+    "fall = { true })"
+   ]
+  ],
+  "tests": [
+   "*TilesDslTest*"
+  ],
+  "expect": [
+   "theDslLaysTilesOutAsSection13_3Says"
+  ],
+  "note": "ANIM AK3a, §13 TILES: Motion.endOnModel walks a build without bit 18 (TILES' END refused 5)",
+  "from": "ANIM-AK3a"
+ },
+ {
+  "id": "AK3b-sb-never-stops",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "            if (room == 0) return false\n",
+    "            if (room < 0) return false\n"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "sbStopsTheStepsDrawWhereTheTextSays_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: sb never stops a step's draw",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-level0-counted",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "            if (l == 0L) return true\n",
+    "            if (l < 0L) return true\n"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "sbStopsTheStepsDrawWhereTheTextSays_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: a speck of level 0 counted toward sb",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-keep-test",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if ((EffectsSim.h3(sigma, p, 3) and 255) >= density) continue",
+    "if ((EffectsSim.h3(sigma, p, 3) and 255) > density) continue"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: kept_p with ≤ density (ANIM-AK3x: a case added to the expected test)",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-old-window",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (a in 0 until life && !speck(p, p, a, (hi * (life - a) + lo * a) / life, false)) return",
+    "if (a in 0..life && !speck(p, p, a, (hi * (life - a) + lo * a) / life, false)) return"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: an old speck at a = life",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-new-window",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (a in -nlife until 0 && !speck(",
+    "if (a in -nlife..0 && !speck("
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: a new speck at a = 0",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-old-level",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (a in 0 until life && !speck(p, p, a, (hi * (life - a) + lo * a) / life, false)) return",
+    "if (a in 0 until life && !speck(p, p, a, (lo * (life - a) + hi * a) / life, false)) return"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: an old speck's ramp reversed",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-new-level",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "(hi * (nlife + a) - lo * a) / nlife",
+    "(hi * (nlife + a) + lo * a) / nlife"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: a new speck's ramp's sign",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-star-level-unscaled",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "((hi * (life - a) + lo * a) / life) * lvl / 15, false)",
+    "((hi * (life - a) + lo * a) / life), false)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: a star's level not scaled by lvl(j)",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-star-age",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val a = (tau + EffectsSim.umod(EffectsSim.h3(sigma, key, 1), rec.life)) % life",
+    "val a = tau % life"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the stars' phases not offset",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-star-key",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "const val STAR_KEY = 0x40000000",
+    "const val STAR_KEY = 0x40000001"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the stars' key p*",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-depth-left-too",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val dx = if (right) 16 * depth(rec, sigma, key, a, isNew) else 0L",
+    "val dx = 16 * depth(rec, sigma, key, a, isNew)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7",
+   "aSpeckProgramTheDslBuildsDrawsTheOraclesPicture_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the left lens shifted",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-depth-mode0-reads-d",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "return when ((rec.dep shr 4) and 3) {",
+    "return when (if (rec.dep and 0x30 == 0) 1 else (rec.dep shr 4) and 3) {"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: mode 0 reads D",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-depth-mode1-range",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "(2 * d + 1).toInt()) - d",
+    "(2 * d + 1).toInt()).toLong()"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: mode 1's δ not centred (re-pointed by ANIM-AK3x: the edit compiles — the old one left an Int where the branch is a Long)",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-depth-mode2-l",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "2 -> -(d * kotlin.math.abs(a)) / (if (isNew) rec.nlife else rec.life)",
+    "2 -> -(d * kotlin.math.abs(a)) / rec.life"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: mode 2's L life for a new speck",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-standing-not-skipped",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "            if (standing[((yi - area.y) / g.th) * g.cols + (xi - area.x) / g.tw]) return\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: specks drawn over standing tiles",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-overwrite",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (EffectsSim.nib(buf, stride, xi, yi) < v) EffectsSim.setNib(buf, stride, xi, yi, v)",
+    "EffectsSim.setNib(buf, stride, xi, yi, v)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: a speck pixel written over, not max-blended",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-dot-top-left",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "- ((rec.sw - 1) shr 1); val y0",
+    "- (rec.sw shr 1); val y0"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the dot's top-left",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-frag-top-left",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val x0 = area.x + ((qs[0].first + dx) shr 4) - g.tw / 2;",
+    "val x0 = area.x + ((qs[0].first + dx) shr 4);"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7",
+   "aSpeckProgramTheDslBuildsDrawsTheOraclesPicture_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the fragment's top-left",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-frag-lut",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val lut = EffectsSim.lut(l.toInt())",
+    "val lut = EffectsSim.lut(15)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the fragment not through make_lut(ℓ)",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-flock-flight",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val s = sm(minOf(kotlin.math.abs(a), rec.flight.toLong()) * 4096 / rec.flight)",
+    "val s = sm(kotlin.math.abs(a) * 4096 / rec.flight)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: s(a) not held at flight",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-flock-swirl",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "(4096 + ((p[6] * (4096 - rho)) shr 12))",
+    "(4096 + ((p[6] * rho) shr 12))"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the swirl faster outside",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-flock-breath",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "private val ry = (16 * p[4] * (4096 - beta)) shr 12",
+    "private val ry = (16 * p[4] * (4096 + beta)) shr 12"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the cloud's breath",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-drift-rise",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "- ((p[3] * a * a) shr 4)",
+    "- ((p[3] * a * a) shr 5)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: drift's rise",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-drift-turbulence-y",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "((p[4] * (cos(theta) - cos(phi))) shr 15)",
+    "((p[4] * (cos(theta) - cos(phi))) shr 14)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: drift's vertical turbulence",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-radial-p5",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "listOf(if (p[5] == 0L) (if (isNew)",
+    "listOf(if (p[5] != 0L) (if (isNew)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: radial's P5 read reversed",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-radial-in-p3",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val f = 4096 - ((4096 - p[3]) * a * a) / (l * l)",
+    "val f = 4096 - (4096 * a * a) / (l * l)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: in(a, L) without P3",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-radial-star-home",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val r = (16 * p[4] * (g2 and 4095)) shr 12",
+    "val r = (16 * p[4] * (g2 and 4095)) shr 13"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: a radial star's home",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-star-spot-axes",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "private fun spot(h: Int): Pair<Long, Long> = (16L * ((h and 0xFFFF) % wa) + 8) to (16L * ((h ushr 16) % ha) + 8)",
+    "private fun spot(h: Int): Pair<Long, Long> = (16L * ((h ushr 16) % wa) + 8) to (16L * ((h and 0xFFFF) % ha) + 8)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: a drift or twinkle star's spot",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-twinkle-sigma",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val st = EffectsSim.h2(sigma, 0x7A11)",
+    "val st = EffectsSim.h2(sigma, 0x7A12)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: twinkle's σ_t",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-twinkle-spot-y",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "((gq ushr 8) and (g.th - 1))",
+    "((gq ushr 4) and (g.th - 1))"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: twinkle's spot row",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-sine-floor",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "kotlin.math.sin(Math.PI * i / 512.0) + 0.5).toInt() }",
+    "kotlin.math.sin(Math.PI * i / 512.0)).toInt() }"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSineTableSinCosAndSmAreSection13_2s",
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the table not rounded",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-sin-quadrant",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "1 -> SINE[256 - i]; 2 -> -SINE[i]",
+    "1 -> SINE[i]; 2 -> -SINE[i]"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSineTableSinCosAndSmAreSection13_2s"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: sin's second quadrant",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-sm",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "(12_288 - 2 * u)) shr 12",
+    "(12_288 - u)) shr 12"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSineTableSinCosAndSmAreSection13_2s"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: sm's polynomial",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-standing-at-lift",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val standing = BooleanArray(g.count) { p -> oldLit(p) && tau < s.lift(p) }",
+    "val standing = BooleanArray(g.count) { p -> oldLit(p) && tau <= s.lift(p) }"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: a tile standing at τ = lift_p (the bitmap the specks read)",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-ms-right-lens",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "                        !left, standing, old)",
+    "                        left, standing, old)"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7",
+   "aSpeckProgramTheDslBuildsDrawsTheOraclesPicture_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the depth shift on the left lens",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3b-ms-stars-level",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "TilesSim.specks(buf, stride, shadow, area, g, rec, sched, sigma, tau, s.w0, s.w1, eased(s.lvl0, s.lvl1 - s.lvl0, s.e[j]),",
+    "TilesSim.specks(buf, stride, shadow, area, g, rec, sched, sigma, tau, s.w0, s.w1, s.lvl1,"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theSpecksAreTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3b, §13.7 TILES' specks: the stars' level not eased",
+  "from": "ANIM-AK3b"
+ },
+ {
+  "id": "AK3x-walk-glow-all",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (flags and GLOW_ALL != 0 && flags and GLOW == 0) return no(\"GLOW ALL without GLOW\")",
+    "// GLOW ALL without GLOW taken"
+   ]
+  ],
+  "tests": [
+   "*TilesSimTest*"
+  ],
+  "expect": [
+   "theWalkRefusesEachRuleAlone_13_3"
+  ],
+  "note": "ANIM AK3x, §13.3 TILES: GLOW ALL without GLOW taken (its own rule; the pin's case has G 0)",
+  "from": "ANIM-AK3x"
+ },
+ {
+  "id": "AK3x-ms-tau-k",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "val sigma = seed(o, s); val tau = s.aux0.toLong() + j",
+    "val sigma = seed(o, s); val tau = s.aux0.toLong() + k"
+   ]
+  ],
+  "tests": [
+   "*TilesSpecksTest*"
+  ],
+  "expect": [
+   "theClockRunsThroughTheTracksWaits_13_3"
+  ],
+  "note": "ANIM AK3x, §13.3 TILES' clock: τ = τ0 + k (the program's step) in place of j (held through the track's WAITs)",
+  "from": "ANIM-AK3x"
  }
 ]
