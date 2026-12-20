@@ -6763,6 +6763,106 @@ def vectors_v7(kf, v5):
         s_, t = plays([(items[i], 4)], t, 0x7E80 + i, seed=sd); st += s_
         s_, t = plays([(items[i + 1], 4)], t, 0x7E81 + i, code=12); st += s_
     vec("v7-tl-budget", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # ---------------------------------------------------------------------------------------------------------------
+    # §13.7 (bit 18), TILES' specks: the four paths with each draw they take, old, new and star specks, depth, sb (§13.13's
+    # v7-tiles-specks, -depth, -bounds), and a pair a path with specks (the fold invariant, §7.2). Each lists the build with
+    # bit 18 alone (0x17fdff). The streak and vb need bit 19 (LINES' files).
+    TS = T_TAKE | T_LAND
+    FLK = (150, 100, 40, 30, 60, 150, 1500, 900)            # flock: centre (150, 100) px, orbit 40 at rate 30, radius 60, spin, swirl, breath
+    DRF = (16, -6, 2500, 30, 40, 80, 0, 0)                  # drift: wind (16, −6)/16 px a step, spread, rise, turbulence 40 at rate 80
+    ROUT = (150, 100, 500, 800, 60, 0, 0, 0)                # radial out (P5 0): centre, acceleration, arrival at 800/4096, stars' radius 60
+    RIN = (150, 100, 300, 2500, 40, 1, 0, 0)                # radial in (P5 1, Back's form)
+    def sk(**kw):
+        """A speck record over OA (75 × 50 tiles at 4 × 4): lifts over steps 1..~16, lands 2 steps after, sb 8,000 (≥ every
+        step's count: 2·T_n + S), the level ramp hi 15 → lo 2."""
+        d = dict(flags=TS | T_OLD | T_NEW, lift0=1, land0=4, span=60, jit=2, lag=2, lspan=60, life=6, nlife=5, flight=3, lv=0x2F, sb=8000)
+        d.update(kw)
+        return tile_rec(**d)
+
+    # v7-tiles-specks — §13.7: each path with each draw it takes, for old, new and star specks; density 0, 1 and 256;
+    # life, nlife and flight 1; the level ramps and ℓ 0; specks over standing tiles skipped and over landed pixels
+    # max-blended (every TAKE | LAND record here has both); a tile drawing its old and its new speck at one step (land0 9);
+    # the stars' level eased (lvl0 → lvl1); a phone frame under the motion (the new picture differs from the old one:
+    # new lit and the fragment read it).
+    c, ok, sd, one, R = tl_cache()
+    F = dict(flags=TS | T_NEW, draw=DR_FRAG)
+    good = [(one(tl(14, c.add(sk(P=FLK)), seed=0x1234, lvl=(6, 15), dens=256, S=6)), 14),   # flock, dots 1 × 1
+            (one(tl(14, c.add(sk(P=FLK, sw=4, sh=4, lv=0xF5)), seed=0x2345, dens=128, S=3)), 14),                    # flock, dots 4 × 4, density 128
+            (one(tl(14, c.add(sk(P=FLK, nlife=6, flight=4, **F)), seed=0x3456, dens=256)), 14),                       # flock, the fragment
+            (one(tl(14, c.add(sk(path=PA_DRIFT, P=DRF, sw=2, sh=3)), seed=0x4567, lvl=(15, 9), dens=256, S=5)), 14),  # drift, dots 2 × 3
+            (one(tl(14, c.add(sk(tw=8, th=4, path=PA_DRIFT, P=DRF, nlife=7, **F)), seed=0x5678, dens=256)), 14),      # drift, the fragment, 8 × 4
+            (one(tl(14, c.add(sk(path=PA_RADIAL, P=ROUT, sw=2, sh=2)), seed=0x6789, dens=256, S=7)), 14),             # radial out, dots
+            (one(tl(14, c.add(sk(path=PA_RADIAL, P=RIN, sw=3)), seed=0x789A, dens=256, S=4)), 14),                    # radial in (P5 1), dots
+            (one(tl(14, c.add(sk(path=PA_RADIAL, P=ROUT, **F)), seed=0x89AB, dens=256)), 14),                         # radial out, the fragment
+            (one(tl(14, c.add(sk(path=PA_RADIAL, P=RIN, **F)), seed=0x9ABC, dens=256)), 14),                          # radial in, the fragment
+            (one(tl(14, c.add(sk(path=PA_TWINKLE, sw=3, sh=3)), seed=0xABCD, dens=256, S=5)), 14),                    # twinkle m 1, dots 3 × 3
+            (one(tl(14, c.add(sk(tw=2, th=8, path=PA_TWINKLE, m=4)), seed=0xBCDE, dens=256, S=2)), 14),               # twinkle m 4, 2 × 8 tiles
+            (one(tl(10, c.add(sk(path=PA_DRIFT, P=DRF)), seed=0x0F0F, lvl=(15, 0), dens=0, S=9)), 10),                # density 0: the stars alone, fading out
+            (one(tl(10, c.add(sk(P=FLK, sw=2, sh=2)), seed=0x1F1F, dens=1, S=1)), 10),                                # density 1
+            (one(tl(10, c.add(sk(P=FLK, life=1, nlife=1, flight=1, lv=0xF8)), seed=0x2F2F, dens=256, S=2)), 10),      # life, nlife and flight 1
+            (one(tl(12, c.add(sk(P=FLK, lv=0x20, sw=2, sh=2)), seed=0x3F3F, dens=256, S=6)), 12),                     # hi 0, lo 2: young specks at ℓ 0
+            (one(tl(8, c.add(sk(P=FLK, lv=0)), seed=0x4F4F, dens=256, S=4)), 8),                                      # lv 0: no speck draws
+            (one(tl(14, c.add(sk(P=ROUT, path=PA_RADIAL, land0=9, sw=2, sh=2)), seed=0x5F5F, dens=256, S=3)), 14),    # land0 9: old and new speck at one step
+            (one(tl(10, c.add(sk(flags=T_USE | T_LAND | T_OLD | T_NEW, P=FLK)), seed=0x6F6F, dens=256)), 10),         # USE after a TAKE act's end: its mask
+            (one(tl(10, c.add(sk(P=FLK, sw=2, sh=2)), seed=0x7F7F, dens=256, S=3, tau0=9)), 10),                      # τ0 9
+            (one(tl(10, c.add(sk(P=FLK)), opt=0x80, seed=0x55, dens=256, S=3)), 10)]                                  # σ with the tag
+    st, t = plays(good, tag=0x7C00, seed=sd)
+    under = one(tl(10, c.add(sk(P=FLK, sw=2, sh=2, **F)), seed=0x8F8F, dens=256))
+    old = one(tl(10, c.add(sk(P=FLK, sw=2, sh=2)), seed=0x9F9F, dens=256, S=2))
+    for i, pr in enumerate((under, old)):                                                    # a phone frame written under step 2
+        st += [step(tk(t), em(play(0, P, sd, 0x7C40 + 2 * i), still=SEED_WHY)), step(tk(t + 50), em(play(0, P, pr, 0x7C41 + 2 * i), 0, 10)),
+               step(tk(t + 50 + P), wake()), step(tk(t + 50 + P + 5), msg(delta(160, 100, 80, 40, 1 + i, pattern(80, 40, 77 + i))))]
+        st += [step(tk(t + 50 + k * P), wake()) for k in range(2, 10)]
+        t += 50 + 10 * P + 100
+    vec("v7-tiles-specks", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tiles-depth — §13.7 "the right lens adds 16·δ to every x of a speck; the left lens none": mode 0 (D 9 taken unread),
+    # 1 (D 0 and 15: each speck its own plane), 2 (D 7 and 15: nearer as it ages), on one rect and on a per-lens track (its
+    # x per lens); the fragment and twinkle under depth.
+    c, ok, sd, one, R = tl_cache()
+    PL = (OA, OA_R)
+    good = [(one(tl(10, c.add(sk(P=FLK, dep=0x09, sw=2, sh=2)), seed=0x0D01, dens=256, S=4)), 10),            # mode 0, D 9: unread
+            (one(tl(10, c.add(sk(P=FLK, dep=0x10, sw=2, sh=2)), seed=0x0D02, dens=256, S=4)), 10),            # mode 1, D 0
+            (one(tl(10, c.add(sk(P=FLK, dep=0x1F, sw=2, sh=2)), seed=0x0D03, dens=256, S=4)), 10),            # mode 1, D 15
+            (one(tl(10, c.add(sk(path=PA_DRIFT, P=DRF, dep=0x27)), seed=0x0D04, dens=256, S=4)), 10),         # mode 2, D 7
+            (one(tl(10, c.add(sk(path=PA_RADIAL, P=ROUT, dep=0x2F, sw=2)), seed=0x0D05, dens=256, S=4)), 10), # mode 2, D 15
+            (one(tl(10, c.add(sk(P=FLK, dep=0x1F, sw=2, sh=2)), seed=0x0D06, dens=256, S=4), area=PL), 10),   # per lens, mode 1, D 15
+            (one(tl(10, c.add(sk(path=PA_RADIAL, P=RIN, dep=0x2F)), seed=0x0D07, dens=256, S=4), area=PL), 10),   # per lens, mode 2, D 15
+            (one(tl(10, c.add(sk(P=FLK, dep=0x1F, flags=TS | T_NEW, draw=DR_FRAG)), seed=0x0D08, dens=256)), 10),  # the fragment, mode 1
+            (one(tl(10, c.add(sk(path=PA_TWINKLE, m=3, dep=0x2A)), seed=0x0D09, dens=256, S=3)), 10)]          # twinkle, mode 2, D 10
+    st, t = plays(good, tag=0x7C60, seed=sd)
+    vec("v7-tiles-depth", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tiles-bounds — §13.7 "once sb have drawn, no further speck draws this step": over 2 × 4 tiles made lit in both pictures
+    # (a frame of levels 1..15 first, which the seed puts on the panel too), every tile lifting at step 1 and landing at 6 —
+    # at steps 2..5 three stars, then each tile's old speck and its new one (19 specks a step): sb 0, below S, S, between the
+    # first tile's old and new speck (4), between the second's (6), between the last's (18), the count (19) and one above
+    # (20); level-0 specks not counted (hi 0, lo 2); the whole panel at the cap with old specks of 2 × 2 dots drawn (sb 17,969
+    # taken, 17,970 refused 12).
+    c, ok, sd, one, R = tl_cache()
+    BA = rect(100, 60, 16, 8)
+    fb = lambda sb, lv=0x2F: c.add(tile_rec(flags=TS | T_OLD | T_NEW, lift0=1, land0=6, life=8, nlife=5, flight=3, lv=lv, sw=2, sh=2, sb=sb,
+                                            P=(8, 4, 2, 30, 5, 150, 1500, 900)))
+    good = [(one(tl(6, fb(sb), seed=0x0B0B, dens=256, S=3), area=BA), 6) for sb in (0, 1, 2, 3, 4, 5, 6, 18, 19, 20)]
+    good += [(one(tl(6, fb(sb, 0x20), seed=0x0B0C, dens=256, S=3), area=BA), 6) for sb in (2, 5)]
+    st = [step(tk(1500), msg(delta(100, 60, 16, 8, 1, [1 + (i * 7) % 15 for i in range(16 * 8)])))]
+    s_, t = plays(good, 2000, 0x7C80, seed=sd); st += s_
+    whole = rect(0, 0, 640, 480)
+    for sb_, code in ((17969, 0), (17970, 12)):
+        p_ = c.add(prog2(track(whole, BD_NONE, tl(4, c.add(tile_rec(flags=TS | T_OLD, lift0=1, land0=4, span=60, life=3, lv=0xF, sw=2, sh=2, sb=sb_,
+                                                                    P=(320, 240, 40, 30, 80, 100, 0, 0))), seed=0x0C0C, dens=256)), fl=OWN))
+        s_, t = plays([(p_, 4)], t, 0x7CA0 + code, seed=sd if code == 0 else None, code=code); st += s_
+    vec("v7-tiles-bounds", [arm(c)] + st, feats=V7_TILES_SETS)
+
+    # v7-tiles-specks-fold-{path} — §7.2's fold invariant with specks (pairs: every step, a few), one a path.
+    for name, kw, S_ in (("flock", dict(P=FLK, sw=2, sh=2), 4), ("drift", dict(path=PA_DRIFT, P=DRF, flags=TS | T_NEW, draw=DR_FRAG), 0),
+                         ("radial", dict(path=PA_RADIAL, P=RIN, dep=0x2F), 3), ("twinkle", dict(path=PA_TWINKLE, m=4, dep=0x1F), 2)):
+        def b_sk(kw=kw, S_=S_):
+            c = Cache2()
+            r4 = c.add(sk(**kw))
+            return c, c.add(prog2(track(OA, BD_NONE, tl(10, r4, seed=0x0E0E, dens=256, S=S_)), fl=OWN))
+        pair(f"v7-tiles-specks-fold-{name}", b_sk, 10, (3, 7, 9), feats=V7_TILES_SETS)
     return v
 
 def check_pairs(vecs):

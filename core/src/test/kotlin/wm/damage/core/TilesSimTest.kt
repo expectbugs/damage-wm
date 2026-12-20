@@ -17,7 +17,7 @@ import wm.damage.core.wire.DamageMsg
  * with bit 18 (ruled: alone), the tile record's walk and the segment's rules in §13.9's order, OWN only, in place, the
  * values; an oracle of the grid, the mask's old-lit bit, the schedule (random, sweep, radial) and the tile pass (standing,
  * landed with GLOW, cleared) at every step; the mask's clears; the budget's TILES term at the cap. The specks (§13.7) are
- * the next stage's: no record here asks for one (OLD and NEW only with the density 0, S 0).
+ * [TilesSpecksTest]'s: no record here asks for one (OLD and NEW only with the density 0, S 0).
  */
 class TilesSimTest {
 
@@ -234,7 +234,7 @@ class TilesSimTest {
     private data class Case(val what: String, val rec: ByteArray, val n: Int, val sigma: Int, val area: Rect = AREA, val tau0: Int = 0)
 
     /** §13.3–§13.6 from the text, over the picture [PIC] (the panel's and the shadow's) on one lens. */
-    private class Oracle(val r: ByteArray, val area: Rect, val sigma: Int) {
+    internal class Oracle(val r: ByteArray, val area: Rect, val sigma: Int) {
         val tw = r[0].toInt(); val th = r[1].toInt(); val flags = r[2].toInt() and 0xFF; val form = r[3].toInt() and 0xFF
         fun u16(i: Int) = (r[i].toInt() and 0xFF) or ((r[i + 1].toInt() and 0xFF) shl 8)
         val lift0 = u16(4); val land0 = u16(6); val span = r[8].toInt() and 0xFF; val jit = r[9].toInt() and 0xFF
@@ -262,7 +262,8 @@ class TilesSimTest {
                 else -> { val mx = corners.maxOf { rho(it.first, it.second) }; if (mx == 0L) 0L else (rho(c, rr) * 4095) / mx }
             }
         }
-        fun jitP(p: Int) = Math.floorMod(EffectsSim.h3(sigma, p, 1), jit + 1).toLong()
+        // §13.2: "mod" of a hash is §7.6's unsigned remainder (a signed floorMod differs where jit + 1 is not a power of two)
+        fun jitP(p: Int) = (EffectsSim.h3(sigma, p, 1).toLong() and 0xFFFFFFFFL) % (jit + 1)
         fun lift(p: Int) = lift0 + ((zeta(p) * span) shr 12) + jitP(p)
         fun land(p: Int) = maxOf(lift(p) + lag, land0 + ((zeta(p) * lspan) shr 12) + jitP(p))
         /** The pixel (x, y) at τ; [useMask]: the old-lit bit is the tile's lit-ness in the picture (taken on this grid). */
@@ -278,7 +279,7 @@ class TilesSimTest {
         }
     }
 
-    private class Rig(features: Int, val arm: Arm = Arm.RIGHT, val sim: GlassFirmwareSim = GlassFirmwareSim().also {
+    internal class Rig(features: Int, val arm: Arm = Arm.RIGHT, val sim: GlassFirmwareSim = GlassFirmwareSim().also {
             it.damageContract = 2; it.damageFeatures = features; it.clockIsOsTick = true }) {
         var now = 1000L
         fun msg(m: ByteArray) = sim.conformanceMessage(arm, m, now)
@@ -299,7 +300,7 @@ class TilesSimTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val TILES_BUILD = 0x17FDFF; const val BIT18 = 1 shl 18; const val TILES = 9; const val FILL = 1; const val WAIT = 0
         const val TAG = 0x0301; const val OWN = 1; const val BD_NONE = 0xFF; const val STRIDE = 320
         const val PROG4 = 16; const val TAB4 = 600; const val REC4 = 700

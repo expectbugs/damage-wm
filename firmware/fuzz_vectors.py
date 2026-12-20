@@ -94,8 +94,9 @@ later, from the same stream), so that `--c5a` seeds write the vectors they wrote
 16 × 16 and 64 × 4; the slant, the cut offset, both levels, edges with m or none, a stagger, a table over n'; layer old's
 f1 = 0 one in six (still); later tracks kept to §7.2's fold condition as `--c5a`'s, with model 3 moving unless f1 = 0;
 one program in five with one byte of its first segment changed. "features": [0x13fdff], the build with bit 17. `--c5t` (with
-`--c3 --c5a --c5f`; §13.3–§13.6) adds bit 18's TILES in two to four programs a file (`rnd_prog_tiles`), after `--c5f`'s, so
-`--c5f` seeds write the vectors they wrote before; no program asks for a speck (§13.7); "features": [0x17fdff]. Its sets
+`--c3 --c5a --c5f`; §13.3–§13.7) adds bit 18's TILES in two to four programs a file (`rnd_prog_tiles`), after `--c5f`'s, so
+`--c5f` seeds write the vectors they wrote before; with the specks (density, S, the paths, the draws, depth, sb);
+"features": [0x17fdff]. Its sets
 are written under the stage's scratch.
 
 `--dw` (with `--c3`; stage DW-3h, `C3-decisions.md` EB) adds the app switcher's shapes `--c3` never made, every draw
@@ -937,9 +938,9 @@ def rnd_prog_tiles(r, c):
     even left edge (one in four per lens), its tile record added to the cache first: each side, flags drawn from the taken
     forms (TAKE, USE or neither; LAND; GLOW with G 1..15, GLOW ALL; OLD, or NEW with LAND); the three schedules (a sweep's
     cx and cy in range, radial's centre anywhere); every path with the dot, or the fragment (NEW and LAND, no OLD); the
-    bytes in range. No program asks for a speck (§13.7, the next stage's): the density and S are 0. Then 0–2 later tracks
-    apart from it. One in five has one byte of its record or segment changed (a refusal at the walk or the values, or a
-    form still taken), never the density's or S's."""
+    bytes in range. The specks (§13.7): the density 0, 1, 64, 200 or 256, S 0..7 (0 with the fragment), the depth modes
+    0–2 with D 0, 5, 7 and 15, sb small (a step stopped part-way) or up to 2,000. Then 0–2 later tracks apart from it. One
+    in five has one byte of its record or segment changed (a refusal at the walk or the values, or a form still taken)."""
     l, t, w, h = rnd_area2(r); l &= ~1
     per = r.random() < 0.25
     d = max(0, min(2 * r.randrange(0, 5), 640 - (l + w)))
@@ -958,14 +959,15 @@ def rnd_prog_tiles(r, c):
     rec = bytearray(tile_rec(tw, th, fl, sched, path, draw, lift0=r.randrange(20), land0=r.randrange(24), span=r.randrange(256),
                              jit=r.randrange(8), lag=r.randrange(6), lspan=r.randrange(256), cx=cxy(), cy=cxy(), life=r.randrange(1, 256),
                              nlife=r.randrange(1, 256), flight=r.randrange(1, 256), lv=r.randrange(256), sw=r.randrange(1, 5), sh=r.randrange(1, 5),
-                             m=r.randrange(1, 5) if path == PA_TWINKLE else 1, dep=r.choice([0, 0x10, 0x20, 0x05]),
-                             G=r.randrange(1, 16) if fl & T_GLOW else 0, sb=r.randrange(2000), P=P))
+                             m=r.randrange(1, 5) if path == PA_TWINKLE else 1, dep=r.choice([0, 0x05, 0x10, 0x1F, 0x20, 0x27, 0x2F]),
+                             G=r.randrange(1, 16) if fl & T_GLOW else 0, sb=r.randrange(8) if r.random() < 0.25 else r.randrange(2000), P=P))
     n = r.randrange(1, 13)
     sg = bytearray(tl(n, 0, seed=r.randrange(65536), lvl=(r.randrange(16), r.randrange(16)), tau0=r.choice([0, 0, r.randrange(30)]),
-                      ease=r.choice([0, 1]), opt=r.choice([0, 0, 0x80])))
+                      ease=r.choice([0, 1]), opt=r.choice([0, 0, 0x80]), dens=r.choice([0, 1, 64, 200, 256, 256]),
+                      S=0 if draw == DR_FRAG else r.randrange(8)))
     if r.random() < 0.2:
         if r.random() < 0.6: rec[r.randrange(48)] = r.randrange(256)
-        else: sg[r.choice([0, 1, 3, 6, 10, 16, 18, 19, 20, 24, 26, 28, 36, 37, 38, 39])] = r.randrange(256)
+        else: sg[r.choice([0, 1, 3, 6, 10, 16, 18, 19, 20, 24, 26, 28, 32, 33, 34, 36, 37, 38, 39])] = r.randrange(256)
     r4 = c.add(bytes(rec))
     sg[4:6] = u16(r4)
     A, AR = (l, t, w, h), (l + d, t, w, h)
@@ -1925,8 +1927,8 @@ def main():
                     "BURN (stage AK1b-1) and bit 20's backdrop decay")
     ap.add_argument("--c5f", action="store_true", help="with --c3 --c5a: bit 17's PIECES model 3, the fall (FIRMWARE.md "
                     "§12.7), on both layers")
-    ap.add_argument("--c5t", action="store_true", help="with --c3 --c5a --c5f: bit 18's TILES (FIRMWARE.md §13.3–§13.6), "
-                    "the frame without the specks")
+    ap.add_argument("--c5t", action="store_true", help="with --c3 --c5a --c5f: bit 18's TILES (FIRMWARE.md §13.3–§13.7), "
+                    "the frame and the specks")
     a = ap.parse_args()
     CORRUPT = a.corrupt
     C4 = a.c4

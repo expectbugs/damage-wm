@@ -1264,8 +1264,10 @@ class ConformanceVectorTest {
             (listOf("v7-fall-old", "v7-fall-old-fold-a", "v7-fall-old-fold-b", "v7-fall-new", "v7-order-fall", "v7-budget-fall") +
                 listOf(352, 480).flatMap { h -> listOf("v7-acts-shatter-$h", "v7-acts-shatter-$h-late") })
                 .associateWith { "model 3 is refused 5 on a build without bit 17, which 0x11fdff lacks (§12.10)" } +
-            (listOf("v7-tiles-grid", "v7-tiles-record", "v7-tiles-mask", "v7-tiles-sched", "v7-tiles-fold-frame", "v7-tl-order", "v7-tl-budget") +
-                listOf("random", "sweep", "radial").flatMap { f -> listOf("v7-tiles-fold-$f-a", "v7-tiles-fold-$f-b") })
+            (listOf("v7-tiles-grid", "v7-tiles-record", "v7-tiles-mask", "v7-tiles-sched", "v7-tiles-fold-frame", "v7-tl-order", "v7-tl-budget",
+                "v7-tiles-specks", "v7-tiles-depth", "v7-tiles-bounds") +
+                listOf("random", "sweep", "radial").flatMap { f -> listOf("v7-tiles-fold-$f-a", "v7-tiles-fold-$f-b") } +
+                listOf("flock", "drift", "radial", "twinkle").flatMap { f -> listOf("v7-tiles-specks-fold-$f-a", "v7-tiles-specks-fold-$f-b") })
                 .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" }
         /** The files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x13fdff, its filter off), by design. */

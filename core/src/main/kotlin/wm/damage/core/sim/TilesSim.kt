@@ -3,11 +3,12 @@ package wm.damage.core.sim
 import wm.damage.core.geom.Rect
 
 /**
- * `FIRMWARE.md` §13.3–§13.6 (DamageCaps bit 18): TILES, verb 9, on ONE lens as the simulator models it — the tile record's
- * walk, the grid, the mask's TAKE and its old-lit bit, the schedule (random, sweep, radial) and the tile pass (standing,
- * landed with LAND and GLOW, cleared). Written from §13's text alone, never from the fork's C. Stateless but for [Mask],
- * which [MotionSim] keeps one of a lens. The specks (§13.7) are not modeled here: [asksForSpecks] says when a segment needs
- * them, and the caller stops. Arithmetic is §13.2's: products, sums and keys in Long, `/` truncating, a hash §7.6's.
+ * `FIRMWARE.md` §13.3–§13.7 (DamageCaps bit 18): TILES, verb 9, on ONE lens as the simulator models it — the tile record's
+ * walk, the grid, the mask's TAKE and its old-lit bit, the schedule (random, sweep, radial), the tile pass (standing,
+ * landed with LAND and GLOW, cleared) and the specks (§13.7: the four paths, the dot and the fragment, old, new and star
+ * specks, depth, `sb`), with §13.2's sine table, sin, cos and sm. Written from §13's text alone, never from the fork's C.
+ * Stateless but for [Mask], which [MotionSim] keeps one of a lens. Arithmetic is §13.2's: products, sums and keys in Long,
+ * `>>` the floor, `/` truncating, a hash §7.6's, "mod" of a hash its unsigned remainder.
  *
  * This model has no bit 19 (LINES): the streak, the bolt-column schedule and the overlay are refused (5) as a TILES build
  * without bit 19 refuses them (§13.10).
@@ -168,11 +169,12 @@ object TilesSim {
     /** §13.6 step 2, the tile pass at τ on this lens, tiles in index order: standing (old lit and τ < lift_p) — none of its
      *  pixels written; landed (LAND and τ ≥ land_p) — the shadow's pixels at the same place, and with GLOW over a tile new
      *  lit, or GLOW ALL, while α = τ − land_p < G each pixel v → v + ((15 − v)·(G − α)) / G; else cleared (every pixel 0).
-     *  [oldLit] answers tile p's old-lit bit. */
-    fun pass(buf: ByteArray, stride: Int, shadow: ByteArray?, area: Rect, g: Grid, rec: Record, sigma: Int, tau: Long, oldLit: (Int) -> Boolean) {
-        val s = Schedule(rec, g, sigma)
+     *  [oldLit] answers tile p's old-lit bit. Returns the step's standing bitmap (a bit a tile), which the specks read. */
+    fun pass(buf: ByteArray, stride: Int, shadow: ByteArray?, area: Rect, g: Grid, rec: Record, s: Schedule, tau: Long,
+             oldLit: (Int) -> Boolean): BooleanArray {
+        val standing = BooleanArray(g.count) { p -> oldLit(p) && tau < s.lift(p) }
         for (p in 0 until g.count) {
-            if (oldLit(p) && tau < s.lift(p)) continue
+            if (standing[p]) continue
             val r = g.tile(area, p)
             if (rec.has(LAND) && tau >= s.land(p)) {
                 val sh = shadow ?: error("§13.6: a landed tile reads the live shadow, which this present does not name")
@@ -184,11 +186,177 @@ object TilesSim {
                 }
             } else EffectsSim.fill(buf, stride, r, 0)
         }
+        return standing
     }
 
-    /** Between AK3a and AK3b: whether a TILES segment can draw a speck — the record's OLD or NEW with the density [w0] ≥ 1
-     *  (kept_p = (H3(σ, p, 3) & 255) < density keeps none at 0, §13.7), or free stars, S = [w1] ≥ 1. */
-    fun asksForSpecks(rec: Record, w0: Int, w1: Int): Boolean = ((rec.has(OLD) || rec.has(NEW)) && w0 >= 1) || w1 >= 1
+    // ------------------------------------------------------------------------------------------------ §13.2 the sine table
+    /** §13.2: S[i] = ⌊16,384·sin(π·i / 512) + ½⌋, i = 0..256 (Q14; its 514 B little-endian s16 have CRC-32 0x38A3AE55). In
+     *  IEEE double no entry lies within 0.0003 of a half, so every correct double `sin` gives this table. */
+    val SINE: IntArray = IntArray(257) { i -> kotlin.math.floor(16_384.0 * kotlin.math.sin(Math.PI * i / 512.0) + 0.5).toInt() }
+
+    /** §13.2 sin(a), a in 1/1024 turn taken mod 1024 (`& 1023` of the 64-bit value): with a' = a & 1023, q = a' >> 8 and
+     *  i = a' & 255 — S[i], S[256 − i], −S[i], −S[256 − i] for q = 0..3. */
+    fun sin(a: Long): Long {
+        val a1 = (a and 1023).toInt(); val i = a1 and 255
+        return when (a1 shr 8) { 0 -> SINE[i]; 1 -> SINE[256 - i]; 2 -> -SINE[i]; else -> -SINE[256 - i] }.toLong()
+    }
+
+    /** §13.2 cos(a) = sin(a + 256). */
+    fun cos(a: Long): Long = sin(a + 256)
+
+    /** §13.2 sm(u), u 0..4096: (((u·u) >> 12)·(12,288 − 2u)) >> 12 — sm(0) = 0, sm(4096) = 4096. */
+    fun sm(u: Long): Long = (((u * u) shr 12) * (12_288 - 2 * u)) shr 12
+
+    /** §13.2: every position is clamped to −2^24..2^24 when it is formed (flock's C and T, every Q, a radial star's home);
+     *  an offset added at the draw (the depth shift) is not clamped again. */
+    private const val POS_LIM = 1L shl 24
+    private fun clamp(v: Long): Long = v.coerceIn(-POS_LIM, POS_LIM)
+
+    // ----------------------------------------------------------------------------------------------------- §13.7 the specks
+    /** §13.7: a free star q uses the key p* = 0x40000000 + q in place of p. */
+    const val STAR_KEY = 0x40000000
+
+    /**
+     * §13.7, the specks of one step at τ on this lens, drawn after the tile pass ([standing] its bitmap): stars q = 0..S − 1
+     * first, then tiles in index order, a tile's old speck before its new one. A speck whose level ℓ is 0 draws nothing; each
+     * that draws counts one, and once the record's `sb` have drawn no further speck draws this step. Every pixel written lies
+     * inside the area and on no standing tile, as max(its value, the ink). [density] is w0, [stars] w1 (S), [lvl] the eased
+     * level lvl(j) (the stars'), [right] the right lens (the one depth shifts), [oldLit] tile p's old-lit bit; [shadow] the
+     * live shadow, read only under LAND (a new speck's new-lit test and the fragment's source: NEW needs LAND).
+     */
+    fun specks(buf: ByteArray, stride: Int, shadow: ByteArray?, area: Rect, g: Grid, rec: Record, s: Schedule, sigma: Int, tau: Long,
+               density: Int, stars: Int, lvl: Int, right: Boolean, standing: BooleanArray, oldLit: (Int) -> Boolean) {
+        val paths = Paths(rec, g, area, sigma, tau)
+        val hi = (rec.lv and 15).toLong(); val lo = (rec.lv shr 4).toLong()
+        val life = rec.life.toLong(); val nlife = rec.nlife.toLong()
+        var room = rec.sb
+        fun put(x: Long, y: Long, v: Int) {
+            if (v == 0 || x < area.x || x >= area.right || y < area.y || y >= area.bottom) return
+            val xi = x.toInt(); val yi = y.toInt()
+            if (standing[((yi - area.y) / g.th) * g.cols + (xi - area.x) / g.tw]) return
+            if (EffectsSim.nib(buf, stride, xi, yi) < v) EffectsSim.setNib(buf, stride, xi, yi, v)
+        }
+        // one speck of key [key] (tile p, or a star's p*) at age [a] and level [l]: false once sb have drawn (the step stops)
+        fun speck(key: Int, p: Int, a: Long, l: Long, isNew: Boolean): Boolean {
+            if (l == 0L) return true
+            if (room == 0) return false
+            room--
+            val dx = if (right) 16 * depth(rec, sigma, key, a, isNew) else 0L
+            val qs = paths.at(key, p, a, isNew)
+            if (rec.draw == FRAGMENT) {
+                // the shadow's tile p, its pixels inside the area, top-left at (l + (Qx >> 4) − tw/2, t + (Qy >> 4) − th/2),
+                // through make_lut(ℓ); a source 0 is not drawn
+                val src = g.tile(area, p); val lut = EffectsSim.lut(l.toInt())
+                val x0 = area.x + ((qs[0].first + dx) shr 4) - g.tw / 2; val y0 = area.y + (qs[0].second shr 4) - g.th / 2
+                for (y in src.y until src.bottom) for (x in src.x until src.right) {
+                    val v = EffectsSim.nib(shadow!!, stride, x, y)
+                    if (v != 0) put(x0 + (x - src.x), y0 + (y - src.y), lut[v])
+                }
+            } else for (q in qs) {
+                // the dot: a sw × sh block at ℓ, top-left (l + (Qx >> 4) − ((sw − 1) >> 1), t + (Qy >> 4) − ((sh − 1) >> 1))
+                val x0 = area.x + ((q.first + dx) shr 4) - ((rec.sw - 1) shr 1); val y0 = area.y + (q.second shr 4) - ((rec.sh - 1) shr 1)
+                for (yy in 0 until rec.sh) for (xx in 0 until rec.sw) put(x0 + xx, y0 + yy, l.toInt())
+            }
+            return true
+        }
+        for (q in 0 until stars) {
+            val key = STAR_KEY + q
+            val a = (tau + EffectsSim.umod(EffectsSim.h3(sigma, key, 1), rec.life)) % life
+            // a star's level is the old speck's, then ⌊ℓ·lvl(j) / 15⌋
+            if (!speck(key, -1, a, ((hi * (life - a) + lo * a) / life) * lvl / 15, false)) return
+        }
+        if (!rec.has(OLD) && !rec.has(NEW)) return
+        for (p in 0 until g.count) {
+            if ((EffectsSim.h3(sigma, p, 3) and 255) >= density) continue          // kept_p = (H3(σ, p, 3) & 255) < density
+            if (rec.has(OLD) && oldLit(p)) {
+                val a = tau - s.lift(p)                                             // old: 0 ≤ τ − lift_p < life, fading
+                if (a in 0 until life && !speck(p, p, a, (hi * (life - a) + lo * a) / life, false)) return
+            }
+            if (rec.has(NEW) && lit(shadow!!, stride, g.tile(area, p))) {
+                val a = tau - s.land(p)                                             // new: −nlife ≤ τ − land_p < 0, brightening
+                if (a in -nlife until 0 && !speck(p, p, a, (hi * (nlife + a) - lo * a) / nlife, true)) return
+            }
+        }
+    }
+
+    /** §13.7's depth δ (px) of a speck on the right lens: mode 0 none (D unread); 1 (H3(σ, key, 5) mod (2D + 1)) − D; 2
+     *  −(D·|a|) / L, L = nlife for a new speck, else life. */
+    private fun depth(rec: Record, sigma: Int, key: Int, a: Long, isNew: Boolean): Long {
+        val d = (rec.dep and 15).toLong()
+        return when ((rec.dep shr 4) and 3) {
+            1 -> EffectsSim.umod(EffectsSim.h3(sigma, key, 5), (2 * d + 1).toInt()) - d
+            2 -> -(d * kotlin.math.abs(a)) / (if (isNew) rec.nlife else rec.life)
+            else -> 0L
+        }
+    }
+
+    /** §13.7's paths at τ: Q(a) in 1/16 px relative to the area's origin on this lens — one position, or twinkle's m spots
+     *  for a tile's speck. Flock's cloud (C, β, Rx, Ry) depends on τ alone and is formed once a step. */
+    private class Paths(private val rec: Record, private val g: Grid, area: Rect, private val sigma: Int, private val tau: Long) {
+        private val wa = area.w; private val ha = area.h
+        private val p = LongArray(8) { rec.p[it].toLong() }
+        private val cX = clamp(16 * p[0] + ((16 * p[2] * cos(p[3] * tau)) shr 14))
+        private val cY = clamp(16 * p[1] + ((8 * p[2] * sin(2 * p[3] * tau)) shr 14))
+        private val beta = (p[7] * sin(2 * p[3] * tau)) shr 14
+        private val rx = (16 * p[4] * (4096 + beta)) shr 12
+        private val ry = (16 * p[4] * (4096 - beta)) shr 12
+
+        /** Tile p's home H_p = (16·c·tw + 8·tw, 16·r·th + 8·th). */
+        private fun home(t: Int): Pair<Long, Long> =
+            (16L * (t % g.cols) * g.tw + 8 * g.tw) to (16L * (t / g.cols) * g.th + 8 * g.th)
+
+        /** A star's home on the area from the hash [h]: (16·((h & 0xFFFF) mod Wa) + 8, 16·((h >> 16) mod Ha) + 8). */
+        private fun spot(h: Int): Pair<Long, Long> = (16L * ((h and 0xFFFF) % wa) + 8) to (16L * ((h ushr 16) % ha) + 8)
+
+        fun at(key: Int, t: Int, a: Long, isNew: Boolean): List<Pair<Long, Long>> {
+            val star = t < 0
+            val h = EffectsSim.h3(sigma, key, 4)
+            return when (rec.path) {
+                FLOCK -> {
+                    val rho = (h and 4095).toLong(); val alpha = ((h ushr 12) and 1023).toLong()
+                    val theta = alpha + ((tau * p[5] * (4096 + ((p[6] * (4096 - rho)) shr 12))) shr 12)
+                    val tx = clamp(cX + ((((rx * rho) shr 12) * cos(theta)) shr 14))
+                    val ty = clamp(cY + ((((ry * rho) shr 12) * sin(theta)) shr 14))
+                    if (star) listOf(tx to ty) else {
+                        val (hx, hy) = home(t)
+                        val s = sm(minOf(kotlin.math.abs(a), rec.flight.toLong()) * 4096 / rec.flight)
+                        listOf(clamp(hx + (((tx - hx) * s) shr 12)) to clamp(hy + (((ty - hy) * s) shr 12)))
+                    }
+                }
+                DRIFT -> {
+                    val (hx, hy) = if (star) spot(EffectsSim.h3(sigma, key, 2)) else home(t)
+                    val kappa = 4096 + ((p[2] * ((h and 4095) - 2048)) shr 11)
+                    val phi = ((h ushr 16) and 1023).toLong(); val theta = a * p[5] + phi
+                    listOf(clamp(hx + (((a * p[0] * kappa) shr 12) + ((p[4] * (sin(theta) - sin(phi))) shr 14))) to
+                        clamp(hy + (((a * p[1] * kappa) shr 12) - ((p[3] * a * a) shr 4) + ((p[4] * (cos(theta) - cos(phi))) shr 15))))
+                }
+                RADIAL_PATH -> {
+                    val cx = 16 * p[0]; val cy = 16 * p[1]
+                    val (hx, hy) = if (!star) home(t) else EffectsSim.h3(sigma, key, 2).let { g2 ->
+                        val r = (16 * p[4] * (g2 and 4095)) shr 12
+                        clamp(cx + ((r * cos((g2 ushr 12).toLong())) shr 14)) to clamp(cy + ((r * sin((g2 ushr 12).toLong())) shr 14))
+                    }
+                    val rX = hx - cx; val rY = hy - cy
+                    fun out() = clamp(hx + ((rX * p[2] * a * a) shr 12)) to clamp(hy + ((rY * p[2] * a * a) shr 12))
+                    fun inward(l: Long): Pair<Long, Long> {
+                        val f = 4096 - ((4096 - p[3]) * a * a) / (l * l)
+                        return clamp(cx + ((rX * f) shr 12)) to clamp(cy + ((rY * f) shr 12))
+                    }
+                    // P5 = 0: an old speck or a star out(a), a new speck in(a, nlife); P5 = 1: in(a, life), a new speck out(a)
+                    listOf(if (p[5] == 0L) (if (isNew) inward(rec.nlife.toLong()) else out()) else (if (isNew) out() else inward(rec.life.toLong())))
+                }
+                else -> {
+                    // twinkle: spot q at g = H3(σ_t, p, (τ << 2) | q), σ_t = H2(σ, 0x7A11); a star one spot at H3(σ_t, p*, τ << 2)
+                    val st = EffectsSim.h2(sigma, 0x7A11)
+                    if (star) listOf(spot(EffectsSim.h3(st, key, (tau shl 2).toInt())).let { clamp(it.first) to clamp(it.second) })
+                    else List(rec.m) { q ->
+                        val gq = EffectsSim.h3(st, t, ((tau shl 2) or q.toLong()).toInt())
+                        clamp(16L * ((t % g.cols) * g.tw + (gq and (g.tw - 1))) + 8) to clamp(16L * ((t / g.cols) * g.th + ((gq ushr 8) and (g.th - 1))) + 8)
+                    }
+                }
+            }
+        }
+    }
 
     /** §13.9's TILES term (unsigned 64-bit, besides §7.12's 1,024 a track): 4·A + 128·T_n, + 10·A with GLOW, plus the
      *  specks' — dot sb·(192 + 12·m·sw·sh), fragment sb·(192 + 12·tw·th); A, Wa, Ha and T_n the larger lens's. The streak's,

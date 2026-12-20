@@ -60,10 +60,9 @@ import wm.damage.core.wire.Pb
  * drift, the edges at the crack and edge levels ([EffectsSim.Fall], [EffectsSim.fallOld], [EffectsSim.fallNew]), §12.9's
  * fields (5), values (12) and budget term. Without bit 17 model 3 is 5, as on C3.
  *
- * §13.3–§13.6 on a build whose [tiles] answers true (bit 18): TILES, verb 9, in place and OWN-only — the tile record's walk,
+ * §13.3–§13.7 on a build whose [tiles] answers true (bit 18): TILES, verb 9, in place and OWN-only — the tile record's walk,
  * the grid, this lens's [mask] (TAKE, USE; cleared at every release point, [endAll], and at boot, a new simulator), the
- * schedule and the tile pass ([TilesSim]), §13.9's walk, values and budget term. Without bit 18 verb 9 is 5. The specks
- * (§13.7) are the next stage's: a painted TILES step whose segment asks for one stops the model (an error naming it).
+ * schedule, the tile pass and the specks ([TilesSim]), §13.9's walk, values and budget term. Without bit 18 verb 9 is 5.
  */
 class MotionSim(private val scaled: () -> Boolean = { false }, private val effects: () -> Boolean = { false },
                 private val rows: () -> Boolean = { false }, private val flow: () -> Boolean = { false },
@@ -1258,16 +1257,21 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                     EffectsSim.burn(buf, stride, area, IntArray(r.size) { s.y + ((s.dy * s.e[j] + 2048) shr 12) + r[it] }, seed(o, s),
                         j / (s.aux1 shr 8), s.w0, s.w1, s.aux0, s.aux1 and 0xFF, vacate(s, j, shadow, stride, area))
                 }
-                // §13.6 (bit 18): TAKE at the first drawn step (b = 0) before anything of it is written, then the tile pass at
-                // τ = τ0 + j. READING: under LAND (§7.3) step T is the copy in place of the tracks, so a first drawn step T
-                // draws no TILES step and takes nothing
+                // §13.6 (bit 18): TAKE at the first drawn step (b = 0) before anything of it is written, then the tile pass
+                // and the specks (§13.7) at τ = τ0 + j — j 0 before the segment and n after it, through the track's WAITs
+                // ([stateAt]). Under the program's LAND (§7.3) step T is the copy in place of the tracks, so a first drawn
+                // step T draws no TILES step and takes no mask
                 TILES -> {
                     val rec = s.tile!!
-                    if (TilesSim.asksForSpecks(rec, s.w0, s.w1)) error("§13.7's specks are not built in this model (stage AK3b): " +
-                        "this TILES segment asks for them (flags 0x${rec.flags.toString(16)}, density ${s.w0}, S ${s.w1})")
                     val g = TilesSim.grid(area, rec.tw, rec.th)
                     if (b == 0 && rec.has(TilesSim.TAKE)) TilesSim.take(mask, buf, stride, area, g)
-                    TilesSim.pass(buf, stride, shadow, area, g, rec, seed(o, s), s.aux0.toLong() + j) { p -> TilesSim.oldLit(mask, rec, g, p) }
+                    val sigma = seed(o, s); val tau = s.aux0.toLong() + j
+                    val sched = TilesSim.Schedule(rec, g, sigma)
+                    val old = { p: Int -> TilesSim.oldLit(mask, rec, g, p) }
+                    val standing = TilesSim.pass(buf, stride, shadow, area, g, rec, sched, tau, old)
+                    // the stars' level lvl(j), eased as DRAW's (§13.3; the values keep it in 0..15, 12)
+                    TilesSim.specks(buf, stride, shadow, area, g, rec, sched, sigma, tau, s.w0, s.w1, eased(s.lvl0, s.lvl1 - s.lvl0, s.e[j]),
+                        !left, standing, old)
                 }
                 GLYPHS -> when (s.kind) {
                     GLYPH_CELLS -> EffectsSim.cells(buf, stride, area, s.cells!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl)
