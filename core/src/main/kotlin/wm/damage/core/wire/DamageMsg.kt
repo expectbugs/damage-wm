@@ -84,6 +84,9 @@ object DamageMsg {
     const val FEATURE_BURN = 1 shl 16
     /** `FIRMWARE.md` §12.10: bit 17 the fall (PIECES model 3 on both layers with its cuts, edges and stagger; needs 14). */
     const val FEATURE_FALL = 1 shl 17
+    /** `FIRMWARE.md` §13.10: bit 18 TILES (verb 9: the grid, the mask, the schedule, the tile pass, the specks; on EFFECTS
+     *  alone). The phone sends it only with the bit. */
+    const val FEATURE_TILES = 1 shl 18
     /** `FIRMWARE.md` §14.9: bit 20, the backdrop decay (0x22, §14.2) — the Trails row's backdrop; the phone sends it only
      *  with the bit. */
     const val FEATURE_DECAY = 1 shl 20

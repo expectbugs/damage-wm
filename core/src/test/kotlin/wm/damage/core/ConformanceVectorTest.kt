@@ -1032,9 +1032,12 @@ class ConformanceVectorTest {
             // §14.11: a vector that takes the backdrop 0x22 lists the builds with bit 20 (v7-decay-order's refusals answer 5 on every set)
             // §12.7: a vector that holds model 3 lists the build with bit 17 (0x13fdff) — `-c5d` only builds without it
             val fall = name.startsWith("v7-fall") || name.startsWith("v7-order-fall") || name.startsWith("v7-budget-fall") || name.startsWith("v7-acts-shatter")
-            val wantSets = if (fall) V7_FALL_SETS else if (name.startsWith("v7-decay") && name != "v7-decay-order") V7_DECAY_SETS
+            // §13.10 (ruled): a vector that holds TILES lists the build with bit 18 (0x17fdff) — `-c5f` only builds without it
+            val tiles = name.startsWith("v7-tiles") || name.startsWith("v7-tl-")
+            val wantSets = if (tiles) V7_TILES_SETS else if (fall) V7_FALL_SETS else if (name.startsWith("v7-decay") && name != "v7-decay-order") V7_DECAY_SETS
                 else if (name.startsWith("v7-burn") || name.startsWith("v7-acts-fire") || name == "v7-table-close" || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
-            val without = if (name.endsWith("-c4")) 1 shl 14 else if (name.endsWith("-c5a")) 1 shl 16 else if (fall && name.endsWith("-c5d")) 1 shl 17 else 0
+            val without = if (name.endsWith("-c4")) 1 shl 14 else if (name.endsWith("-c5a")) 1 shl 16 else if (fall && name.endsWith("-c5d")) 1 shl 17
+                else if (tiles && name.endsWith("-c5f")) 1 shl 18 else 0
             if (v7 && featureSets(vec)?.let { fs -> if (without != 0) fs.none { it and without != 0 } else fs.containsAll(wantSets) } != true)
                 problems += "$name: its features ${vec["features"]} list neither every set ${wantSets.map { "0x" + it.toString(16) }} " +
                     "nor (-c4, -c5a) only builds without bit 14 or 16 (§12.13)"
@@ -1248,6 +1251,8 @@ class ConformanceVectorTest {
         /** §12.10: 0x11fdff with bit 17 (the fall) — the set a build with model 3 reports; a v7 input that holds model 3 lists it alone. */
         const val C5F_FEATURES = 0x13FDFF
         val V7_FALL_SETS = listOf(C5F_FEATURES)
+        /** §13.10 (ruled): 0x13fdff with bit 18 (TILES) — the set a TILES build reports; a v7 input that holds TILES lists it alone. */
+        val V7_TILES_SETS = listOf(0x17FDFF)
         /** The files whose lists do not name [C5D_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x11fdff, its filter off), by design. */
         val KEEP_WITHOUT_C5D = mapOf(
@@ -1258,7 +1263,12 @@ class ConformanceVectorTest {
             "v7-order-c5a" to "verb 8 is refused 5 only on a build without bit 16") +
             (listOf("v7-fall-old", "v7-fall-old-fold-a", "v7-fall-old-fold-b", "v7-fall-new", "v7-order-fall", "v7-budget-fall") +
                 listOf(352, 480).flatMap { h -> listOf("v7-acts-shatter-$h", "v7-acts-shatter-$h-late") })
-                .associateWith { "model 3 is refused 5 on a build without bit 17, which 0x11fdff lacks (§12.10)" }
+                .associateWith { "model 3 is refused 5 on a build without bit 17, which 0x11fdff lacks (§12.10)" } +
+            (listOf("v7-tiles-grid", "v7-tiles-record", "v7-tiles-mask", "v7-tiles-sched", "v7-tiles-fold-frame", "v7-tl-order", "v7-tl-budget",
+                "v7-tiles-specks", "v7-tiles-depth", "v7-tiles-bounds") +
+                listOf("random", "sweep", "radial").flatMap { f -> listOf("v7-tiles-fold-$f-a", "v7-tiles-fold-$f-b") } +
+                listOf("flock", "drift", "radial", "twinkle").flatMap { f -> listOf("v7-tiles-specks-fold-$f-a", "v7-tiles-specks-fold-$f-b") })
+                .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" }
         /** The files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x13fdff, its filter off), by design. */
         val KEEP_WITHOUT_C5F = KEEP_WITHOUT_C5D.filterValues { !it.startsWith("model 3 is refused") } +

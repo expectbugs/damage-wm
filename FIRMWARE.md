@@ -4149,7 +4149,7 @@ exists, §7.1); rotating, tumbling or free-polygon shards; FLOW, BURN or model 3
 programs stay absolute); a RETARGET of any of them; a firmware curve table (every curve is the phone's, in the program's
 bytes); a flag bit, telemetry field, reason or ladder stage for §12.
 
-## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; not built)
+## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; TILES — bit 18's walk, grid, mask, schedule, tile pass and specks, §13.3–§13.7 — modeled on the phone, its inputs waiting for the fork's fill; LINES and the fork's side not built)
 
 §13 is the contract for the second engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B2-spec.md` §2, §4, §5): Swarm, Dust, Hologram, Vector 3D, Hyperspace,
@@ -4226,10 +4226,10 @@ after it). The schedule and the paths read τ, never an eased value; e = E[j] fe
 | 3 | **form** u8: bits 0–1 the schedule (0 random · 1 sweep · 2 radial · 3 bolt column) · bits 2–3 the path (0 flock · 1 drift · 2 radial · 3 twinkle) · bits 4–5 the draw (0 dot · 1 streak · 2 fragment; 3 is 5) · bits 6–7 zero |
 | 4 · 6 | **lift0** u16 · **land0** u16 |
 | 8–11 | **span** u8 · **jit** u8 · **lag** u8 · **lspan** u8 |
-| 12 · 14 | **cx** s16 · **cy** s16: the schedule's direction (sweep: each −128..127), centre (radial, area px) or weights (bolt column: each ≥ 0); random: 0 |
+| 12 · 14 | **cx** s16 · **cy** s16: the schedule's direction (sweep: each −128..127), centre (radial, area px) or weights (bolt column: each ≥ 0); random: each 0 (else 5) |
 | 16–19 | **life** u8 · **nlife** u8 · **flight** u8 (each 1..255) · **lv** u8 (bits 0–3 hi, 4–7 lo: the specks' levels) |
 | 20–23 | **sw** u8 · **sh** u8 (each 1..4) · **m** u8 (1..4 with twinkle, else 1) · **slag** u8 (1..255 with streak, else 0) |
-| 24 · 25 | **dep** u8 (bits 0–3 D in px, bits 4–5 the mode 0..2 (3 is 5), bits 6–7 zero) · **G** u8 (1..15 with GLOW, else 0) |
+| 24 · 25 | **dep** u8 (bits 0–3 D in px, read by modes 1 and 2 — mode 0 takes it unread, with no rule; bits 4–5 the mode 0..2 (3 is 5), bits 6–7 zero) · **G** u8 (1..15 with GLOW, else 0) |
 | 26 | **ov** u16: the overlay segment's off4 (§13.8), 0xFFFF none |
 | 28 · 30 | **sb** u16 (the specks a step may draw) · **vb** u16 (the streaks' visits a step, in 16s; 0 without streak) |
 | 32 | **P[8]** s16: the path's parameters (§13.7) |
@@ -4598,9 +4598,9 @@ Every vector below carries the features words of the builds it can run on: a `v7
 | `v7-tiles-mask` | TAKE at the first drawn step on time and at a late first step (the same mask); USE in a PLAY-AFTER on time and late; USE with no TAKE (after FB_RELEASE, after mode 11: the whole area painted) and with a grid that differs; a second TAKE overwriting; TAKE with USE (5); both lenses' pictures different |
 | `v7-tiles-sched` | each form at every step — random; sweep in four directions and a zero one; radial with the centre inside and outside; the bolt column; jit 0 and 255; land by lag and by land0 + lspan; GLOW and GLOW ALL over α = 0..G |
 | `v7-tiles-fold` | a `"pair"` for each form with specks and an overlay; a phone frame written under the in half shown in its landed tiles at the next step |
-| `v7-tiles-specks` | each path (flock; drift; radial out and in, P5 0 and 1; twinkle, m 1 and 4) with each draw it takes (dots 1 × 1 and 4 × 4, streaks with slag 1 and 8, the fragment), for old, new and star specks; density 0, 1 and 256; life, nlife and flight 1; the level ramps; ℓ 0; specks over standing tiles skipped; max-blend over landed pixels; a tile lit in both pictures drawing its old and its new speck at one step |
-| `v7-tiles-depth` | modes 0, 1 (D 0 and 15) and 2, per lens, the left lens unshifted |
-| `v7-tiles-bounds` | sb and vb reached mid-step (stars before tiles, between a tile's old and new speck, a streak stopped part-way) and one above the count (nothing stopped) |
+| `v7-tiles-specks` | each path (flock; drift; radial out and in, P5 0 and 1; twinkle, m 1 and 4) with each draw a TILES build takes (dots 1 × 1 to 4 × 4, the fragment), for old, new and star specks; density 0, 1, 128 and 256; life, nlife and flight 1; the level ramps, the stars' eased level and ℓ 0; specks over standing tiles skipped; max-blend over landed pixels; a tile lit in both pictures drawing its old and its new speck at one step; USE, τ0 and σ with the tag; a phone frame under the motion (new lit and the fragment read it); a `"pair"` a path with specks (`v7-tiles-specks-fold-*`). The streak (slag 1 and 8) needs bit 19: LINES' vectors |
+| `v7-tiles-depth` | modes 0 (D 9, taken unread), 1 (D 0 and 15) and 2 (D 7, 10 and 15), on one rect and per lens, with the fragment and twinkle; the left lens unshifted |
+| `v7-tiles-bounds` | sb reached mid-step (below S, at S, between a tile's old and new speck, at the count) and one above the count (nothing stopped); specks of level 0 not counted; the whole panel at the cap with old specks of 2 × 2 dots drawn (sb 17,969 taken, 17,970 refused 12). vb's stop and a streak stopped part-way need bit 19: LINES' vectors |
 | `v7-tiles-overlay` | a MESH and a BOLT overlay inside TILES skipping standing tiles; its own seed; TILES' clock carrying the flicker across the halves; a bolt column under a moving start (5); the overlay's eased level, scale and progress out of range (5, at the TILES walk); a falling level (lvl1 below lvl0); a bolt column's two halves with E and the seed carried (the same keys, the strike's step up); a bolt column with bd ≠ 0 (the right lens's channel after the shift); an overlay on a build without bit 19 (5) |
 | `v7-lines-table` | the 257 entries (CRC-32 0x38A3AE55); sin and cos at a = 0, 255, 256, 511, 512, 768, 1023, 1024, −1 |
 | `v7-lines-wu` | x-major, y-major and |dx| = |dy|; equal endpoints; both slopes; endpoints at sixteenths 0, 7, 8, 15; lines across each edge of the clip; endpoints at the clamp (±2^24); max-blend over a picture; levels 1 and 15; vb stopping a line |
