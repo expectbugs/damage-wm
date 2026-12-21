@@ -844,15 +844,40 @@ class BindTransportTest {
         t.stop()
     }
 
+    /** §6.8: a LEFT end inside stages 1–3's 120 s window after a stage-7 arming, with a case-in between: excused by it,
+     *  and C1's rule, which is not that arming's, lowers nothing either. */
+    @Test
+    fun anEndOfLeftAfterACaseInHoldsNothingBackInsideTheWindow_6_8(): Unit = runBlocking {
+        var clock = day0
+        val sim = c4()
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "7")
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+        clock += 30_000L
+        sim.pushCase(inCase = 1)
+        waitUntil(10_000, message = { "the case-in is kept: ${stored()}" }) { stored().caseInAt == clock }
+        clock += 30_000L
+        t.endLink(leftTimeout)
+        clock += 15_000L
+        t.start(full)
+        assertEquals(7, stored().stage, "the stored stage stays 7: ${said()}")
+        assertEquals(0xfc, t.state.value.flagsInForce, "nothing held back: ${said()}")
+        t.stop()
+    }
+
     /** §6.8: how long LEFT was away is read on the clock no wall-clock step moves. The wall clock goes back 200 s inside a
-     *  234 s absence (34 s by it): still an absence; it goes on by 300 s inside a 15 s restart (315 s): still a restart. */
+     *  234 s absence (34 s by it): still an absence; it goes on by 300 s inside a 15 s restart (315 s): still a restart.
+     *  Each read of the wall clock is a little later than the last, as on the phone: the hold-back is known as that end's
+     *  by the end's own time, never by a second read. */
     @Test
     fun aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8(): Unit = runBlocking {
         var wall = day0
         var elapsed = 5_000_000L
         fun pass(ms: Long) { wall += ms; elapsed += ms }
         val sim = c4()
-        val t = rig(sim, elapsed = { elapsed }) { wall }
+        val reads = java.util.concurrent.atomic.AtomicLong()
+        val t = rig(sim, elapsed = { elapsed }) { wall + reads.incrementAndGet() }
         t.devProbe("c1", "7")
         t.start(full)
         assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")

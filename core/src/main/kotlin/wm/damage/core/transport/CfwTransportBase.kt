@@ -1291,8 +1291,10 @@ abstract class CfwTransportBase(
         return false
     }
 
-    /** The verdict on an end of LEFT's link [awayMs] before the start, in words: an absence ([LEFT_ABSENCE_MS] or more), or a restart. */
-    private fun absenceSays(awayMs: Long) = "${awayMs / 1000} s from LEFT's link end to this start (${LEFT_ABSENCE_MS / 1000} s or more): an absence, not a restart"
+    /** The verdict on an end of LEFT's link [awayMs] before the start, in words: an absence ([LEFT_ABSENCE_MS] or more),
+     *  or a restart. */
+    private fun absenceSays(awayMs: Long) =
+        "${awayMs / 1000} s from LEFT's link end to this start (${LEFT_ABSENCE_MS / 1000} s or more): an absence, not a restart"
     private fun restartSays(awayMs: Long) = "${awayMs / 1000} s before this start (under ${LEFT_ABSENCE_MS / 1000} s: read as a restart)"
 
     /** One stage down after a reset the ladder is blamed for: the bit armed last (ENGINE, then the 256 KiB size, then
@@ -1362,8 +1364,8 @@ abstract class CfwTransportBase(
         val r = record
         val at = r.holdBackAt ?: return stage
         val now = nowMs()
-        // only the hold-back this very end set is weighed: an older one a start has decided on, and RIGHT's reset, carry
-        // their own time
+        // only the hold-back this very end set is weighed: an older one a start has decided on, and one of RIGHT's reset,
+        // carry their own time
         val weighed = end != null && end.atMs == at
         val lift = when {
             weighed && awayMs >= LEFT_ABSENCE_MS -> absenceSays(awayMs)
@@ -1380,7 +1382,8 @@ abstract class CfwTransportBase(
         if (bindHoldBackSaidFor != at) {
             bindHoldBackSaidFor = at
             val text = "${heldBackWhat(stage, caps)} held back until tomorrow's first start: ${r.holdBackWhy} while it was on" +
-                (if (weighed) ", ${restartSays(awayMs)}" else "") + " — this session arms stage 3; Settings · Local input re-arms stage $top (or probe c1=$stage)"
+                (if (weighed) ", ${restartSays(awayMs)}" else "") + " — " +
+                "this session arms stage 3; Settings · Local input re-arms stage $top (or probe c1=$stage)"
             emitNote("keeper", text)
             emitFault("holdback", text)
         }
@@ -1400,7 +1403,7 @@ abstract class CfwTransportBase(
     private fun bindEvidence(at: Long, what: String, left: Boolean = false) {
         val r = record
         if (r.stage < BIND_STAGE) return
-        if (r.holdBackAt != null && (left || r.holdBackAt != synchronized(leaseLog) { leftEnd }?.atMs)) return
+        if (r.holdBackAt != null && r.holdBackAt != synchronized(leaseLog) { leftEnd }?.atMs) return
         val armed = r.bindArmedAt ?: return
         // the arming's own write may land a little after its record (C1's rule reads its window the same way)
         if (at < armed - CAPABILITY_REASK_MS) return

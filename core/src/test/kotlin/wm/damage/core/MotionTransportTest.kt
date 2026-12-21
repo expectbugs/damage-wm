@@ -1267,6 +1267,31 @@ class MotionTransportTest {
         t.stop()
     }
 
+    /** `FIRMWARE.md` §6.8: RIGHT's reset is certain, so a long absence does not excuse it at stages 1–3 either — both lenses
+     *  restarted 10 s after the arming, LEFT's end is told 5 s later by its supervision timeout, the start comes 180 s
+     *  after that: one stage down on RIGHT's uptime, and no note says an absence. */
+    @Test
+    fun rightsResetDropsAStageHoweverLongLeftWasAway_6_8(): Unit = runBlocking {
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0x1ff }
+        var clock = 1_000_000L
+        val t = SimTransport(sim, scope, SimTransport.Timing(instant = true), clock = { clock })
+        collect(t)
+        t.devProbe("c1", "3")
+        t.start(full)
+        fun said() = notes.filter { it.first == "keeper" }.joinToString(" | ") { it.second }
+        assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 armed: ${said()}")
+        clock += 15_000L
+        t.endLink("LEFT disconnected: supervision timeout")
+        sim.uptimeOffsetMs = clock - 5_000L
+        clock += 180_000L
+        t.start(full)
+        waitUntil(10_000, message = { "the hold-back: ${said()}" }) { holdBacks().size == 1 }
+        assertTrue("the glasses reset 10 s after the C1 ladder armed stage 3 — stage 2 from here" in holdBacks().single(), holdBacks().single())
+        assertEquals(0x24, t.state.value.flagsInForce, "stage 2: ${said()}")
+        t.stop()
+        assertEquals(0, notes.count { "an absence, not a restart" in it.second }, said())
+    }
+
     /** Build C1's ruling B-N2: a refusal body that carries a tag (a PLAY's) is matched by the mirror's record of that
      *  play, not by the slot being open when the notify arrives. RIGHT refuses a PLAY that LEFT and the mirror took
      *  (its ENGINE is off behind the phone's back); before the refusal arrives a flush meets the area, so its CLOSE
