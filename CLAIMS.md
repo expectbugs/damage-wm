@@ -209,7 +209,7 @@ arguments — instruction-level reads decide.
 | The brightness apply path writes no storage: no direct call at any level read is the KV store (`FUN_005411F2`) or FlashDB | **I** (the panel command writer `0x005926EE` and the logger not followed into) | `private/build087/C4-spec.md` §2.2 |
 | The glyph renderer writes a token at a time — each lit piece of an RLE token inside the clip as one run of whole bytes — and stops at the first row at or below the clip (`FIRMWARE.md` §7.12's "a pixel at a time" corrected) | **V** (the fork's C) | `damage_effects.c` 602–627, `damage_draw.c` 329–335 |
 | M0 on his glasses at 352: one-track intercept 646 µs; a kind-0 text cell 27.19 µs inside the area, 19.23 µs wholly above it, 2.81 µs below it; a box fill 5.8 µs; text against the same ink as one image record 1.144 (spread ≤ 0.8 %, five plays each) | **M** (2026-11-30 15:46) | `private/build087/M0-result.md` |
-| A ROWS glyph costs ≈ 24.9 µs (27.19 less 0.8 of the 2.81 µs per-cell overhead) | **I** | M0's figures; measured after the flash by the probe's re-run |
+| A ROWS glyph costs ≈ 24.9 µs (27.19 less 0.8 of the 2.81 µs per-cell overhead) | **I** | M0's figures; the text-rate probe's re-run on a C4 image measures it (in no record yet) |
 | ROWS' pixels equal the same rows painted into a picture and DRAWn, at rest and at every step, over a level-0 backdrop (the two-stage LUT) | **I** until `v6-rows-pic` is filled | `FIRMWARE.md` §8.5 |
 | The designed ROWS pans (Global, app rows, categories at 288–480) cost 4–13 % of the 8,000,000-u step cap by §8.5's term | **I** | `private/build087/work-C0/rows_budget.py` |
 | Mode-26 subs 0–5 and 8 are in use; committed vectors pin subs 6 and 7 as refused (`v4-fail` step 26 → 12, `v3-rulings` step 3 → 1) and none sends sub 9, so PULSE takes sub 9 | **V** | `damage_motion.c` 142–148, 1551; the vector files |
@@ -223,11 +223,11 @@ arguments — instruction-level reads decide.
 | An accepted top-level PULSE sets no panel-stale mark and clears none (it marks the worker's rect list as drawing nothing, and the worker's rule skips the mark for it; only a present clears it), so a mark an earlier message set still makes the next present whole; inside a batch it rides the batch's present and hint; a refused one returns before that note and marks as any refused gated message | **V** (the fork's C, `c4` `df4de13`; F3X's two pins, watched to fail) | `damage_motion.c` 1831–1840, 1846–1849; `zlib_glue.c` 390–399, 1152–1154; `debug.c` 118; `FIRMWARE.md` §8.6 |
 | Pulse's dip floor (2) holds whatever byte the stock stored: the host's `brightness` op takes any byte 0..255, and a dip at a stored 0 or 1 posts 2 and restores the byte | **V** (the fork's host pin, F3X `1b43d2d`, watched to fail with the floor removed) | `host/run_vectors.py` 207–212; `private/build087/C4-F3X-built.md` point 2; `FIRMWARE.md` §8.10 |
 | Opt bit 3 has no meaning on any segment verb in either version, so `box` takes it | **V** (the fork's C) | `damage_motion.c` 178–179, 533, 539–542, 670–672 |
-| The walk at each fire of a bound ROWS pan costs ≈ 1.5–4 ms, which the notch's first step waits for | **I** (60–100 (font, code) pairs × M0's 19.23 µs) | telemetry 37 measures it after the flash |
+| The walk at each fire of a bound ROWS pan costs ≈ 1.5–4 ms, which the notch's first step waits for | **I** (60–100 (font, code) pairs × M0's 19.23 µs) | telemetry 37 measures it (in no record yet) |
 | The copy hook draws the framebuffer copy, then the engine's steps, then the overlay on the direct path, and the steps alone over the kept framebuffer on the preserve path | **V** (the fork's C) | `zlib_glue.c` 1075–1133 |
 | A transition's tracks start at row 0 and cover the title bar | **V** (Damage's code) | `Shell.kt` 9495 at the reading; now `ShellTransitions.kt`, `transitionAct` |
 
-### §12: reshaping, fire and shards (written 2026-12-01 for `FIRMWARE.md` §12; the fork's C at `c4` `958075f`; not built)
+### §12: reshaping, fire and shards (written 2026-12-01 for `FIRMWARE.md` §12, before it was built; the fork's C at `c4` `958075f`)
 
 | claim | grade | basis |
 |---|---|---|
@@ -242,7 +242,7 @@ arguments — instruction-level reads decide.
 | An offset kept in a 2-byte entry and saturated (O, Dx and Dy to s16) draws the same pixels as the exact value, because a saturated value lies past the area as the exact one does; BURN's h, up to 69,629, is held in 32 bits and not saturated | **I** (computed: `private/build087/work-ACF/acf.py`, every offset to ±70,000 and every h against areas of 1–640) | `FIRMWARE.md` §12.15; the v7 vectors at the largest accepted values decide |
 | A layer-new track over a still in-place track cannot give Shatter's true reverse, because nothing holds the leaving screen behind moving shards | **I** (§7.1: no third buffer) | `FIRMWARE.md` §12.11 (Back plays the forward form, D35) |
 
-### §13: specks and lines (written 2026-12-01 for `FIRMWARE.md` §13; the fork's C at `c4` `958075f`; not built)
+### §13: specks and lines (written 2026-12-01 for `FIRMWARE.md` §13, before it was built; the fork's C at `c4` `958075f`)
 
 | claim | grade | basis |
 |---|---|---|
@@ -258,7 +258,7 @@ arguments — instruction-level reads decide.
 | Each lens projecting the mesh from its own eye (horizontal offsets only) gives about 6 px of disparity across the logo at eye 3 and f = dist = 1,000 | **I** (modeled) | `FIRMWARE.md` §13.8, §13.12 |
 | Arc's bolt cannot follow the leaving row out of the band without widening §7.2's none-backdrop rule to the union of earlier tracks | **I** (§7.2's text) | `FIRMWARE.md` §13.12 (clipped to the band, D35) |
 
-### §14: the row effects (written 2026-12-01 for `FIRMWARE.md` §14; the fork's C at `c4` `958075f`; not built)
+### §14: the row effects (written 2026-12-01 for `FIRMWARE.md` §14, before its decay was built; the fork's C at `c4` `958075f`)
 
 | claim | grade | basis |
 |---|---|---|
@@ -426,6 +426,12 @@ ack 75 / 523). `input->done ms` beside it adds the wait in the shell behind a fu
 | the text-rate probe (`txbench`, 2026-11-30 15:46, on his word; 30 of 30 plays reported, height 352): a text cell on C3's renderer 27.2 µs (X_text), the per-cell overhead 2.8 µs, text against the picture path for the same ink 1.14, a cell walked with no write 19.2 µs — the baseline the re-run after C4's flash compares against (`FIRMWARE.md` §8) | — | — | §103; `private/c3-design/TX-spec.md` §1.3 |
 | the `release` variant against debug on his phone (2026-11-30: 3 minutes of release against two days of debug): the mirror's scan 23.1 → 7.8 µs a row, the truth check a flush 8 → 2 ms (medians), a flush of 200–2,000 B inside the write call 49 → 25 ms, a played program applied to the mirror 33 → 17 ms (means); debug was about a factor of 3 of the phone's distance from the PC on those loops (recorded as 70–93 times, §100), the rest not measured | — | — | his journal; `REMINDER.md` at 3a67f734 |
 | a window's list offered during its opening transition (LO-1; two days of his journal, read 2026-11-30): on 0.85 a median 1.96 s after the act (14 opens); on 0.86 0.94 s (22 opens of lists with path effects; 0.24 s after the transition's end) and 1.78 s (3 opens of lists with glyph-run effects) | — | — | §103 |
+| the fork's `anim2` image (`d2424e9e`) on both lenses (the sitting of 2026-12-20): six components verified on each, 0 block resends, LEFT in 240 s, RIGHT in 146 s (why LEFT ran slower in every component is not known) | — | — | `fws/2.2.6.10-cfw-d2424e9e/README.md` |
+| its features word read back the same evening: `DamageCaps contract 2 features 0x13fdff` — RIGHT's; LEFT cannot answer, so its word is **I** (the same image) | — | — | `fws/2.2.6.10-cfw-d2424e9e/README.md` |
+| ladder stage 7 on that image with APK 0.88 (2026-12-20): RIGHT's flags 0xfc, a 256 KiB cache, Main's list on text rows (25,008 B in 16 records) | — | — | `fws/2.2.6.10-cfw-d2424e9e/README.md` |
+| the display task's stack there: telemetry 41 at 776 B never written, the gate 132 | — | — | `fws/2.2.6.10-cfw-d2424e9e/README.md` |
+| the general heap there (RIGHT, fields 8 and 28): 60 KiB free, the largest block 56; before the flash, on C3 at stage 0, 61 and 61 | — | — | `fws/2.2.6.10-cfw-d2424e9e/README.md` |
+| the first session after stage 0 (stage 5 armed, 2026-12-20): a 160 KiB cache and no list bound (field 39 at 0); after a rest of 95 s the next had 256 KiB, Main offered as a list and local matches counted | — | — | `fws/2.2.6.10-cfw-d2424e9e/README.md` |
 
 **To price with** — the PHONE's path, isolated flushes, LE 1M (§33.1, §35.2): under 100 B acks in ~60 ms, each KB adds
 ~140 ms, the tail is pixel bytes (§48.1); phone CPU per flush 17 ms median / 66 p90 (§42.0). Median ack < 500 B 72–77
