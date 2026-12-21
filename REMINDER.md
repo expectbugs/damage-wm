@@ -37,24 +37,28 @@ work: `REPLAN.md`.
 
 ## Waiting on Adam
 
-- His look at what the sitting brought: lists on text rows, Global Pulse with music, the new transitions, Shatter,
-  `Trails`, the visualizers, the scrolled documents, the first notches after a window opens.
+- His look goes on (2026-12-20: "Other than the specific issues mentioned, the rest looks pretty good!"): the new
+  transitions, Shatter, `Trails`, the scrolled documents, the first notches after a window opens.
 - `final_form.md` §15's open points; his other calls and looks: `REPLAN.md`, Open, not ordered.
 
 ## Next
 
 0. Machine jobs the cleanup left: the suite with two test processes, each desktop check's CPU against its wall
    time.
-1. `REPLAN.md` step 5, built ahead: the fork's LINES fix round, LINES in the offline model, the effects on TILES
+1. His findings of 2026-12-20 on glass, not yet diagnosed: (a) Global Pulse reads as a regular interval, not as
+   the song, and it and Music's visualizers come after the beat; (b) after the Scroll effect is changed in
+   Settings, a notch plays the new effect over the rows as the earlier effect staged them (Crush after Depth or
+   Scramble; others too); (c) Crush slides and does not crush. His phone's journal of that evening is kept.
+2. `REPLAN.md` step 5, built ahead: the fork's LINES fix round, LINES in the offline model, the effects on TILES
    and LINES with his clips, §14's row effects. Then the rest of `REPLAN.md`.
-2. `tools/ladder.py`, raised from stage 0, rests 90 s itself or says what the first session lacks.
+3. `tools/ladder.py`, raised from stage 0, rests 90 s itself or says what the first session lacks.
 
 ## Counts
 
 - The sitting of 2026-12-20 (glass, measured): six components verified on each lens, 0 block resends (LEFT 240 s,
   RIGHT 146 s; why LEFT ran slower is not known); `DamageCaps contract 2 features 0x13fdff`; at stage 7 flags 0xfc,
   the 256 KiB cache, Main on text rows (25,008 B, 16 records), telemetry 41 at 776 (the gate is 132), the general
-  heap 60 KiB free, largest block 56. Pulse and the new effects: not yet measured on glass.
+  heap 60 KiB free, largest block 56. Pulse and the new effects: seen by him (Next 1), no figure measured.
 - The battery of 2026-12-20 on tree `d86edfbc` (measured on the PC): green in every part, 109 min; core 2,990 / 0,
   desktop 126 / 0, conformance 302 / 0, all 127 scenes equal, the popover check's 11 lines the open set on file
   (`REPLAN.md`, Open, not ordered). 0.88's tree differs from it in this document alone.
