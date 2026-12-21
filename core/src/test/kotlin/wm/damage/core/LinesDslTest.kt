@@ -68,7 +68,7 @@ class LinesDslTest {
                 "cstep 256" to { contours(cstep = 256) }, "vb 65,536" to { contours(vb = 65_536) }, "a coordinate past s16" to { contours(loops = listOf(listOf(0 to 0, 40_000 to 0))) },
                 "no edge" to { Mesh.edges(2000, corners, emptyList(), 100, 9, 100, 9) }, "no vertex" to { Mesh.edges(2000, emptyList(), listOf(0 to 0), 100, 9, 100, 9) },
                 "an index past the vertices" to { Mesh.edges(2000, corners, listOf(0 to 3), 100, 9, 100, 9) }, "d 0" to { boltRec(d = 0) }, "d 6" to { boltRec(d = 6) }, "br 4" to { boltRec(br = 4) },
-                "fl 0" to { boltRec(fl = 0) }, "hl 16" to { boltRec(hl = 16) }, "amp 16,384" to { boltRec(amp = 16_384) }, "bd 17" to { boltRec(bd = 17) }, "a record past the cache" to { boltRec(off4 = 16_383) }))
+                "fl 0" to { boltRec(fl = 0) }, "hl 16" to { boltRec(hl = 16) }, "amp 16,384" to { boltRec(amp = 16_384) }, "bd 17" to { boltRec(bd = 17) }, "a record past the largest cache" to { boltRec(off4 = 65_533) }))
             refused(what) { b() }
         val r = boltRec(); val m = contours()
         refused("scale 8,193") { own { track(area, Backdrop.New) { mesh(m, 8, scale1 = 8193) } } }
@@ -187,7 +187,7 @@ class LinesDslTest {
         for ((what, b) in listOf<Pair<String, () -> Any>>("a streak with slag 0" to { rec(draw = TilesSim.STREAK) }, "slag without one" to { rec(slag = 1) }, "vb without one" to { rec(vb = 1) },
                 "twinkle with a streak" to { rec(draw = TilesSim.STREAK, slag = 1, path = TilesSim.TWINKLE) }, "a bolt column alone" to { rec(TilesSim.BOLT_COLUMN) },
                 "over a MESH" to { rec(TilesSim.BOLT_COLUMN, overlay = Overlay.mesh(1950, contours(), 9, 9)) }, "over a start that moves" to { rec(TilesSim.BOLT_COLUMN, overlay = boltOver(dy = 1)) },
-                "a weight below 0" to { rec(TilesSim.BOLT_COLUMN, cx = -1, overlay = boltOver()) }, "an overlay past the cache" to { rec(overlay = Overlay.bolt(16_380, boltRec(), 1, 1, 1, 1)) },
+                "a weight below 0" to { rec(TilesSim.BOLT_COLUMN, cx = -1, overlay = boltOver()) }, "an overlay past the largest cache" to { rec(overlay = Overlay.bolt(65_527, boltRec(), 1, 1, 1, 1)) },
                 "an overlay at 0xFFFF" to { Overlay.bolt(0xFFFF, boltRec(), 1, 1, 1, 1) }, "an x past s16" to { Overlay.bolt(1950, boltRec(), 40_000, 1, 1, 1) }))
             refused(what) { b() }
         fun play(r: TileRecord, perLens: Boolean = false) = Motion.program2(3000, fx, own = true) {
@@ -199,6 +199,19 @@ class LinesDslTest {
         play(rec(TilesSim.BOLT_COLUMN, cy = 9, overlay = boltOver(xR = 9)), perLens = true)
         refused("a bolt column whose start moves on the right lens") { play(rec(TilesSim.BOLT_COLUMN, cy = 9, overlay = boltOver(xR = 9, dxR = 1)), perLens = true) }
         refused("a parameter on TILES' seed") { own { track(area, Backdrop.None) { tiles(rec(), 8, prefs = listOf(Motion.Pref(0, Motion.Field.H0))) } } }
+    }
+
+    /** A session's cache holds up to 256 KiB (`CfwModes.CACHE2_MAX_RIDERS`): records past the first 64 KiB, to its last word, are
+     *  taken by the DSL and by the walk over a cache of that size. */
+    @Test
+    fun recordsPast64KiBAreTaken_13_3_13_8() {
+        val last = boltRec(off4 = 65_532)
+        val over = Overlay.bolt(50_000, last, 320, 0, 300, 199)
+        val tile = TileRecord(40_000, 4, 4, TL, TilesSim.BOLT_COLUMN, TilesSim.FLOCK, TilesSim.DOT, lift0 = 1, land0 = 3, cy = 9, overlay = over)
+        for (p in listOf(own { track(area, Backdrop.New) { mesh(contours(off4 = 30_000), 6) } }, own { track(area, Backdrop.None) { tiles(tile, 8) } })) {
+            val c = ByteArray(256 * 1024).also { c -> for ((o4, b) in p.records) b.copyInto(c, o4 * 4) }
+            assertTrue(model(true, tiles = true).validate(c, p.at, IntArray(4), MotionSim.Op.PLAY, armed = true) is MotionSim.Prog)
+        }
     }
 
     /** §13.9: the designed programs' largest halves — Vector 3D (the logo's 162 points in contours of depth, 4 × 4, vb 1,024) and

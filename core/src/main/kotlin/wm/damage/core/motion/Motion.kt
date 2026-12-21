@@ -176,9 +176,9 @@ object Motion {
             p.forEachIndexed { i, v -> put16(b, 32 + 2 * i, v and 0xFFFF) }
             // the walk's own rules, over a cache holding the record and, with an overlay, its segment and that one's record
             val o = overlay
-            val cache = if (o == null) b else ByteArray(CACHE).also { c ->
+            val cache = if (o == null) b else ByteArray(CfwModes.CACHE2_MAX_RIDERS).also { c ->
                 for ((at, r) in listOf(off4 to b, o.off4 to o.bytes, o.rec.off4 to o.rec.bytes)) {
-                    if (4 * at + r.size > CACHE) throw LintError("§13.3: a record of ${r.size} B at off4 $at leaves the texture cache — refused (5)")
+                    if (4 * at + r.size > c.size) throw LintError("§13.3: a record of ${r.size} B at off4 $at leaves the largest texture cache — refused (5)")
                     r.copyInto(c, 4 * at)
                 }
             }
@@ -227,7 +227,7 @@ object Motion {
         /** §13.9's Np (MESH's points a step) or Nb (BOLT's nodes) at its rate, and Ne's lines at 128 u. */
         internal abstract val setup: Long
         protected fun walked() {
-            if (off4 < 0 || 4 * off4 + body.size > CACHE) throw LintError("§13.8: a LINES record of ${body.size} B at off4 $off4 is not inside the texture cache — refused (5)")
+            if (off4 < 0 || 4 * off4 + body.size > CfwModes.CACHE2_MAX_RIDERS) throw LintError("§13.8: a LINES record of ${body.size} B at off4 $off4 is not inside the largest texture cache — refused (5)")
             LinesSim.refusal(body, 0, kind)?.let { throw LintError("§13.8: the LINES record at off4 $off4 — $it — refused (5)") }
         }
         protected fun u16s(what: String, vararg v: Int) { v.firstOrNull { it !in 0..0xFFFF }?.let { throw LintError("§13.8: $what $it is not a u16") } }
@@ -1319,9 +1319,6 @@ object Motion {
         } else model.paint(inst, kk, out, stride, left, shadow, 0)
         return out
     }
-
-    /** The texture cache, 64 KiB: a record lies inside it (5). */
-    private const val CACHE = 65_536
 
     private fun s16s(what: String, v: Iterable<Int>) { v.firstOrNull { it !in -32768..32767 }?.let { throw LintError("§13.8: $what $it is not an s16") } }
 
