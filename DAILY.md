@@ -404,7 +404,12 @@ phone's working copy and queue — pull the phone's journal before, `python3 too
   night in the case.
 - **Without a Claude session:** `python3 tools/ladder.py state` says what RIGHT reports now; `python3 tools/ladder.py
   4` (or `0`, `5`, `6`, `7`) stores the stage and starts a session so it arms — the display blanks for about two
-  seconds; `0` with its session is `FORK.md` §7 step 7 before a flash. Stage 5
+  seconds; `0` with its session is `FORK.md` §7 step 7 before a flash. **`5`, `6` and `7` from stage 0** (RIGHT's newest
+  flags in the phone's log are 0x4) keep the display dark for 95 s instead and say why first: a session started inside
+  the old lease keeps stage 0's 160 KiB cache and binds no list, so nothing scrolls on the glasses. A touch of the ring
+  ends that rest early. Where the log does not tell the stage the tool says so and rests 4 s. Read the start's `cache
+  size:` note in the phone's journal: still 160 KiB means that the last renewal was under about 103 s old; the next
+  start after a longer rest asks for 256. Stage 5
   (EFFECTS: the transitions, the ring list, the fast DRAW path) is stage 4's bytes plus one flag; 4 is the way back.
   Stage 6 sends exactly stage 5's bytes; 5 is its way back. Stage 7 is stage 6's bytes plus one flag; 6 is its way back.
 - **Other probes** (same door): `local=state` (what is armed and why not), `local=rearm` (the Settings row `Local

@@ -693,8 +693,8 @@ vocals is unknown until then. Then `Bounce` (the word hops and settles as it is 
 brightens), `Forward` (it steps nearer in depth) and `Ball` (a dot arcing from word to word). No word effect plays
 on guessed times: a track without word times keeps B.
 
-**E. Global `Pulse`, in C4's firmware build** (built; ladder stage 7, armed only on his word after the flash; the
-flash only on his in-the-moment go). The panel's own brightness follows a beat schedule the phone sends (tempo, phase,
+**E. Global `Pulse`, in C4's firmware build** (built; flashed 2026-12-20; ladder stage 7, armed on his word: the stage
+in force is `REMINDER.md`'s). The panel's own brightness follows a beat schedule the phone sends (tempo, phase,
 depth, length) on each lens's own tick — about one small message every several seconds. A swell of 10–20 % that
 decays, never an on/off flash; at most three a second (the common limit for flashing content, WCAG 2.3.1), every
 other beat above that; whole swells only, each from its beat (a stretch never begins inside a swell, nor where the glasses' first look at it falls inside one; a handling later
