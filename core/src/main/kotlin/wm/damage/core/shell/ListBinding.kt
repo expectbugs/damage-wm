@@ -31,17 +31,17 @@ import wm.damage.core.local.BoundList
  * - The withdrawal for a strip write ([withdrawnFor]): the list is not offered from the pump that withdraws it until the
  *   write is submitted, which goes in a LATER pump — the rules' CLEAR rides the flush between (their list in front is
  *   read at the top of every pump's flush section, and the idle step that writes never runs in a pump that flushes).
- * - The re-staging's pace ([RESTAGE_PACE_MS] for one row in all, the stalest first; [VERIFY_PACE_MS]). No wait of its own: the idle pump decides on
- *   each pass and asks the loop back when the next row is due; writes only while Main is in front (never behind the clock), no burst is open
- *   (P9) and nothing else is in flight (the stage lane's own rule).
+ * - The re-staging's pace ([RESTAGE_PACE_MS] from a row's own last write, the stalest due row first; [VERIFY_PACE_MS]). No wait of its own: the
+ *   idle pump decides on each pass and asks the loop back when the next row is due; writes only while the list's window is in front (never
+ *   behind the clock), no burst is open (P9) and nothing else is in flight (the stage lane's own rule).
  */
 internal class ListBinding(
     /** The list's number on the glasses and its entries' numbers (down, up, tap) — values its holder gives
      *  (Main: [ListStaging.LIST], [ListStaging.ENTRIES]). */
     private val listNo: Int = ListStaging.LIST, private val entryIds: IntArray = ListStaging.ENTRIES, private val books: Books = Books()) {
     /** What the stagings of one glasses list share — every resident window list's, beside each its own rows: the
-     *  phone marks from one counter, one in use skipped (a LIST is sent where the mark differs), P9's pace (one row per 5 s in
-     *  all) and the process's counts. Main's are its own. */
+     *  phone marks from one counter, one in use skipped (a LIST is sent where the mark differs), and the process's counts.
+     *  Main's are its own. */
     class Books {
         private var markNext = 1
         private val marks = HashSet<Int>()
@@ -50,7 +50,6 @@ internal class ListBinding(
             return markNext.also { marks += it; markNext = (markNext % 0xFF) + 1 }       // a u8, never 0 twice in a row
         }
         internal fun gone(mark: Int) { marks -= mark }
-        internal var lastAnyWriteMs = Long.MIN_VALUE / 2
         internal var stagedBytes = 0L; internal var stagings = 0
         internal var restagedBytes = 0L; internal var restageCount = 0
         internal var reprogramBytes = 0L; internal var reprogramCount = 0
@@ -141,8 +140,9 @@ internal class ListBinding(
     /** A re-stage write of it failed: what the glasses hold there is not known, so it is written again whatever it shows. */
     /** When each row's re-stage became owed (its staleness, decisions AF.8: the stalest goes first). */
     private var owedSinceMs = LongArray(0)
-    /** The last re-stage written, any row: ONE row per [RESTAGE_PACE_MS] in all (AF.8, the contract's wording). */
-    private val lastAnyWriteMs: Long get() = books.lastAnyWriteMs
+    /** When each row was last written, by its slot ([RESTAGE_PACE_MS] counts from it), and the last write of any row. */
+    private var rowWriteMs = LongArray(0)
+    private var lastWriteMs = NEVER
     private var verifyNext = 0
     private var verifyAtMs = 0L
     /** Paints of the full staging that met characters the atlas did not hold yet (the atlas goes first), this attempt. */
@@ -197,7 +197,7 @@ internal class ListBinding(
         reprogram = null
         keys = keysNow.toTypedArray()
         dirty = BooleanArray(ms.rows); owed = BooleanArray(ms.rows)
-        owedSinceMs = LongArray(ms.rows)
+        owedSinceMs = LongArray(ms.rows); rowWriteMs = LongArray(ms.rows) { NEVER }
         verifyNext = 0
         verifyAtMs = nowMs + VERIFY_PACE_MS
         paints = 0
@@ -213,7 +213,7 @@ internal class ListBinding(
         books.gone(mark)
         staging = null; records = emptyList(); list = null; patches.clear(); withdrawnFor = null; reprogram = null
         keys = emptyArray()
-        dirty = BooleanArray(0); owed = BooleanArray(0); owedSinceMs = LongArray(0)
+        dirty = BooleanArray(0); owed = BooleanArray(0); owedSinceMs = LongArray(0); rowWriteMs = LongArray(0)
         paints = 0
         return out
     }
@@ -260,13 +260,20 @@ internal class ListBinding(
     /** A repaint of [row] found them changed: a re-stage is owed (since [nowMs], if it was not already). */
     fun changed(row: Int, nowMs: Long = System.currentTimeMillis()) { dirty[row] = false; if (!owed[row]) owedSinceMs[row] = nowMs; owed[row] = true }
 
-    /** The owed row to write at [nowMs], or null: ONE re-stage per [RESTAGE_PACE_MS] in all, the row owed longest first
-     *  (`FIRMWARE.md` §6.7 P9 "one row per 5 s"); [dueInMs] says when one is. */
-    fun nextOwed(nowMs: Long): Int? = if (nowMs < lastAnyWriteMs + RESTAGE_PACE_MS || patches.any { p -> !p.released } || reprogram != null) null
-        else owed.indices.filter { owed[it] }.minByOrNull { owedSinceMs[it] }
+    /** The write row [row]'s pace counts from: its own last one. Below ladder stage 5 Main's is the only bound list and its messages stay as
+     *  they were: there it is the last write of any row. */
+    private fun paceFrom(row: Int): Long = if (staging?.stage5 == true) rowWriteMs[row] else lastWriteMs
+    /** The owed rows a write may take when their pace ends. None while a write is not yet acknowledged or a re-make of the pans is under way
+     *  (each ends with a flush, which pumps again); not a row whose last write is not yet counted (its registry key is that write's). */
+    private fun writable(): List<Int> = if (patches.any { p -> !p.released } || reprogram != null) emptyList()
+        else owed.indices.filter { owed[it] && patches.none { p -> p.row == it } }
 
-    fun dueInMs(nowMs: Long): Long? = if (owed.indices.none { owed[it] }) null
-        else (lastAnyWriteMs + RESTAGE_PACE_MS - nowMs).coerceAtLeast(0L)
+    /** The owed row to write at [nowMs], or null: a row is written again no sooner than [RESTAGE_PACE_MS] after its own last write
+     *  (`FIRMWARE.md` §6.7 P9), the row owed longest first; [dueInMs] says when the next one is. */
+    fun nextOwed(nowMs: Long): Int? = writable().filter { nowMs >= paceFrom(it) + RESTAGE_PACE_MS }.minByOrNull { owedSinceMs[it] }
+
+    /** How long until [nextOwed] has a row: the earliest of the rows owed; null with none. */
+    fun dueInMs(nowMs: Long): Long? = writable().minOfOrNull { (paceFrom(it) + RESTAGE_PACE_MS - nowMs).coerceAtLeast(0L) }
     fun verifyInMs(nowMs: Long): Long? = if (staging == null) null else (verifyAtMs - nowMs).coerceAtLeast(0L)
 
     /** The staging's period in force changed — the same list (mark, items, programs) with its entries at
@@ -288,7 +295,7 @@ internal class ListBinding(
         if (withdrawnFor == r.row) withdrawnFor = null
         patches += Patch(r.row, rec, r)
         owed[r.row] = false; dirty[r.row] = false
-        books.lastAnyWriteMs = nowMs
+        rowWriteMs[r.row] = nowMs; lastWriteMs = nowMs
         books.restagedBytes += r.bytes
         books.restageCount++
     }
@@ -341,8 +348,9 @@ internal class ListBinding(
     fun rebased(r: ListStaging.Restage.Changed, rec: StagedRecord, nowMs: Long) {
         staging!!.apply(r)
         patches += Patch(REBASE, rec, r)
-        for ((k, _) in r.rowRecs) if (k < owed.size) same(k)
-        books.lastAnyWriteMs = nowMs
+        // a slot it wrote holds another row now, written now; the slots it kept keep their rows and their times
+        for ((k, _) in r.rowRecs) if (k < owed.size) { same(k); rowWriteMs[k] = nowMs }
+        lastWriteMs = nowMs
         books.restagedBytes += r.bytes
         books.rebases++
     }
@@ -355,9 +363,11 @@ internal class ListBinding(
     fun sameWhileWithdrawn(row: Int) { same(row); if (withdrawnFor == row) withdrawnFor = null }
 
     companion object {
-        /** One re-stage, of any row, at most this often (`FIRMWARE.md` §6.7 P9: one row per 5 s — a row
-         *  older than Main's truth costs nothing but its cell's repaint after the COMMIT); the trial reads the bytes. */
+        /** A row is written again no sooner than this after its own last write (`FIRMWARE.md` §6.7 P9): a row that changes by
+         *  itself would else keep its list withdrawn. The trial reads the bytes. */
         const val RESTAGE_PACE_MS = 5_000L
+        /** No write yet: long past, and far enough from the type's end to add a pace to. */
+        private const val NEVER = Long.MIN_VALUE / 2
         /** One row's pictures painted again this often while Main is in front and staged — what a row's key does not
          *  carry (a theme icon that resolved, a face) is found within one round of the rows. */
         const val VERIFY_PACE_MS = 5_000L

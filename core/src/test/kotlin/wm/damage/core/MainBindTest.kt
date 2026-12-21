@@ -193,25 +193,59 @@ class MainBindTest {
         }
     }
 
-    /** Decisions AF.8: ONE re-stage per pace in all — the row owed longest first, the next one a whole pace later. */
-    @Test
-    fun oneReStagePerPaceInAllTheStalestFirst_AF8() {
+    /** One list's owed rows, as the shell books them: [stage5] the staging's form; row [first] written at 10 s. */
+    private class Owed(stage5: Boolean) {
         val rows = MainLocalCheck.sampleRows()
         val rig = MainLocalCheck.MainRig(BoxFace, 352, rows)
-        val ms = rig.staging(CfwModes.CACHE2_MAX, CfwModes.mainRegion(CfwModes.CACHE2_MAX, false))
+        val ms = rig.staging(CfwModes.CACHE2_MAX, CfwModes.mainRegion(CfwModes.CACHE2_MAX, true), stage5 = stage5)
         val b = wm.damage.core.shell.ListBinding()
-        val keys = { List(ms.rows) { rig.surface.rowKey(it) } }
-        b.begin(ms, emptyList(), keys(), 0L)
-        val tor = rows.indexOfFirst { it.id == "torrents" }; val mus = rows.indexOfFirst { it.id == "music" }
-        rows[tor].s = rows[tor].s.copy(detail = "iso 9%"); rows[mus].s = rows[mus].s.copy(detail = "Low Tide · q 6/12")
-        b.keysChanged(keys())
-        b.changed(tor, 2_000L); b.changed(mus, 1_000L)                 // Music owed longer
-        assertEquals(mus, b.nextOwed(10_000L), "the stalest first")
-        val r = ms.restage(mus, rig.view, rig.kit, { _, f -> f() }) as ListStaging.Restage.Changed
-        b.submitted(r, StagedRecord(ListStageKey(ms, 1000 + mus, "re-stage"), Gray8(1, 1), ByteArray(4)), 10_000L)
-        b.releaseIfDue(b.patches.single(), acked = true, burstOpen = false)
-        assertNull(b.nextOwed(14_000L), "the other row waits for the pace in all, not its own")
-        assertEquals(tor, b.nextOwed(15_000L), "then the next")
+        val tor = rows.indexOfFirst { it.id == "torrents" }
+        val mus = rows.indexOfFirst { it.id == "music" }
+        init {
+            b.begin(ms, emptyList(), List(ms.rows) { rig.surface.rowKey(it) }, 0L)
+            change(tor, "iso 9%", 2_000L); change(mus, "Low Tide · q 6/12", 1_000L)                 // Music owed longer
+        }
+        fun change(row: Int, detail: String, atMs: Long) { rows[row].s = rows[row].s.copy(detail = detail); b.changed(row, atMs) }
+        /** [row] written and acknowledged at [atMs]; [counted]: its count has come too. */
+        fun written(row: Int, atMs: Long, counted: Boolean) {
+            val r = ms.restage(row, rig.view, rig.kit, { _, f -> f() }) as ListStaging.Restage.Changed
+            b.submitted(r, StagedRecord(ListStageKey(ms, 1000 + row, "re-stage"), Gray8(1, 1), ByteArray(4)), atMs)
+            assertNull(b.nextOwed(atMs + 60_000), "nothing beside a write on its way")
+            assertNull(b.dueInMs(atMs + 60_000), "and no wake asked for: its acknowledgement pumps")
+            val p = b.patches.single { it.row == row }
+            b.releaseIfDue(p, acked = true, burstOpen = false)
+            if (counted) b.patchCounted(p)
+        }
+    }
+
+    /** `FIRMWARE.md` §6.7 P9: each row at its own pace, the row owed longest first — a row not written before waits for no other's
+     *  write, and one written is due a pace after its own; a row whose last write is not yet counted waits for that count. */
+    @Test
+    fun eachRowIsWrittenAtItsOwnPaceTheStalestFirst() {
+        val o = Owed(stage5 = true); val b = o.b
+        assertEquals(o.mus, b.nextOwed(10_000L), "the stalest first")
+        o.written(o.mus, 10_000L, counted = false)
+        assertEquals(o.tor, b.nextOwed(10_001L), "the other row at once: its own last write is long ago")
+        assertEquals(0L, b.dueInMs(10_001L))
+        o.written(o.tor, 10_100L, counted = true)
+        o.change(o.mus, "Low Tide · q 7/12", 10_200L); o.change(o.tor, "iso 10%", 10_300L)
+        assertNull(b.nextOwed(14_999L), "a row written waits for its own pace")
+        assertNull(b.nextOwed(15_000L), "and for its last write's count")
+        assertEquals(100L, b.dueInMs(15_000L), "the next is Torrents', a pace after its own write")
+        assertEquals(o.tor, b.nextOwed(15_100L))
+        b.patchCounted(b.patches.single { it.row == o.mus })
+        assertEquals(o.mus, b.nextOwed(15_100L), "counted: Music, owed longer")
+    }
+
+    /** Below ladder stage 5 Main's list goes as it did: a row waits for the pace after the last write of any row. */
+    @Test
+    fun belowStage5ARowWaitsForThePaceAfterTheLastWriteOfAny() {
+        val o = Owed(stage5 = false); val b = o.b
+        assertEquals(o.mus, b.nextOwed(10_000L), "the stalest first")
+        o.written(o.mus, 10_000L, counted = true)
+        assertNull(b.nextOwed(14_999L), "the other row waits for the pace in all, not its own")
+        assertEquals(1L, b.dueInMs(14_999L))
+        assertEquals(o.tor, b.nextOwed(15_000L), "then the next")
     }
 
     /** A strip row's segment decodes to exactly its levels at every length from its natural one to well past the slack,

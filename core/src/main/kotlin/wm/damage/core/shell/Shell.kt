@@ -2935,7 +2935,7 @@ class Shell(
             }
             // every row compared drawing otherwise is another list under
             // the same key (the title is no part of it) — the poll drops the staging and the next is a new one with a new
-            // mark ([notKept]), not a re-stage of a row per 5 s
+            // mark ([notKept]), not every row's re-stage
             // once per view — a second time with no other view staged between, it is a live list: its rows,
             // each marked above, go one at a time and the staging and its mark are kept
             if (ms != null && compared > 0 && differ == compared && allChanged !== ms && f.id != cur.allChangedFor) { allChanged = ms; allChangedWhat = "every row"; cur.allChangedFor = f.id; post(Msg.Pump) }
@@ -3424,15 +3424,21 @@ class Shell(
         // behind the clock only the base staging goes — no row painted again or re-staged while the list's
         // window is not in front (P9), and no wake is asked for them: the wake's compose compares the rows' keys
         if (listBehindClock()) return false
+        // a list back under another title is no one's rows yet: the compose that compares it says whose
+        if (this === windowList && windowList.cur.other) return false
         if (this === windowList) windowList.rebaseStep(st, ms)?.let { return it }
         b.verifyDue(now)
         b.nextDirty()?.let { row -> return listBindRow(st, ms, row, write = false, now) }
         // a withdrawn list's strip write, in a pump after the one that withdrew it (the rules' CLEAR went between)
         // a re-stage's first piece too waits while a motion of the list may still draw (its later ones: `mayGo`)
         b.withdrawnFor?.let { row -> return if (listBindPumps > b.withdrawnAtPump && !listMotionMayDraw()) listBindRow(st, ms, row, write = true, now) else false }
-        if (!listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }
-        if (listBindReprogram(st, ms)) return true
-        listOfNotNull(b.dueInMs(now), b.verifyInMs(now)).minOrNull()?.let { wait ->
+        // another motion asked: its pans go before any further row (they wait until every row written is counted, and rows that change by
+        // themselves, each at its own pace, would leave no such moment). Below ladder stage 5 the rows go first
+        val pansFirst = ms.stage5 && b.reprogram == null && ms.motion != motionInForce()
+        if (pansFirst && listBindReprogram(st, ms)) return true
+        if (!pansFirst && !listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }
+        if (!pansFirst && listBindReprogram(st, ms)) return true
+        listOfNotNull(b.dueInMs(now).takeIf { !pansFirst }, b.verifyInMs(now)).minOrNull()?.let { wait ->
             if (listBindWakeAtMs <= now || now + wait < listBindWakeAtMs) { listBindWakeAtMs = now + wait; pumpAfter(wait) }
         }
         return false
