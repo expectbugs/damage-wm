@@ -398,7 +398,9 @@ phone's working copy and queue — pull the phone's journal before, `python3 too
   music playing on Damage's own player; off by default — only on a build that reports bit 13; elsewhere a stored 7 arms
   6). Set by hand only: the replica WebSocket's
   `{"t":"probe","name":"c1","value":"N"}`; it changes the STORED stage, and the next session start arms it (rest on,
-  then off, starts one). A lens reset after an arming steps the stage down by itself and says so (`holdback`).
+  then off, starts one). A lens reset after an arming steps the stage down by itself and says so (`holdback`): RIGHT's
+  by its uptime, LEFT's by its link's end when the next start comes under 60 s after it. The glasses out of the phone's
+  reach for longer cost nothing; the `keeper` note of that start says "an absence, not a restart" with the seconds.
 - **The session's cache size** is the stored last one after an app install or restart; it rises to the
   stage's 256 KiB only at a start after about 103 s with no lease renewal — in daily use the first start after a
   night in the case.
