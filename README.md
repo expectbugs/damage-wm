@@ -13,7 +13,7 @@ own interface on it.
 last frame (the X11 DAMAGE extension). Batching a frame's damage into one Bluetooth message
 instead of one per region is the whole thesis: the round-trip cost is per message, not per region.
 
-## Status (2026-12-19)
+## Status (2026-12-21)
 
 **Built and in daily use since 2026-08-31** (on the author's glasses since first light, 2026-08-30):
 - **The phone APK** drives the glasses: the radio and the shell.
@@ -29,39 +29,34 @@ instead of one per region is the whole thesis: the round-trip cost is per messag
   phone keeps a working copy (`CONTRACT.md`).
 - **A Damage build of the custom firmware** (`~/damage-cfw`, GPL-3.0, its own repository; `FORK.md`) on both
   lenses: telemetry, a self-test, the drawing contract v2 — per-lens cached draws, fills, clips, a partial panel
-  refresh, LE 2M (`FIRMWARE.md` §3, §4) — and, from builds C1–C3, motion programs the glasses play on their own
-  clock, local ring input and the transition effects (`FIRMWARE.md` §5–§7; the animation plan is `MOTION.md` §7).
+  refresh, LE 2M (`FIRMWARE.md` §3, §4); from builds C1–C3, motion programs the glasses play on their own
+  clock, local ring input and the transition effects (§5–§7); and since 2026-12-20 text rows the glasses draw
+  themselves, a beat pulse of the panel's brightness (§8), melting, burning, squeezing and falling pictures (§12) and a
+  fading trail (§14). The animation plan is `MOTION.md` §7.
 - **Since APK 0.85 (2026-11-27):** every window's state on the PC's record (Music, Games and Settings joined it; the
   old phone–PC sync is removed), a Settings page and a health view, and at ladder stage 5 a window's own list, the
   switcher's wheel, Matrix and Scramble as Main's scroll effects and Music's progress bar and Scope played by the
   glasses.
-- **Since APK 0.87 (2026-12-14, the PC and the phone):** the popover family's modal stack, its dim, the one confirm
-  and decks; The Batman and CRT off/on transitions; Music's lyric Wipe; Tmux's scrollback on the kernel's slide; the
-  simulator's side of the next firmware's effects (`FIRMWARE.md` §12); and the phone's side of the fork's C4 build,
-  text rows drawn by the glasses on every list (ladder stage 6) and a Global beat pulse (stage 7), which wait for C4's
-  flash and his word to arm them.
+- **Since APK 0.87 (2026-12-14):** the popover family's modal stack, its dim, the one confirm and decks; The Batman and
+  CRT off/on transitions; Music's lyric Wipe; Tmux's scrollback on the kernel's slide.
+- **Since APK 0.88 (2026-12-20, the PC and the phone, with the firmware above):**
+  - every list drawn by the glasses from text rows (ladder stage 6), a window's scrolled document with its figures
+    (Reader, Files' text, Games' character sheet, Torrents' release page, Music's track info), Tmux's history and its
+    live pane while the pane is quiet;
+  - a Global beat pulse (stage 7), whole swells only and never two starting less than a third of a second apart;
+  - Melt, Wobble, Fire, Squeeze-pop and Shatter as transitions, and the `Trails` row, a fading backdrop behind the
+    scroll effects;
+  - Music's Bars, Mirror bars, Meter and Pulse visualizers and three of its own, Depth spectrum, Rain in tempo and
+    Speaker ring, as programs the glasses play;
+  - an ask answered on the glasses, its rows bound there; a card or an ask from a Claude Code session on the PC, the
+    card opened from its notice and drawing a chart and pictures, the `Claude` Settings category and Files' `Claude`
+    location; the `Popover width` rows; every popover box priced on the simulator (`POPOVER.md` §3.9);
+  - the phone's radio waits at a link stop ending on the lens's link-down report as well as on the answer.
 
-**Built, not yet on the author's devices** (on `main` past 0.87; [`REMINDER.md`](REMINDER.md)): an ask answered on the
-glasses (the popover family's stage P5); a card or an ask from a Claude Code session on the PC, the card opened from
-its notice on the glasses and drawing a chart and pictures, the `Claude` Settings category and Files' `Claude`
-location, and a notch inside such a box sent as one copy and a fill, a picture's landed lines kept through it (stage
-P6); the `Popover width` rows and a notice header that always fits (stage P7w); every popover box priced on the
-simulator against `POPOVER.md` §3.9 (`desktop --popover-check`, stage P7); Music's Bars, Mirror bars, Meter and Pulse
-visualizers and three of its own, Depth spectrum, Rain in tempo and Speaker ring (stage MUS V2), as programs the
-glasses play; Global Pulse with whole swells only, never two starting less than a third
-of a second apart (stage K5S); a cached rect's growth stopped at a nearer plane's lens boxes, which lowers a card's
-close over its ask (stage P7d); a cure for the Tmux provider's start order; an ask's rows bound on the glasses at
-ladder stage 6 (stages P8a, P8b); Melt, Wobble, Fire and Squeeze-pop as transitions, offered only where the glasses
-report their capability bits (stage AK1b-2), and the `Trails` row, a fading backdrop behind the scroll effects (bit
-20), on a scrolled document's pan too (stage TRD); the fall (bit 17) in the PC's model of the glasses' drawing
-engine (stage AK2a) and Shatter, a transition played on it, offered only where the glasses report bits 14 and 17,
-which none does yet (stage AK2b); a window's scrolled document (Reader, Files' text, Games' character sheet, Torrents'
-release page, Music's track info) drawn by the glasses from text rows at stage 6 (stage S2), its figures staged there
-too, the coarse picture first (stage S3), Tmux's history (stage S4a) and its live pane while the pane is quiet
-(stage S4b); the phone's radio waits at a link stop
-ending on the lens's link-down report as well as on the answer (stage KPR-1); small cures to the music check and to
-how a held alert's release after quiet hours is said and journaled. The code cleanup is finished
-and changed nothing the glasses show (its record: [`archive/CLEANUP.md`](archive/CLEANUP.md)).
+**Built ahead of the author's devices** ([`REMINDER.md`](REMINDER.md)): the drawing pieces behind the next animations
+(`FIRMWARE.md` §13) — glowing specks, in the PC's model of the glasses' drawing engine and on a branch of the firmware
+fork, and anti-aliased lines, on the fork alone. No effect plays them yet. The code cleanup is finished and changed
+nothing the glasses show (its record: [`archive/CLEANUP.md`](archive/CLEANUP.md)).
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md), The order from here (ruled 2026-11-29): first
 the glasses kit redraws every window on the new firmware, to the state of a showoff video; then the remaining glasses
