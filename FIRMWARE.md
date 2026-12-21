@@ -14,8 +14,10 @@ simulator or the vectors.
 extension: DamageCaps, telemetry, flags, the presented notify, cache-keep, the self-test), §4 (Phase 2), §5 (C1), §6
 (C2) and §7 (C3) are built on both sides (the fork's C and the simulator, compared by §9's vectors); each section's
 header names its build's record in `HANDOFF.md`. §8.3–§8.12 are C4's contract (text rows and Global Pulse, written
-2026-11-30, not yet built); §8.1 and §8.2 are drafts, not in C4. §12–§14 (placed between §8 and §9) are the contract for the animations' three engine
-families — reshaping, fire and shards; specks and lines; the row effects — written 2026-12-01, not built. What the glasses run and which stage is armed: `REMINDER.md`. The boot count stays withdrawn (§11).
+2026-11-30, built on both sides); §8.1 and §8.2 are drafts, not in C4. §12–§14 (placed between §8 and §9) are the contract for the animations' three engine
+families, written 2026-12-01: §12, reshaping, fire and shards, and §14's decay (bit 20) are built on both sides,
+flashed on both lenses with C4's on 2026-12-20 (features `0x13fdff`); §13, specks and lines, is built and not flashed
+(TILES on both sides, LINES on the fork alone); the rest of §14, the row effects, is not built. What the glasses run and which stage is armed: `REMINDER.md`. The boot count stays withdrawn (§11).
 **Only the RIGHT lens can send** (`CLAIMS.md`): every reply and notify is
 RIGHT's; the left lens's state is inferred from the same writes. CACHE_KEEP stays unarmed (the atlas skip is the
 phone's bounded one, §3). A section marked *draft* may change until its phase's test stop passes; after that it
@@ -35,9 +37,9 @@ changes only with a contract-version bump.
   (bit 0 telemetry, bit 1 flags, bit 2 the presented notify, bit 3 cache-keep, bit 4 the self-test;
   later bits are added with their features; the C1 candidate reports `0x1ff`, §5.1; bit 10 local input, §6.8;
   bit 11 the effects build, §7.9 — a C3 build reports `0xdff`, bit 9 still out; bit 12 text rows and bit 13 Pulse, §8.7
-  — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze and 16 BURN, §12.10, and bit 20 decay, §14.9, built in
-  the fork's candidate; bit 17 the fall, §12.10, built on a branch of the fork of its own (`0x13fdff`), not in the
-  candidate; contract, not built: bits 18 TILES and 19 LINES, §13.10, and bits
+  — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze, 16 BURN and 17 the fall, §12.10, and bit 20 decay,
+  §14.9: C4 with these five reports `0x13fdff` (flashed 2026-12-20); bits 18 TILES and 19 LINES, §13.10, built on branches of the fork
+  after it; contract, not built: bits
   21 `flap`, 22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
   every one reports `0x1fffdff`). A response without
   field 110 is upstream g2flash. Nothing is ever gated on a token that could be dropped for space
@@ -644,7 +646,8 @@ on both lenses (the meeting's row 11).
   entry by entry, in the message's order: before an entry is written, every open instance whose read ranges that entry
   meets is closed, lowest slot first, and a closed instance takes its notify sequence number at that moment — two
   instances closed by one message are therefore numbered in the order of the entries that closed them. Their bodies
-  are sent as §5.8 says. An instance has two read ranges:
+  are sent as §5.8 says. Such a close presents nothing: the panel stays as it was last drawn until the next present. An
+  instance has two read ranges:
   `[lowest, highest)` over its program record (its `length`), every v2 image record it names (from `off` to the end of
   its RLE stream, as the validator's walk finds it) and every easing table (`2 + 2n`); and its capture range. The
   phone's model computes the same two and keeps a program's records and tables together, so the first stays tight; a
@@ -2949,9 +2952,9 @@ started by the tap on the glasses (§6.12) · popover-tier verbs · a gate take 
 to stock's scroll adapter (a notch inside the rubber band has no scroll message, V `0x0049628E`–`0x004962D8`; the phone
 counts it, G3) · the failed try's wait (unchanged).
 
-## 8. C4: text rows and Global Pulse (contract 2026-11-30), and the drafts
+## 8. C4: text rows and Global Pulse (contract 2026-11-30, flashed on both lenses 2026-12-20), and the drafts
 
-C4 is the fork's next build (Adam's go, 2026-11-30, `private/build087/decisions.md` D7; the plan
+C4 is the fork's build after C3 (Adam's go, 2026-11-30, `private/build087/decisions.md` D7; the plan
 `private/build087/C4-spec.md`, the text-row design `private/c3-design/TX-spec.md`). Its contract is §8.3–§8.12: **ROWS**
 (GLYPHS kind 2: lists drawn as text rows by the glasses, with Scramble's two roles), **the tighter glyph walk** (the
 same pixels, fewer operations) and **Global Pulse** (mode 26 sub 9: the panel's brightness swelled or dipped on the
@@ -3335,7 +3338,7 @@ the wake they give, which computes it again.
 row and column as counters and passes the rows above the clip's top by counting pixels, with no per-piece work. **The
 pixels are C3's:** every vector answers byte-identically, and a host differential compares the two walks on every
 vector's glyph draws and on random glyphs, clips, offsets and LUTs. It serves CELLS, RAIN and ROWS alike. Its gain is
-not modeled (the MCU's clock is unread): the probe's re-run after the flash measures it (B0–B5; X_text reads the new
+not modeled (the MCU's clock is unread): the probe's re-run on a C4 image measures it (B0–B5; X_text reads the new
 walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
 
 **Costs** (M = M0 on his glasses at 352; I = modeled; `C4-spec.md` §1, `private/build087/work-C0/rows_budget.py`):
@@ -3662,7 +3665,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
-## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble, Fire and Squeeze-pop; bit 17 modeled on the phone and played there as Shatter, built on a branch of the fork of its own (features `0x13fdff`), not in the candidate)
+## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–17 built, modeled on the phone and flashed on both lenses 2026-12-20 (features `0x13fdff`), played as Melt, Wobble, Fire, Squeeze-pop and Shatter)
 
 §12 is the contract for the first engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B1-spec.md` §1–§2.5 and `ANIM-A-spec.md` §2.3): Melt, Wobble, Fire,
@@ -4136,8 +4139,8 @@ one does, so it draws the same pixels. BURN's h is held in 32 bits (at most 69,6
 
 Model 3's row is measured on the fork's build with bit 17 (its two reviews; the host build at `-O2`); the other rows
 are modeled. All inside `ANIM-B1-spec.md` §1's ceiling (code ≤ 24 KB, context ≤ +1.5 KB a lens, the paint path ≤ 1,100 B, every
-designed program ≥ 20 % under the cap, an act inside its slot). The heap's fields 8 and 28 are read before the sitting
-(D28). Field 34 per verb on the glasses decides the periods.
+designed program ≥ 20 % under the cap, an act inside its slot). The heap's fields 8 and 28 as read at the sitting of
+2026-12-20 (D28): `CLAIMS.md`, Measured on glass. Field 34 per verb on the glasses decides the periods.
 
 ### 12.16 Not built
 
@@ -4149,7 +4152,7 @@ exists, §7.1); rotating, tumbling or free-polygon shards; FLOW, BURN or model 3
 programs stay absolute); a RETARGET of any of them; a firmware curve table (every curve is the phone's, in the program's
 bytes); a flag bit, telemetry field, reason or ladder stage for §12.
 
-## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; TILES — bit 18's walk, grid, mask, schedule, tile pass and specks, §13.3–§13.7 — modeled on the phone, its inputs filled by the fork's bit-18 host build and committed; LINES not built)
+## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; TILES — bit 18's walk, grid, mask, schedule, tile pass and specks, §13.3–§13.7 — modeled on the phone, its inputs filled by the fork's bit-18 host build and committed; LINES, bit 19, built on the fork alone; neither flashed)
 
 §13 is the contract for the second engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B2-spec.md` §2, §4, §5): Swarm, Dust, Hologram, Vector 3D, Hyperspace,
@@ -4184,8 +4187,11 @@ headroom of the `anim2` image, read on the PC). §13.12's examples are not norma
 division); a hash is §7.6's (u32, wrapping) and "mod" of a hash is §7.6's unsigned remainder. Angles are in 1/1024 turn
 and are taken mod 1024 (`& 1023` of the 64-bit value). **Positions** are in 1/16 px relative to the track's area origin
 (l, t) on this lens — the pixel (X, Y) of the panel has its centre at (16·(X − l) + 8, 16·(Y − t) + 8) — and every
-position is clamped to −2^24..2^24 when it is formed. A C that proves a 32-bit form exact may use it: the pixels are
-the text's.
+position is clamped to −2^24..2^24 when it is formed. A position is formed where the text gives a point by a formula —
+for the lines an endpoint, MESH's projected points, BOLT's nodes and branch ends; an offset added at the draw (BOLT's
+halo of ±16, the depth's shift, bd) forms no new one and is not clamped again. A C that proves a 32-bit form exact may
+use it: the pixels are the text's. The 64-bit quotients (the line's g, a projected point's two) are the text's values
+as well, and the fork takes them from one routine that its host build and its image both run.
 
 **The sine table** (in the image of a build with bit 18 or 19, §13.10; 514 B, Q14 s16): **S[i] = ⌊16,384·sin(π·i
 / 512) + ½⌋**, i = 0..256 — S[0] = 0, S[1] = 101, S[2] = 201, S[128] = 11,585, S[171] = 14,206, S[256] = 16,384.
@@ -4365,7 +4371,7 @@ bit 7 only. **Absolute:** every pixel it writes is a function of its record, par
 version-2 program — played or bound, OWN or not; it is not in place and does not paint its whole area (a level backdrop
 makes it a track that does); its lines max-blend onto what the earlier tracks of the step left. A LINES track that meets
 an in-place track's area is 12, waiting out its move or not (§12.8): it never repaints what it drew. TILES' overlay is
-TILES' own. Its clock is j; a
+TILES' own. A LINES track's clock is j, and through its WAITs it follows §5.4; a
 RETARGET of an instance with a LINES track is 12 (§7.2's shape rule); END paints its state at step T with this renderer,
 as GLYPHS' (§7.2). Its lines count visits against the record's **vb** (16·vb a step).
 
@@ -4384,7 +4390,8 @@ of ψ = tilt: X1 = (X·cθ + Z·sθ + 8192) >> 14, Z1 = (Z·cθ − X·sθ + 819
 (Y·sψ + Z1·cψ + 8192) >> 14; Xs = (X1·s + 128) >> 8, Ys = (Y2·s + 128) >> 8, Zs = (Z2·s + 128) >> 8; **Zc = Zs + dist**.
 **Each lens projects from its own eye:** Xe = Xs + eye on the left lens, Xs − eye on the right; the point lies at
 **(16·X(j) + 8 + (16·f·Xe) / Zc, 16·Y(j) + 8 + (16·f·Ys) / Zc)** — true stereo by horizontal offsets alone, one model.
-A point with **Zc < near** is behind: every line that uses it is skipped. **The lines**, in this order: CONTOURS, loop
+A point with **Zc < near** is behind: every line that uses it is skipped. **The lines**, in this order (it decides
+which of them `vb` leaves undrawn): CONTOURS, loop
 by loop, with the front points F_i = (x_i, y_i, −depth) and back points B_i = (x_i, y_i, +depth), for i = 0..n − 1: F_i →
 F_(i+1 mod n); with depth > 0 then B_i → B_(i+1 mod n), and, when cstep ≥ 1 and i mod cstep = 0, F_i → B_i (with depth 0
 the front loop alone). EDGES: edge k = 0..ne − 1 from vertex a to vertex b. Each at level ℓ. No point buffer: a loop is walked
@@ -4408,7 +4415,8 @@ once, each point projected once and carried to the next line; an EDGES line proj
 
 **The overlay** (TILES' `ov`). A 40-B version-2 segment (§7.2's layout) in the cache: verb 10, its steps, ease, table,
 pref0 and pref1 all 0, every other field a LINES segment's — every rule on it 5 at the TILES walk (nothing substitutes
-into it, so its eased ranges are decided over TILES' j = 0..n there). It is drawn after the specks, at TILES' j with
+into it, so its eased ranges are decided over TILES' j = 0..n there: it has no j of its own, and a value out of range at
+any of them refuses the tile record, 5). It is drawn after the specks, at TILES' j with
 TILES' e = E[j] over TILES' n: its eased values run from its own start values to its end values and may fall (lvl1
 below lvl0: Lightning's strike, §13.12); its clock is TILES' τ (a flicker runs on across the halves); σ its own h0 (opt
 bit 7 mixes the tag); its anchor relative to TILES' area on this lens (xR on a per-lens TILES track); its pixels skip
@@ -4441,6 +4449,9 @@ LINES is taken wherever a version-2 verb is (a SET walks no named record). RETAR
 - **LINES: MESH 1,024 + 512·Np + 128·Ne + 20·16·vb**, Np the points projected a step (CONTOURS Σn, twice with depth > 0;
   EDGES 2·ne) and Ne the lines (CONTOURS 3·Σn with depth > 0, else Σn; EDGES ne) · **BOLT 1,024 + 256·Nb + 128·Ne +
   20·16·vb**, Nb = (2^d + 1) + br·(2^(d_b) + 1) and Ne = 3·(2^d + br·2^(d_b)).
+- **The 1,024** in LINES' two terms is §7.12's own, written out and not added a second time: a LINES track carries one.
+  An overlay carries one of its own beside its TILES track's, and its visits are charged at 24 u: it adds 1,024 +
+  512·Np + 128·Ne + 24·16·vb for a MESH, 1,024 + 256·Nb + 128·Ne + 24·16·vb for a BOLT.
 The rates (I, as §7.12's): 4 u a pixel of the area (the TAKE's read, the tile pass's copy or fill, the shadow's lit
 tests); 64 u a tile in each of the step's two passes over the tiles (its key, lift, land and keep); 192 u a speck's path (a
 streak's twice, Q(a_t) and Q(a), with its line's 128-u setup: 512 u); 10 u a pixel written a pixel at a time (GLOW's among them) and 2 u its standing test, so 12 u a speck pixel and 24 u a visit inside TILES,
@@ -4589,7 +4600,9 @@ amp 64, hl 4, Pr 4096 throughout, level 15 → 0, opt bit 7 (each notch's tag a 
 Every vector below carries the features words of the builds it can run on: a `v7-tiles-*` input and TILES' rows of the
 `v7-tl-*` files **`[0x17fdff]` alone** until a build with both bits exists, and LINES' vectors and rows that build's
 `0x1ffdff`; `make_vectors.py` adds those sets to every earlier vector, whose expectations come back byte-identical
-(nothing of §13 is reachable without its bits). Each is played at every step and, where it is in place, as a `"pair"`.
+(nothing of §13 is reachable without its bits). `v7-tiles-overlay` carries `[0x1ffdff]` alone, accepted overlays and
+their rules; an overlay on a build without bit 19 (5) is pinned at `[0x17fdff]` among TILES' record cases, with the
+streak's and the bolt column's. Each is played at every step and, where it is in place, as a `"pair"`.
 
 | vector | what it exercises |
 |---|---|
@@ -4651,7 +4664,10 @@ others' buffers, so it would keep C3's 864 B and §12's 1,280 B inside §13's 2,
 28, read before the sitting (D28), ask for those bytes. Inside `ANIM-B2-spec.md` §5's ceilings for the block (+20 KB),
 the paint path (≤ 1,400 B), the engine thread (0) and the region for the act and the resident blocks (≤ 7 KiB); the
 context passes its +3 KB a lens (read as 3,072 B): +4,816 B with TILES, 1,744 B over, and +5,152 B with both, 2,080 B
-over (modeled). Field 34 per verb on the glasses decides the periods.
+over (modeled). **The stack with both bits** (measured on the PC, `-fstack-usage` on the fork's build, by both reviews):
+the deepest path is 1,380 B of the 1,400 allowed, with `damage_tiles`' frame at 336 B and `damage_mesh`'s at 296 B, each
+over the table's ceiling for its piece (240 and 160 B); a further piece under the speck needs a split first. Field 34 per
+verb on the glasses decides the periods.
 
 ### 13.16 Not built
 
@@ -4664,7 +4680,7 @@ Lightning (D23); a run-time logo trace; TILES in a bound program (OWN only; boun
 either verb; Arc's bolt outside the band; one union of C3's, §12's and §13's call-scoped scratch (§13.15: the way back if
 the heap asks for the bytes); a flag bit, telemetry field, reason or ladder stage for §13.
 
-## 14. The row effects (contract 2026-12-01, the animations' third engine family; not built but for bit 20's decay, which the fork's candidate carries and the phone models and offers as Trails)
+## 14. The row effects (contract 2026-12-01, the animations' third engine family; not built but for bit 20's decay, which the phone models and offers as Trails, flashed on both lenses 2026-12-20)
 
 §14 is the contract for the row family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md` D23,
 D25, D28; the design `private/build087/ANIM-B1-spec.md` §2.6–§2.8 and `ANIM-B2-spec.md` §3's Shimmer and Dust scroll):
