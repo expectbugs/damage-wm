@@ -12,13 +12,17 @@ import wm.damage.core.motion.Motion.Backdrop
 import wm.damage.core.motion.Motion.Bolt
 import wm.damage.core.motion.Motion.Ease
 import wm.damage.core.motion.Motion.Mesh
+import wm.damage.core.motion.Motion.Overlay
+import wm.damage.core.motion.Motion.TileRecord
 import wm.damage.core.sim.MotionSim
+import wm.damage.core.sim.TilesSim
 import wm.damage.core.wire.DamageMsg
 
 /**
  * `FIRMWARE.md` §13.8 and §13.9 (DamageCaps bit 19): the DSL's LINES — both records and the segment laid out as §13.8
  * says, refused where the walk and the values refuse, its C equal to the model's (the third twin is `make_vectors.py`'s,
- * pinned by `v7-lines-budget`), and what it builds the model's walk takes, bit 18 armed or not.
+ * pinned by `v7-lines-budget`), and what it builds the model's walk takes, bit 18 armed or not; and TILES' streak, overlay
+ * and bolt column (§13.3, §13.5, §13.8), which need both bits, the same.
  */
 class LinesDslTest {
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xdff), 0x7c)
@@ -152,5 +156,100 @@ class LinesDslTest {
         assertTrue(built >= 500 && refusedByDsl >= 50, "built $built, refused $refusedByDsl")
     }
 
-    private fun model(lines: Boolean) = MotionSim(scaled = { true }, effects = { true }, flow = { true }, squeeze = { true }, burn = { true }, fall = { true }, lines = { lines })
+    // ------------------------------------------------------------------------------ TILES' streak, overlay and bolt column
+    private val TL = TilesSim.TAKE or TilesSim.LAND
+    private fun rec(schedule: Int = TilesSim.RANDOM, draw: Int = TilesSim.DOT, path: Int = TilesSim.FLOCK, flags: Int = TL, cx: Int = 0, cy: Int = 0, slag: Int = 0, vb: Int = 0,
+                    overlay: Overlay? = null, sb: Int = 0, tw: Int = 4, th: Int = 4, g: Int = 0) =
+        TileRecord(1900, tw, th, flags, schedule, path, draw, lift0 = 1, land0 = 3, cx = cx, cy = cy, slag = slag, vb = vb, sb = sb, g = g, overlay = overlay)
+    private fun boltOver(rec: Bolt = boltRec(), dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null, p0: Int = 0, p1: Int = 4096, lvl0: Int = 8, lvl1: Int = 15) =
+        Overlay.bolt(1950, rec, 320, 0, 300, 199, dx, dy, xR, dxR, p0, p1, lvl0, lvl1, seed = 0x4321, mixTag = true)
+
+    /** §13.8 the overlay: 40 B, verb 10, its steps, ease, table and prefs 0, named by `ov`; it and its record are tables of the
+     *  program, inside the first read range; a streak's slag and `vb` at their places. */
+    @Test
+    fun theDslLaysTheOverlayAndTheStreakOut_13_3_13_8() {
+        val o = boltOver(boltRec(3300), dx = 5, dy = -6, xR = 300, dxR = 7)
+        assertContentEquals(LinesSimTest.seg(1, n = 0, src = 3300, xL = 320, xR = 300, y = 0, dxL = 5, dxR = 7, dy = -6, lvl0 = 8, lvl1 = 15, w0 = 0, w1 = 4096, a0 = 300, a1 = 199, h0 = 0x4321, opt = 0x80), o.bytes, "a BOLT's")
+        val m = Overlay.mesh(1950, contours(), 320, 176, scale0 = 51, scale1 = 256, angle0 = -1024, angle1 = 1024, lvl0 = 15, lvl1 = 0)
+        assertContentEquals(LinesSimTest.seg(0, n = 0, src = 2000, xL = 320, xR = 320, y = 176, lvl0 = 15, lvl1 = 0, w0 = 51, w1 = 256, a0 = -1024, a1 = 1024, h0 = 0), m.bytes, "a MESH's")
+        val r = rec(draw = TilesSim.STREAK, slag = 9, vb = 0x1234, overlay = o)
+        assertEquals(listOf(9, 0x9E, 0x07, 0x34, 0x12), listOf(23, 26, 27, 30, 31).map { r.bytes[it].toInt() and 0xFF }, "slag, ov 1950 and vb")
+        val pl = Motion.program2(3000, fx, own = true) { track(area, Rect(120, 60, 300, 200), Backdrop.None) { tiles(r, 8) } }
+        for ((off4, b) in listOf(1900 to r.bytes, 1950 to o.bytes, 3300 to o.rec.bytes)) assertTrue(pl.tables.any { (at, t) -> at == off4 && t.contentEquals(b) }, "the table at $off4")
+        assertEquals(4 * 1900..4 * 3300 + 15, pl.firstRange(IntArray(4)), "from the tile record to the overlay's record")
+        assertEquals(4 * 1700, own { track(area, Backdrop.None) { tiles(rec(overlay = Overlay.bolt(1700, boltRec(1800), 1, 1, 9, 9)), 8) } }.firstRange(IntArray(4)).first, "from an overlay before it")
+    }
+
+    /** §13.3, §13.5, §13.8: what the walk refuses of the three (5), the DSL refuses; no parameter sets TILES' seed. */
+    @Test
+    fun theDslRefusesWhatTheWalkRefusesOfTheThree_13_3_13_8() {
+        fun refused(what: String, block: () -> Unit) { assertFailsWith<LintError>(what) { block() } }
+        for ((what, b) in listOf<Pair<String, () -> Any>>("a streak with slag 0" to { rec(draw = TilesSim.STREAK) }, "slag without one" to { rec(slag = 1) }, "vb without one" to { rec(vb = 1) },
+                "twinkle with a streak" to { rec(draw = TilesSim.STREAK, slag = 1, path = TilesSim.TWINKLE) }, "a bolt column alone" to { rec(TilesSim.BOLT_COLUMN) },
+                "over a MESH" to { rec(TilesSim.BOLT_COLUMN, overlay = Overlay.mesh(1950, contours(), 9, 9)) }, "over a start that moves" to { rec(TilesSim.BOLT_COLUMN, overlay = boltOver(dy = 1)) },
+                "a weight below 0" to { rec(TilesSim.BOLT_COLUMN, cx = -1, overlay = boltOver()) }, "an overlay past the cache" to { rec(overlay = Overlay.bolt(16_380, boltRec(), 1, 1, 1, 1)) },
+                "an overlay at 0xFFFF" to { Overlay.bolt(0xFFFF, boltRec(), 1, 1, 1, 1) }, "an x past s16" to { Overlay.bolt(1950, boltRec(), 40_000, 1, 1, 1) }))
+            refused(what) { b() }
+        fun play(r: TileRecord, perLens: Boolean = false) = Motion.program2(3000, fx, own = true) {
+            if (perLens) track(area, Rect(120, 60, 300, 200), Backdrop.None) { tiles(r, 8) } else track(area, Backdrop.None) { tiles(r, 8) } }
+        for ((what, o) in listOf("a level past 15" to boltOver(lvl1 = 16), "a progress past 4,096" to boltOver(p1 = 4097), "a scale past 8,192" to Overlay.mesh(1950, contours(), 9, 9, scale0 = 8193)))
+            refused(what) { play(rec(overlay = o)) }
+        play(rec(overlay = boltOver(lvl0 = 15, lvl1 = 0)))
+        refused("an xR on one rect set") { play(rec(overlay = boltOver(xR = 9))) }
+        play(rec(TilesSim.BOLT_COLUMN, cy = 9, overlay = boltOver(xR = 9)), perLens = true)
+        refused("a bolt column whose start moves on the right lens") { play(rec(TilesSim.BOLT_COLUMN, cy = 9, overlay = boltOver(xR = 9, dxR = 1)), perLens = true) }
+        refused("a parameter on TILES' seed") { own { track(area, Backdrop.None) { tiles(rec(), 8, prefs = listOf(Motion.Pref(0, Motion.Field.H0))) } } }
+    }
+
+    /** §13.9: the designed programs' largest halves — Vector 3D (the logo's 162 points in contours of depth, 4 × 4, vb 1,024) and
+     *  Lightning (d 5, three branches, GLOW, the bolt column, vb 256; 8 × 4 at 480), LAND counted — in both twins. */
+    @Test
+    fun theDesignedProgramsCosts_13_9() {
+        val logo = List(16) { l -> List(if (l < 2) 11 else 10) { it to l } }                     // 162 points in 16 loops
+        assertEquals(162, logo.sumOf { it.size })
+        for ((want, h, vector) in listOf(Triple(3_552_000L, 352, true), Triple(4_616_960L, 480, true), Triple(5_372_160L, 352, false), Triple(6_043_904L, 480, false))) {
+            val r = if (vector) rec(TilesSim.RADIAL, cx = 320, cy = 176, overlay = Overlay.mesh(1950, contours(loops = logo, vb = 1024, depth = 24, cstep = 4), 320, 176))
+                else rec(TilesSim.BOLT_COLUMN, cx = 8, cy = 64, flags = TL or TilesSim.GLOW, g = 4, tw = if (h == 480) 8 else 4, overlay = boltOver(boltRec(d = 5, br = 3, vb = 256)))
+            val p = Motion.program2(3000, fx, own = true, land = true) { track(Rect(0, 0, 640, h), Backdrop.None) { tiles(r, 18) } }
+            assertEquals(want, p.cost(), "${if (vector) "Vector 3D" else "Lightning"} at $h, the DSL's")
+            assertEquals(want, model(true, tiles = true).let { m -> m.cost(m.validate(cache(p), p.at, IntArray(4), MotionSim.Op.PLAY, armed = true) as MotionSim.Prog) }, "and the model's")
+        }
+    }
+
+    /** "The DSL never emits what the walk refuses" for TILES with the three: a seeded random set — what it builds the model's
+     *  walk takes on a build with both bits, with the DSL's C; without bit 19 the same bytes are 5. */
+    @Test
+    fun whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3() {
+        val r = java.util.Random(13_019)
+        fun v(lo: Int, hi: Int) = lo + r.nextInt(hi - lo + 1)
+        var built = 0; var refusedByDsl = 0; val bad = ArrayList<String>()
+        repeat(800) { i ->
+            val perLens = r.nextBoolean()
+            val prog = try {
+                val sched = v(0, 3); val streak = r.nextBoolean()
+                val moves = if (sched == 3 && r.nextInt(8) > 0) 0 else v(0, 9)
+                val xR = if (perLens) v(0, 300) else null; val dxR = if (perLens) moves else null
+                val over = if (r.nextInt(3) == 0) Overlay.mesh(1950, contours(depth = v(0, 9), cstep = v(0, 2), vb = v(0, 500)), v(0, 300), v(0, 200), v(-9, 9), v(-9, 9), xR, dxR, scale1 = v(0, 8400), lvl1 = v(0, 15), angle1 = v(-900, 900))
+                    else Overlay.bolt(1950, boltRec(d = v(1, 5), br = v(0, 3), vb = v(0, 500), bd = v(-16, 16)), v(0, 300), v(0, 200), v(0, 300), v(0, 200), moves, moves, xR, dxR, progress0 = v(0, 4200), lvl0 = v(0, 15), seed = v(0, 65_535), mixTag = r.nextBoolean())
+                val rec = rec(sched, if (streak) TilesSim.STREAK else TilesSim.DOT, v(0, 2), cx = if (sched == 0) 0 else v(-1, 90), cy = if (sched == 0) 0 else v(0, 90), slag = if (streak) v(0, 9) else 0, vb = if (streak) v(0, 900) else 0,
+                    sb = v(0, 900), overlay = if (sched == 3 || r.nextBoolean()) over else null, tw = listOf(4, 8)[v(0, 1)])
+                if (rec.overlay == null && !streak) return@repeat
+                Motion.program2(3000, fx, own = true, land = r.nextBoolean()) {
+                    if (perLens) track(area, Rect(2 * v(0, 150), 60, 300, 200), Backdrop.None) { tiles(rec, v(1, 12), seed = 7, density = 256) } else track(area, Backdrop.None) { tiles(rec, v(1, 12), seed = 7, density = 256) } }
+            } catch (e: LintError) { refusedByDsl++; return@repeat }
+            val m = model(true, tiles = true)
+            val walked = m.validate(cache(prog), prog.at, IntArray(4), MotionSim.Op.PLAY, armed = true)
+            if (walked !is MotionSim.Prog) { bad += "#$i: the walk refuses ($walked) what the DSL built"; return@repeat }
+            if (prog.cost() != m.cost(walked)) bad += "#$i: C ${prog.cost()} against the model's ${m.cost(walked)}"
+            model(false, tiles = true).validate(cache(prog), prog.at, IntArray(4), MotionSim.Op.PLAY, armed = true).let { if (it != -5) bad += "#$i: without bit 19 the walk answers $it, not 5" }
+            built++
+        }
+        println("LinesDslTest TILES set: built $built, refused by the DSL $refusedByDsl")
+        assertEquals(emptyList(), bad.take(20), "${bad.size} disagreements")
+        assertTrue(built >= 300 && refusedByDsl >= 50, "built $built, refused $refusedByDsl")
+    }
+
+    private fun cache(p: wm.damage.core.motion.MotionProgram) = ByteArray(16_000).also { c -> for ((o4, b) in p.records) b.copyInto(c, o4 * 4) }
+    private fun model(lines: Boolean, tiles: Boolean = false) = MotionSim(scaled = { true }, effects = { true }, flow = { true }, squeeze = { true }, burn = { true }, fall = { true },
+        tiles = { tiles }, lines = { lines })
 }

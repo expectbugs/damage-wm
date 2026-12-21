@@ -453,10 +453,17 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 s.profile = p
                 lo = minOf(lo, prof * 4); hi = maxOf(hi, prof * 4 + 2 + 2 * p.size)
             }
-            // §13.3 (bit 18): the tile record at `src`, inside the cache and well formed (5), in the first read range
+            // §13.3 (bit 18): the tile record at `src`, with what it names, inside the cache and well formed (5), in the first read range
             if (s.verb == TILES) {
-                s.tile = TilesSim.walk(cache, s.src * 4) ?: return null
+                val r = TilesSim.walk(cache, s.src * 4, lines(), t.perLens) ?: return null
+                s.tile = r
                 lo = minOf(lo, s.src * 4); hi = maxOf(hi, s.src * 4 + TilesSim.RECORD_BYTES)
+                // §13.8 (bit 19): the overlay's eased values are decided here over TILES' own E[0..n] (5: it has no step of its
+                // own); its segment and its record are in the read range too
+                r.overlay?.let { o ->
+                    if (LinesSim.rangeWhy(o.kind, o.lvl0, o.lvl1, o.w0, o.w1, easeE(s.ease, s.steps, s.tableE)) != null) return null
+                    lo = minOf(lo, r.ov * 4, o.src * 4); hi = maxOf(hi, r.ov * 4 + TilesSim.OVERLAY_BYTES, o.src * 4 + o.lines!!.bytes)
+                }
             }
             // §13.8 (bit 19): the MESH or BOLT record at `src`, likewise
             if (s.verb == LINES) {
@@ -1289,12 +1296,14 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                     val g = TilesSim.grid(area, rec.tw, rec.th)
                     if (b == 0 && rec.has(TilesSim.TAKE)) TilesSim.take(mask, buf, stride, area, g)
                     val sigma = seed(o, s); val tau = s.aux0.toLong() + j
-                    val sched = TilesSim.Schedule(rec, g, sigma)
+                    val sched = TilesSim.Schedule(rec, g, sigma, if (rec.schedule == TilesSim.BOLT_COLUMN) TilesSim.column(rec, g, seed(o, rec.overlay!!), left) else null)
                     val old = { p: Int -> TilesSim.oldLit(mask, rec, g, p) }
                     val standing = TilesSim.pass(buf, stride, shadow, area, g, rec, sched, tau, old)
                     // the stars' level lvl(j), eased as DRAW's (§13.3; the values keep it in 0..15, 12)
                     TilesSim.specks(buf, stride, shadow, area, g, rec, sched, sigma, tau, s.w0, s.w1, eased(s.lvl0, s.lvl1 - s.lvl0, s.e[j]),
                         !left, standing, old)
+                    // §13.8 (bit 19): then the overlay, at this step's E and τ
+                    rec.overlay?.let { TilesSim.overlay(buf, stride, area, g, rec, seed(o, it), tau, s.e[j], left, standing) }
                 }
                 // §13.8 (bit 19): over what the step's earlier tracks left, clipped to the area; the clock is j (§5.4 through the WAITs)
                 LINES -> LinesSim.draw(LinesSim.Pen(area, s.lines!!.vb, LinesSim.ink(buf, stride, area)), s, s.lines!!, v.x, v.y, v.lvl, v.e, j.toLong(),

@@ -241,7 +241,7 @@ class TilesSimTest {
     private data class Case(val what: String, val rec: ByteArray, val n: Int, val sigma: Int, val area: Rect = AREA, val tau0: Int = 0)
 
     /** §13.3–§13.6 from the text, over the picture [PIC] (the panel's and the shadow's) on one lens. */
-    internal class Oracle(val r: ByteArray, val area: Rect, val sigma: Int) {
+    internal class Oracle(val r: ByteArray, val area: Rect, val sigma: Int, val column: List<LongRange?> = emptyList()) {
         val tw = r[0].toInt(); val th = r[1].toInt(); val flags = r[2].toInt() and 0xFF; val form = r[3].toInt() and 0xFF
         fun u16(i: Int) = (r[i].toInt() and 0xFF) or ((r[i + 1].toInt() and 0xFF) shl 8)
         val lift0 = u16(4); val land0 = u16(6); val span = r[8].toInt() and 0xFF; val jit = r[9].toInt() and 0xFF
@@ -266,6 +266,8 @@ class TilesSimTest {
                 0 -> (EffectsSim.h3(sigma, p, 0) and 4095).toLong()
                 1 -> { val lo = corners.minOf { pi(it.first, it.second) }; val hi = corners.maxOf { pi(it.first, it.second) }
                     if (hi == lo) 0L else ((pi(c, rr) - lo) * 4095) / (hi - lo) }
+                // §13.5's bolt column: [column] the channel's x range on each tile row (null: no segment meets it)
+                3 -> column[rr].let { on -> if (on == null) 4095L else minOf(4095L, cx * rr * th + cy * (if (cxp(c) in on) 0L else minOf(Math.abs(cxp(c) - on.first), Math.abs(cxp(c) - on.last)))) }
                 else -> { val mx = corners.maxOf { rho(it.first, it.second) }; if (mx == 0L) 0L else (rho(c, rr) * 4095) / mx }
             }
         }

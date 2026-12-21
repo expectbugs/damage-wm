@@ -151,20 +151,20 @@ object Motion {
 
     /** §13.3 (bit 18): a TILES segment's tile record at [off4], 48 B — the fields by §13.3's table; refused here by the
      *  walk's own rules ([TilesSim.refusal], every one 5). [schedule], [path] and [draw] are the form's fields; the streak,
-     *  the bolt column, an overlay (`ov` ≠ 0xFFFF), `slag` and `vb` need bit 19, which no build the phone drives carries yet. */
+     *  the bolt column, an [overlay] (`ov`, else 0xFFFF), `slag` and `vb` need bit 19. */
     class TileRecord(val off4: Int, val tw: Int, val th: Int, val flags: Int = 0, val schedule: Int = TilesSim.RANDOM,
                      val path: Int = TilesSim.FLOCK, val draw: Int = TilesSim.DOT, val lift0: Int = 0, val land0: Int = 0, val span: Int = 0,
                      val jit: Int = 0, val lag: Int = 0, val lspan: Int = 0, val cx: Int = 0, val cy: Int = 0, val life: Int = 1,
                      val nlife: Int = 1, val flight: Int = 1, val lv: Int = 0, val sw: Int = 1, val sh: Int = 1, val m: Int = 1,
                      val dep: Int = 0, val g: Int = 0, val sb: Int = 0, val p: IntArray = IntArray(8), val slag: Int = 0,
-                     val ov: Int = TilesSim.OV_NONE, val vb: Int = 0) {
+                     val overlay: Overlay? = null, val vb: Int = 0) {
         /** The record as written (48 B, already 4-B aligned). */
         val bytes: ByteArray = ByteArray(TilesSim.RECORD_BYTES).also { b ->
             if (off4 !in 0..0xFFFF) throw LintError("a tile record at off4 $off4 is outside the u16 field")
             if (p.size != 8) throw LintError("§13.3: a tile record's P holds 8 entries, not ${p.size}")
             val bytes8 = listOf(tw, th, flags, schedule or (path shl 2) or (draw shl 4))
             if (bytes8.any { it !in 0..255 } || listOf(span, jit, lag, lspan, life, nlife, flight, lv, sw, sh, m, slag, dep, g).any { it !in 0..255 } ||
-                listOf(lift0, land0, ov, sb, vb).any { it !in 0..0xFFFF } || listOf(cx, cy).plus(p.toList()).any { it !in -32768..32767 })
+                listOf(lift0, land0, sb, vb).any { it !in 0..0xFFFF } || listOf(cx, cy).plus(p.toList()).any { it !in -32768..32767 })
                 throw LintError("§13.3: a tile record's field is outside its byte, u16 or s16")
             bytes8.forEachIndexed { i, v -> b[i] = v.toByte() }
             put16(b, 4, lift0); put16(b, 6, land0)
@@ -172,11 +172,48 @@ object Motion {
             put16(b, 12, cx and 0xFFFF); put16(b, 14, cy and 0xFFFF)
             b[16] = life.toByte(); b[17] = nlife.toByte(); b[18] = flight.toByte(); b[19] = lv.toByte()
             b[20] = sw.toByte(); b[21] = sh.toByte(); b[22] = m.toByte(); b[23] = slag.toByte()
-            b[24] = dep.toByte(); b[25] = g.toByte(); put16(b, 26, ov); put16(b, 28, sb); put16(b, 30, vb)
+            b[24] = dep.toByte(); b[25] = g.toByte(); put16(b, 26, overlay?.off4 ?: TilesSim.OV_NONE); put16(b, 28, sb); put16(b, 30, vb)
             p.forEachIndexed { i, v -> put16(b, 32 + 2 * i, v and 0xFFFF) }
-            TilesSim.refusal(b, 0)?.let { throw LintError("§13.3: the tile record at off4 $off4 — $it — refused (5)") }
+            // the walk's own rules, over a cache holding the record and, with an overlay, its segment and that one's record
+            val o = overlay
+            val cache = if (o == null) b else ByteArray(CACHE).also { c ->
+                for ((at, r) in listOf(off4 to b, o.off4 to o.bytes, o.rec.off4 to o.rec.bytes)) {
+                    if (4 * at + r.size > CACHE) throw LintError("§13.3: a record of ${r.size} B at off4 $at leaves the texture cache — refused (5)")
+                    r.copyInto(c, 4 * at)
+                }
+            }
+            TilesSim.refusal(cache, if (o == null) 0 else 4 * off4, lines = true, perLens = false)?.let { throw LintError("§13.3: the tile record at off4 $off4 — $it — refused (5)") }
         }
         fun has(bit: Int) = flags and bit != 0
+    }
+
+    /** §13.8 (bit 19): the LINES segment a tile record's `ov` names at [off4], 40 B, drawing [rec] over the specks at TILES' own
+     *  step and ease and with τ its clock: the anchor (x + off(dx), y + off(dy)) relative to TILES' area ([xR], [dxR] the right
+     *  lens's on a per-lens track), the level eased [lvl0] → [lvl1], and what [Overlay.mesh] or [Overlay.bolt] says. */
+    class Overlay private constructor(val off4: Int, val rec: LinesRecord, val x: Int, val y: Int, val dx: Int, val dy: Int, val xR: Int?, val dxR: Int?,
+                                      val lvl0: Int, val lvl1: Int, val w0: Int, val w1: Int, val a0: Int, val a1: Int, seed: Int, mixTag: Boolean) {
+        /** The segment as written: verb 10; the steps, the ease, the table and the prefs 0 (it has none of its own). */
+        val bytes: ByteArray = ByteArray(TilesSim.OVERLAY_BYTES).also { b ->
+            if (off4 !in 0 until TilesSim.OV_NONE) throw LintError("§13.8: an overlay segment at off4 $off4 is outside the field (0xFFFF: none)")
+            linesFields(w0, w1, a0, a1, seed)
+            s16s("the overlay's anchor", listOf(x, y, dx, dy, xR ?: x, dxR ?: dx))
+            if (lvl0 !in 0..255 || lvl1 !in 0..255) throw LintError("§13.8: the overlay's levels $lvl0 → $lvl1 are bytes")
+            b[0] = LINES.toByte(); b[3] = rec.kind.toByte(); put16(b, 4, rec.off4)
+            put16(b, 6, x and 0xFFFF); put16(b, 8, (xR ?: x) and 0xFFFF); put16(b, 10, y and 0xFFFF)
+            put16(b, 12, dx and 0xFFFF); put16(b, 14, (dxR ?: dx) and 0xFFFF); put16(b, 16, dy and 0xFFFF)
+            b[18] = lvl0.toByte(); b[19] = lvl1.toByte(); b[20] = if (mixTag) 0x80.toByte() else 0
+            put16(b, 24, seed); put16(b, 32, w0); put16(b, 34, w1); put16(b, 36, a0 and 0xFFFF); put16(b, 38, a1 and 0xFFFF)
+        }
+        companion object {
+            /** [TrackBuilder.mesh]'s fields, over TILES' steps. */
+            fun mesh(off4: Int, rec: Mesh, x: Int, y: Int, dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null, scale0: Int = 256, scale1: Int = 256,
+                     angle0: Int = 0, angle1: Int = 0, lvl0: Int = 15, lvl1: Int = 15) =
+                Overlay(off4, rec, x, y, dx, dy, xR, dxR, lvl0, lvl1, scale0, scale1, angle0, angle1, 0, false)
+            /** [TrackBuilder.bolt]'s fields, over TILES' steps. */
+            fun bolt(off4: Int, rec: Bolt, x: Int, y: Int, toX: Int, toY: Int, dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null,
+                     progress0: Int = 4096, progress1: Int = 4096, lvl0: Int = 15, lvl1: Int = 15, seed: Int = 0, mixTag: Boolean = false) =
+                Overlay(off4, rec, x, y, dx, dy, xR, dxR, lvl0, lvl1, progress0, progress1, toX, toY, seed, mixTag)
+        }
     }
 
     /** §13.8 (bit 19): what a LINES segment names at [off4], a [Mesh] or a [Bolt], its [vb] the visits a step may make in
@@ -190,11 +227,10 @@ object Motion {
         /** §13.9's Np (MESH's points a step) or Nb (BOLT's nodes) at its rate, and Ne's lines at 128 u. */
         internal abstract val setup: Long
         protected fun walked() {
-            if (off4 < 0 || 4 * off4 + body.size > 65_536) throw LintError("§13.8: a LINES record of ${body.size} B at off4 $off4 is not inside the texture cache — refused (5)")
+            if (off4 < 0 || 4 * off4 + body.size > CACHE) throw LintError("§13.8: a LINES record of ${body.size} B at off4 $off4 is not inside the texture cache — refused (5)")
             LinesSim.refusal(body, 0, kind)?.let { throw LintError("§13.8: the LINES record at off4 $off4 — $it — refused (5)") }
         }
         protected fun u16s(what: String, vararg v: Int) { v.firstOrNull { it !in 0..0xFFFF }?.let { throw LintError("§13.8: $what $it is not a u16") } }
-        protected fun s16s(what: String, v: Iterable<Int>) { v.firstOrNull { it !in -32768..32767 }?.let { throw LintError("§13.8: $what $it is not an s16") } }
     }
 
     /** §13.8 MESH: a wireframe in model units (y grows downward) — CONTOURS, each of [loops] a closed line of (x, y) points
@@ -771,14 +807,19 @@ object Motion {
         /** §13.3–§13.6 (DamageCaps bit 18), TILES, version 2, OWN programs only, in place: the area cut into [rec]'s grid of
          *  tiles, each standing (old lit, before its lift), landed (LAND, from its land on: the shadow's, GLOW brightening
          *  it [rec]'s G steps) or cleared, on §13.5's schedule seeded by [seed] (σ, h0); the specks (§13.7) at [density] in 256
-         *  (w0) and [stars] free stars (w1), their level eased [lvl0] → [lvl1]; τ = [tau0] (aux0) + j. A parameter may set h0,
-         *  the levels, w0, w1, aux0 and the steps; the record is the builder's. */
+         *  (w0) and [stars] free stars (w1), their level eased [lvl0] → [lvl1]; τ = [tau0] (aux0) + j; the record's overlay
+         *  (§13.8), if it names one, over them. A parameter may set the levels, w0, w1, aux0 and the steps; the record and the
+         *  seed are the builder's. */
         fun tiles(rec: TileRecord, n: Int, seed: Int = 0, lvl0: Int = 15, lvl1: Int = 15, ease: Ease = Ease.Linear, density: Int = 0,
                   stars: Int = 0, tau0: Int = 0, mixTag: Boolean = false, prefs: List<Pref> = emptyList()) {
             v2Only("TILES")
             if (seed !in 0..0xFFFF || tau0 !in 0..0xFFFF || density !in 0..0xFFFF || stars !in 0..0xFFFF) throw LintError("TILES' seed, τ0, density and S are u16")
-            prefs.firstOrNull { it.target !in setOf(Field.H0, Field.LVL0, Field.LVL1, Field.W0, Field.W1, Field.AUX0, Field.STEPS) }?.let {
-                throw LintError("TILES: a parameter on ${it.target} is not built (the record is the builder's; every other field is 0, 5)") }
+            prefs.firstOrNull { it.target !in setOf(Field.LVL0, Field.LVL1, Field.W0, Field.W1, Field.AUX0, Field.STEPS) }?.let {
+                throw LintError("TILES: a parameter on ${it.target} is not built (the record and the seed are the builder's; every other field is 0, 5)") }
+            rec.overlay?.let { o ->
+                onePair(o.xR, o.dxR)
+                if (rec.schedule == TilesSim.BOLT_COLUMN && (o.dxR ?: 0) != 0) throw LintError("§13.5: a bolt column whose overlay's start moves on the right lens — refused (5)")
+            }
             add(Segment(TILES, n, ease, 0, rec.off4, 0, 0, 0, 0, 0, 0, lvl0, lvl1, if (mixTag) 0x80 else 0, prefs, null, h0 = seed,
                 w0 = density, w1 = stars, aux0 = tau0, tiles = rec))
         }
@@ -999,15 +1040,16 @@ object Motion {
         // §13.3: so are TILES' tile records
         val profiles = tracks.flatMap { t -> t.segments.mapNotNull { it.profile } }.distinctBy { it.off4 }
         val tileRecs = tracks.flatMap { t -> t.segments.mapNotNull { it.tiles } }.distinctBy { it.off4 }
-        // §13.8: a LINES segment's MESH or BOLT record too
-        val lineRecs = tracks.flatMap { t -> t.segments.mapNotNull { it.lines } }.distinctBy { it.off4 }
+        // §13.8: an overlay's segment, and a LINES segment's or an overlay's MESH or BOLT record too
+        val overlays = tileRecs.mapNotNull { it.overlay }.distinctBy { it.off4 }
+        val lineRecs = (tracks.flatMap { t -> t.segments.mapNotNull { it.lines } } + overlays.map { it.rec }).distinctBy { it.off4 }
         for (t in tracks) for (s in t.segments) {
             s.cells?.let { c -> glyphTables[c.off4] = c.bytes; for (l in c.lists) { glyphTables[l.off4] = l.bytes; glyphTables[l.alphabet.off4] = l.alphabet.bytes } }
             s.rain?.let { r -> glyphTables[r.off4] = r.bytes; glyphTables[r.alphabet.off4] = r.alphabet.bytes }
             s.rows?.let { tb -> glyphTables[tb.off4] = tb.bytes; for (r in tb.rows) glyphTables[r.off4] = r.bytes; tb.alphabet?.let { glyphTables[it.off4] = it.bytes } }
         }
         val prog = MotionProgram(at, bytes, tracks, tables.map { it.off4 to it.record } + profiles.map { it.off4 to it.bytes } + tileRecs.map { it.off4 to it.bytes } +
-            lineRecs.map { it.off4 to it.bytes } + glyphTables.toList(), records.associateBy { it.off4 },
+            overlays.map { it.off4 to it.bytes } + lineRecs.map { it.off4 to it.bytes } + glyphTables.toList(), records.associateBy { it.off4 },
             version = 2, own = own, land = land)
         prog.resolve(IntArray(4), staticOnly = true)
         // decisions AF: the walk bound, on the program whatever its parameters pick (every CELLS segment at its largest list)
@@ -1278,6 +1320,11 @@ object Motion {
         return out
     }
 
+    /** The texture cache, 64 KiB: a record lies inside it (5). */
+    private const val CACHE = 65_536
+
+    private fun s16s(what: String, v: Iterable<Int>) { v.firstOrNull { it !in -32768..32767 }?.let { throw LintError("§13.8: $what $it is not an s16") } }
+
     /** §13.8: a LINES segment's w0 and w1 are u16, its aux0 and aux1 read as s16, its seed a u16. */
     private fun linesFields(w0: Int, w1: Int, a0: Int, a1: Int, seed: Int) {
         if (w0 !in 0..0xFFFF || w1 !in 0..0xFFFF || seed !in 0..0xFFFF) throw LintError("LINES' scale or progress $w0 → $w1 and seed $seed are u16")
@@ -1377,7 +1424,11 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             s.record?.let { r -> add(s.src * 4, s.src * 4 + r.bytes) }
             (s.ease as? Motion.Ease.Table)?.let { tb -> add(tb.off4 * 4, tb.off4 * 4 + 2 + 2 * tb.e.size) }
             s.profile?.let { pr -> add(pr.off4 * 4, pr.off4 * 4 + pr.length) }           // §12.3: the padding is not read
-            s.tiles?.let { tr -> add(tr.off4 * 4, tr.off4 * 4 + TilesSim.RECORD_BYTES) }
+            s.tiles?.let { tr ->
+                add(tr.off4 * 4, tr.off4 * 4 + TilesSim.RECORD_BYTES)
+                // §13.3: the overlay segment and its record too
+                tr.overlay?.let { o -> add(o.off4 * 4, o.off4 * 4 + TilesSim.OVERLAY_BYTES); add(o.rec.off4 * 4, o.rec.off4 * 4 + o.rec.length) }
+            }
             s.lines?.let { lr -> add(lr.off4 * 4, lr.off4 * 4 + lr.length) }
             s.cells?.let { c ->
                 add(c.off4 * 4, c.off4 * 4 + 4 + 2 * c.lists.size)
@@ -1489,11 +1540,14 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                 3 * a + 10 * wa * minOf(((s.aux1 and 0xFF) + tmax).toLong(), ha) + 64 * (nl + (nl + kw - 1) / kw + 1)
             }
             // §13.9 (ruled: §7.12's 1,024 a track, no second): 4·A + 128·T_n, 10·A more with GLOW, the specks' — dot
-            // sb·(192 + 12·m·sw·sh), fragment sb·(192 + 12·tw·th); the DSL's own twin of the model's [TilesSim.cost]
+            // sb·(192 + 12·m·sw·sh), streak sb·512 + 384·vb, fragment sb·(192 + 12·tw·th) —, the overlay's own 1,024 with its record's
+            // terms at 24 u a visit, and the bolt column's 256·(2^d + 1) + 16·2^d·rows; the DSL's own twin of the model's [TilesSim.cost]
             Motion.TILES -> s.tiles!!.let { r ->
-                val tn = ((wa + r.tw - 1) / r.tw) * ((ha + r.th - 1) / r.th)
+                val rows = (ha + r.th - 1) / r.th
+                val tn = ((wa + r.tw - 1) / r.tw) * rows
                 4 * a + 128 * tn + (if (r.has(TilesSim.GLOW)) 10 * a else 0L) +
-                    r.sb * (192L + if (r.draw == TilesSim.DOT) 12L * r.m * r.sw * r.sh else 12L * r.tw * r.th)
+                    (if (r.draw == TilesSim.STREAK) 512L * r.sb + 384L * r.vb else r.sb * (192L + if (r.draw == TilesSim.DOT) 12L * r.m * r.sw * r.sh else 12L * r.tw * r.th)) +
+                    (r.overlay?.rec?.let { o -> 1024 + o.setup + 384L * o.vb + (if (r.schedule == TilesSim.BOLT_COLUMN) (1L shl (o as Motion.Bolt).d).let { 256 * (it + 1) + 16 * it * rows } else 0L) } ?: 0L)
             }
             // §13.9: MESH 512·Np + 128·Ne, BOLT 256·Nb + 128·Ne, each with 20·16·vb (the track's 1,024 is §7.12's, counted once)
             Motion.LINES -> s.lines!!.let { it.setup + 20L * 16 * it.vb }
@@ -1699,6 +1753,8 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             if (!skip(Motion.Field.W1) && r.w1 >= 1 && r.tiles!!.draw == TilesSim.FRAGMENT) throw LintError("track $ti: TILES' S ${r.w1} with the fragment draw (§13.9) — refused (12)")
             if (t.areaL.x and 1 != 0 || t.areaR.x and 1 != 0) throw LintError("track $ti: TILES with an odd left edge (${t.areaL.x}, ${t.areaR.x}) (§13.9) — refused (12)")
             if (levelsBad(e)) throw LintError("track $ti: TILES' level leaves 0..15 along its ease (§13.9) — refused (12)")
+            // §13.8: the overlay's eased values over TILES' steps
+            r.tiles!!.overlay?.let { o -> LinesSim.rangeWhy(o.rec.kind, o.lvl0, o.lvl1, o.w0, o.w1, e)?.let { throw LintError("track $ti: TILES' overlay: $it — refused (5)") } }
         }
         if (r.verb == Motion.LINES) {
             // §13.9's LINES values (12): an eased level past 0..15; MESH's scale past 0..8,192 or BOLT's progress past 0..4,096

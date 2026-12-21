@@ -169,4 +169,15 @@ internal object LinesOracle {
         }
         return out
     }
+
+    /** §13.5 the bolt column: on each of [rows] tile rows [th] high, the x range (px) of the ends of every piece of the channel of
+     *  [s] (its start not moving) naming [r], at phase 0 and whole, that has a pixel row in it — a pixel row at a time. */
+    fun column(s: ByteArray, r: ByteArray, sigma: Int, rows: Int, th: Int, right: Boolean, perLens: Boolean): List<LongRange?> {
+        val n = channel(r, s16(s, if (right && perLens) 8 else 6).toLong(), s16(s, 10).toLong(), s16(s, 36).toLong(), s16(s, 38).toLong(), sigma, 0)
+            .map { Math.floorDiv(it[0] + (if (right) 16L * r[6] else 0L), 16L) to Math.floorDiv(it[1], 16L) }
+        return (0 until rows).map { row ->
+            val met = n.zipWithNext().filter { (a, b) -> (row * th until (row + 1) * th).any { y -> y in minOf(a.second, b.second)..maxOf(a.second, b.second) } }
+            if (met.isEmpty()) null else met.flatMap { (a, b) -> listOf(a.first, b.first) }.let { it.min()..it.max() }
+        }
+    }
 }

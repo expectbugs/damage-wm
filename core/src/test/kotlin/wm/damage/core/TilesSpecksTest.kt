@@ -259,9 +259,10 @@ class TilesSpecksTest {
 
     /** §13.3–§13.7 from the text: the area's picture at τ on one lens — the tile pass over [old] (the base, the mask's) and
      *  [new] (the live shadow), then the specks; [taken]: the mask holds [old]'s lit tiles on this grid. The schedule's
-     *  lift_p and land_p are the frame's oracle's ([TilesSimTest.Oracle]). */
-    private class SpeckOracle(val r: ByteArray, val area: Rect, val sigma: Int, val density: Int, val stars: Int,
-                              val old: (Int, Int) -> Int, val new: (Int, Int) -> Int, val taken: Boolean) {
+     *  lift_p and land_p are the frame's oracle's ([TilesSimTest.Oracle]). The streak's line and the overlay ([over], drawn after
+     *  the specks at E(j) = [picture]'s e with τ its clock) are [LinesOracle]'s. */
+    internal class SpeckOracle(val r: ByteArray, val area: Rect, val sigma: Int, val density: Int, val stars: Int,
+                               val old: (Int, Int) -> Int, val new: (Int, Int) -> Int, val taken: Boolean, val over: Over? = null) {
         private fun u8(i: Int) = r[i].toInt() and 0xFF
         private fun u16(i: Int) = u8(i) or (u8(i + 1) shl 8)
         val tw = u8(0); val th = u8(1); val flags = u8(2); val form = u8(3)
@@ -270,7 +271,12 @@ class TilesSpecksTest {
         val P = LongArray(8) { u16(32 + 2 * it).toShort().toLong() }
         val path = (form shr 2) and 3; val draw = (form shr 4) and 3
         val cols = (area.w + tw - 1) / tw; val rows = (area.h + th - 1) / th
-        private val sched = TilesSimTest.Oracle(r, area, sigma)
+        private val scheds = listOf(false, true).map { right -> TilesSimTest.Oracle(r, area, sigma,
+            if (form and 3 == 3) LinesOracle.column(over!!.seg, over.rec, over.sigma, rows, th, right, over.perLens) else emptyList()) }
+        /** The overlay: its 40-B segment, its record, its σ, whether TILES' track is per lens. */
+        class Over(val seg: ByteArray, val rec: ByteArray, val sigma: Int, val perLens: Boolean)
+        /** The visits the last [picture]'s streaks and overlay made. */
+        var streakVisits = 0L; var overVisits = 0L
         private fun has(b: Int) = flags and b != 0
         private fun litIn(pic: (Int, Int) -> Int, p: Int): Boolean {
             val c = p % cols; val rr = p / cols
@@ -281,8 +287,9 @@ class TilesSpecksTest {
         /** The specks the last [picture] drew, in order: (key, new). */
         val drawn = ArrayList<Pair<Int, Boolean>>()
 
-        fun picture(tau: Long, lvl: Int, right: Boolean): IntArray {
+        fun picture(tau: Long, lvl: Int, right: Boolean, e: Int = 0): IntArray {
             drawn.clear()
+            val sched = scheds[if (right) 1 else 0]
             val w = area.w; val out = IntArray(w * area.h)
             val standing = BooleanArray(cols * rows) { p -> taken && litIn(old, p) && tau < sched.lift(p) }
             for (y in 0 until area.h) for (x in 0 until w) {
@@ -302,6 +309,7 @@ class TilesSpecksTest {
                 if (standing[(y / th) * cols + x / tw]) return
                 out[y * w + x] = maxOf(out[y * w + x], v)
             }
+            val streaks = LinesOracle.Pen(area, u16(30)) { x, y, v -> ink(x.toLong(), y.toLong(), v) }
             var count = 0
             fun emit(key: Int, p: Int, a: Long, l: Long, isNew: Boolean): Boolean {
                 if (l <= 0) return true
@@ -313,7 +321,11 @@ class TilesSpecksTest {
                     2 -> -(d * Math.abs(a)) / (if (isNew) nlife else life)
                     else -> 0L
                 }
-                for ((qx, qy) in positions(key, p, a, isNew, tau)) {
+                if (draw == 1) {
+                    val from = positions(key, p, if (isNew) maxOf(a - u8(23), -nlife) else maxOf(a - u8(23), 0L), isNew, tau).single()
+                    val to = positions(key, p, a, isNew, tau).single()
+                    streaks.line(from.first + shift, from.second, to.first + shift, to.second, l.toInt())
+                } else for ((qx, qy) in positions(key, p, a, isNew, tau)) {
                     val x = qx + shift
                     if (draw == 2) {
                         val c = p % cols; val rr = p / cols
@@ -331,18 +343,24 @@ class TilesSpecksTest {
                 }
                 return true
             }
+            fun specks() {
             val hi = (lv and 15).toLong(); val lo = (lv shr 4).toLong()
             for (q in 0 until stars) {
                 val key = 0x40000000 + q
                 val a = (tau + umod(EffectsSim.h3(sigma, key, 1), life.toInt())) % life
-                if (!emit(key, -1, a, ((hi * (life - a) + lo * a) / life) * lvl / 15, false)) return out
+                if (!emit(key, -1, a, ((hi * (life - a) + lo * a) / life) * lvl / 15, false)) return
             }
             for (p in 0 until cols * rows) {
                 if ((EffectsSim.h3(sigma, p, 3) and 255) >= density) continue
                 val ao = tau - sched.lift(p); val an = tau - sched.land(p)
-                if (has(OLD) && taken && litIn(old, p) && ao >= 0 && ao < life && !emit(p, p, ao, (hi * (life - ao) + lo * ao) / life, false)) return out
-                if (has(NEW) && litIn(new, p) && an >= -nlife && an < 0 && !emit(p, p, an, (hi * (nlife + an) - lo * an) / nlife, true)) return out
+                if (has(OLD) && taken && litIn(old, p) && ao >= 0 && ao < life && !emit(p, p, ao, (hi * (life - ao) + lo * ao) / life, false)) return
+                if (has(NEW) && litIn(new, p) && an >= -nlife && an < 0 && !emit(p, p, an, (hi * (nlife + an) - lo * an) / nlife, true)) return
             }
+            }
+            specks()
+            streakVisits = streaks.visits
+            over?.let { o -> LinesOracle.Pen(area, LinesOracle.u16(o.rec, if (o.seg[3].toInt() == 0) 14 else 8)) { x, y, v -> ink(x.toLong(), y.toLong(), v) }.also {
+                LinesOracle.step(it, o.seg, o.rec, e, tau, o.sigma, right, o.perLens); overVisits = it.visits } }
             return out
         }
 
