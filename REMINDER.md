@@ -5,82 +5,59 @@ work: `REPLAN.md`.
 
 ## On the glasses
 
-- The fork's C3 build (pin `58741c4a…`) on both lenses since 2026-11-20, at ladder stage 5 (the transitions,
-  armed 2026-11-21 on his word).
-- The rollback image is C2's `b3f04453…`, kept in `fws/`.
-- Back from stage 5 without a session: `python3 tools/ladder.py 4` (`DAILY.md`).
+- The fork's `anim2` build (pin `d2424e9e…18d4`, features `0x13fdff`: C4's text rows and Pulse, bits 14–17 and 20)
+  on both lenses since 2026-12-20, at ladder stage 7 since that evening (his word). The sitting's logs lie with the
+  image in `fws/`.
+- The rollback image is C3's `58741c4a…`, kept in `fws/`.
+- Another stage without a session: `python3 tools/ladder.py N` (`DAILY.md`). Raised from stage 0, the first session
+  has the 160 KiB cache and binds no list (no scroll motion); a start after a lapsed lease (a rest of 90 s, the
+  case) asks 256 KiB (glass, measured).
 
 ## On the PC and the phone
 
-- 0.87 (C4's phone side) on both since 2026-12-14: the PC from tree `665a873c` (13:22, deployed on his word), his
-  phone its `release` variant (read from the PC's log; the APK staged at 14:22, checked to hold the PC's token).
-- In 0.87: every list on text rows (stage 6) and Global Pulse (stage 7), built and not armed; Music L2, animation
-  family A1, the lyric Wipe, popover P1–P4b, AK1.
-- Backups in `~/.damage/backup/`: 0.86's jar (`damage-0.86-8edbfb1d.jar`) and APK (`damage-wm-0.86.apk`), the record
-  files in `pre-0.87/`, the first 0.87 APK (`damage-wm-0.87-no-token.apk`). The way back: `DAILY.md`.
+- 0.88 on both since 2026-12-20 (his word): the PC from tree `79c89b01` (21:57), his phone its `release` variant
+  (read from his phone's journal at 22:20; the APK checked to hold the PC's token).
+- New on his devices with it: popover P5–P8b and K5S, Music's visualizers played by the glasses, Melt, Wobble, Fire,
+  Squeeze-pop, Shatter on the fall, `Trails`, the scrolled documents on text rows (S2–S4b), KPR-1, the small cures.
+- Backups in `~/.damage/backup/`: 0.87's jar (`damage-0.87-predeploy088.jar`) and APK (`damage-wm-0.87.apk`), the
+  record files in `pre-0.88/`. The way back: `DAILY.md`.
 
-## On `main`, not on his devices
+## Ahead of his devices
 
-- The version is 0.88 (versionCode 88): not built for him, not staged.
-- Popover P5–P7c (the Claude path, `Popover width`, `desktop --popover-check`), P7n (three body lines: his "3 is
-  good"), P7d, P8a, P8b (an ask's rows bound at stage 6: a notch 164 / 210 → 78 / 76 B a lens; simulator,
-  measured). K5S (Global `Pulse` in whole swells).
-- Music's visualizers played by the glasses: Bars, Mirror bars, Meter, Pulse, Depth spectrum, Rain in tempo, Speaker
-  ring.
-- AK1b-2: Melt, Wobble, Fire, Squeeze-pop (bits 14–16); `Trails` (off; bit 20), on a scrolled document's pan too
-  (TRD). AK2a, AK2b: the fall (bit 17) and Shatter on it, offered only with bits 14 and 17 (no glasses report 17).
-- At stage 6: S2, a window's scrolled document on text rows (Files' text at 352, a notch 3,331 → 130 B: simulator,
-  measured); S3, its figures, the coarse picture first; S4a, Tmux's history; S4b, its live pane bound while quiet.
-- Vectors: 426 files: the 396 of 2026-12-19 (356 lists name `0x13fdff`) and TILES' 30 (29 on `0x17fdff` alone, one
-  refusal file on the words without bit 18).
-- KPR-1: the phone's radio waits end on the lens's link-down report too (the stop of 2026-12-16, cause not known).
-  With the next APK; until then a force stop clears such a stop.
-- Small cures: the music check, a held alert's release, the Tmux provider's start order; `tools/ladder.py` takes `0`.
-  The code cleanup (`archive/CLEANUP.md`).
-- TILES (verb 9, bit 18: the specks behind Swarm, Dust and Hologram) in the offline model, the DSL and the encoders;
-  nothing the phone sends names it. Its 30 vectors are filled by the fork's bit-18 host build (`anim3`, `544cfaf`,
-  local, twice reviewed), and the model equals the C on each (simulator and host harness, measured). LINES (bit 19)
-  is built on the fork alone (`anim3x`, local; each of its two reviews holds one finding to fix before a flash).
-- Two firmware images stand ready, the choice his at the sitting. Neither is in `fws/`; nothing is prepared for
-  flashing; none of it is measured on the glasses (below: the PC's host harness, measured):
-  - the candidate, the fork's `anim1`: image `7c856db8…01b5` (4,448,875 B, features `0x11fdff`), the same bytes at
-    every build (last 12-19); `tools/verify.py` 46 of 46, its `--selftest` 120 of 120; 382 of the 426 vector files
-    run at it, none differing (of the others, 29 need bit 18, ten bit 17 and five keep older
-    lists by design, `FIRMWARE.md` §12.13). Pushed head `4ddb8eb5`; the local head `168c138` adds host-harness
-    commits only;
-  - the candidate plus the fall (bit 17, for Shatter), the fork's `anim2` (`d27c1a8`, local): image `d2424e9e…18d4`
-    (4,453,279 B, `0x13fdff`), five builds to the same bytes; verify 46 of 46, selftest 120 of 120; every range that
-    differs from the candidate's image read and explained; 391 of the 426 vector files run
-    at it, none differing; of the 840 kept fuzz files one differs, by bit 17 alone;
-  - `c4` (`0bfb369f`, `0x3dff`) beside them; the fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` are on his
-    fork repository (2026-12-14, his word). The seven fuzz files where the simulator and the C disagreed (no case the
-    shell sends) and the readings of Crush, Flip, Matrix, Scramble, the wheel and OM are closed: only an instrument
-    or the glass reopens them.
+- TILES (verb 9, bit 18: the specks behind Swarm, Dust and Hologram) in the offline model, the DSL and the encoders
+  (nothing the phone sends names it). Its 30 vectors are filled by the fork's bit-18 host build (`anim3`, `544cfaf`,
+  local, twice reviewed); the model equals the C on each (simulator and host harness, measured). LINES (bit 19) is
+  built on the fork alone (`anim3x`, local): two reviews, no defect found in the C, one gap in its instruments.
+- Vectors: 426 files; 391 run on the installed build's host harness and none differs (29 need bit 18, six keep
+  older lists by design, `FIRMWARE.md` §12.13).
+- The fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` are on his fork repository; `anim2` (the installed
+  image's), `anim3` and `anim3x` are local. The seven fuzz files where the simulator and the C
+  disagreed (no case the shell sends) and the readings of Crush, Flip, Matrix, Scramble, the wheel and OM are closed:
+  only an instrument or the glass reopens them.
 
 ## Waiting on Adam
 
-- The C4 flash sitting (`REPLAN.md` step 1; he has watched the clips): his in-the-moment go and his choice of
-  image, one lens at a time; any change of the ladder's stage; staging and installing 0.88 after his use of the image.
-- His look at the first notches after a window opens; `final_form.md` §15's open points; his other calls and looks:
-  `REPLAN.md`, Open, not ordered.
+- His look at what the sitting brought: lists on text rows, Global Pulse with music, the new transitions, Shatter,
+  `Trails`, the visualizers, the scrolled documents, the first notches after a window opens.
+- `final_form.md` §15's open points; his other calls and looks: `REPLAN.md`, Open, not ordered.
 
 ## Next
 
 0. Machine jobs the cleanup left: the suite with two test processes, each desktop check's CPU against its wall
    time.
-1. The C4 flash sitting; what is built ahead and needs the glasses (stage 6, the new transitions, Trails, the
-   visualizers) is judged after it, stage 6 armed on his word; the release from `main` follows his use of the image.
-   Nothing of `REPLAN.md` step 6 is left to build ahead; step 5's families are built ahead of the flash (TILES here,
-   LINES and the effects next). The rest: `REPLAN.md`.
+1. `REPLAN.md` step 5, built ahead: the fork's LINES fix round, LINES in the offline model, the effects on TILES
+   and LINES with his clips, §14's row effects. Then the rest of `REPLAN.md`.
+2. `tools/ladder.py`, raised from stage 0, rests 90 s itself or says what the first session lacks.
 
 ## Counts
 
-- 0.87's battery (2026-12-08, measured on the PC) on tree `59f806f2`: core 2,672 tests in 80 min, desktop 100 / 0,
-  node 219 / 219.
-- The battery of 2026-12-20 on the integration head `d86edfbc` (measured on the PC) against `main` at `b96d5507`:
-  green in every part, 109 min. Core 2,990 / 0, desktop 126 / 0, conformance 302 / 0, every check and selftest of
-  the full path; all 127 scenes equal to the base's outside what two renders of the base differ in; the popover
-  check's 11 lines are the open set on file (`REPLAN.md`, Open, not ordered).
+- The sitting of 2026-12-20 (glass, measured): six components verified on each lens, 0 block resends (LEFT 240 s,
+  RIGHT 146 s; why LEFT ran slower is not known); `DamageCaps contract 2 features 0x13fdff`; at stage 7 flags 0xfc,
+  the 256 KiB cache, Main on text rows (25,008 B, 16 records), telemetry 41 at 776 (the gate is 132), the general
+  heap 60 KiB free, largest block 56. Pulse and the new effects: not yet measured on glass.
+- The battery of 2026-12-20 on tree `d86edfbc` (measured on the PC): green in every part, 109 min; core 2,990 / 0,
+  desktop 126 / 0, conformance 302 / 0, all 127 scenes equal, the popover check's 11 lines the open set on file
+  (`REPLAN.md`, Open, not ordered). 0.88's tree differs from it in this document alone.
 - The mutation list's whole sweep (2026-12-12, measured on the PC): 1,440 rows, 1,394 caught, 46 open (39 with no
   pin, 5 not caught, 2 did not compile). The list holds 1,757 rows now; all apply.
 
