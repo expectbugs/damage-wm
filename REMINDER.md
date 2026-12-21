@@ -12,7 +12,7 @@ work: `REPLAN.md`.
   uptime is unbroken, the cause is being read. It lifts by a case-in, the next day's first start, Settings · Local
   input or the probe `c1=N`.
 - The rollback image is C3's `58741c4a…`, kept in `fws/`.
-- Another stage without a session: `python3 tools/ladder.py N` (`DAILY.md`; from stage 0 it rests 95 s, Next 3).
+- Another stage without a session: `python3 tools/ladder.py N` (`DAILY.md`; from stage 0 it rests 105 s, Next 3).
 
 ## On the PC and the phone
 
@@ -52,7 +52,7 @@ work: `REPLAN.md`.
    Scramble; others too); (c) Crush slides and does not crush. His phone's journal of that evening is kept.
 2. `REPLAN.md` step 5, built ahead: the fork's LINES fix round, LINES in the offline model, the effects on TILES
    and LINES with his clips, §14's row effects. Then the rest of `REPLAN.md`.
-3. `tools/ladder.py`: built. Raised from stage 0 to 5 or more it rests 95 s, so that the first session may have the
+3. `tools/ladder.py`: built. Raised from stage 0 to 5 or more it rests 105 s, so that the first session may have the
    256 KiB cache its bound lists need; where the phone's log does not tell the stage it says what that session lacks.
    Proven with its socket replaced; its first run on his phone is his.
 

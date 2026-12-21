@@ -8,7 +8,7 @@
     python3 tools/ladder.py 6         # store stage 6 (stage 5's flags; the phone may stage lists as text rows, C4)
     python3 tools/ladder.py 7         # store stage 7 (Global Pulse may be sent; the Global row `Pulse` is off by default)
 
-5, 6 and 7 look at the phone's log first: from stage 0 the rest between the two sessions is kept on for 95 s instead of
+5, 6 and 7 look at the phone's log first: from stage 0 the rest between the two sessions is kept on for 105 s instead of
 4, so that the lease lapses and the new session may ask for the 256 KiB cache its bound lists need (`FIRMWARE.md` §5.8).
 
 Context: Damage is Adam's own window manager for his own glasses, phone and PC on his own network (display and
@@ -35,7 +35,7 @@ STAGE0_FLAGS = 0x04
 # From this stage on lists are bound only in a session with the 256 KiB cache. How long the rest is kept on, in seconds:
 # the usual, and from stage 0, whose sessions have 160 KiB and whose size any start before the lease has lapsed asks again.
 LISTS_FROM = 5
-REST_S, REST_FROM_0_S = 4.0, 95.0
+REST_S, REST_FROM_0_S = 4.0, 105.0
 # The words main takes: `state`, or the stage to store and arm.
 WORDS = ('state', '0', '4', '5', '6', '7')
 
