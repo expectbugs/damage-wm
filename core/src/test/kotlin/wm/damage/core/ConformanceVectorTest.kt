@@ -1034,13 +1034,16 @@ class ConformanceVectorTest {
             val fall = name.startsWith("v7-fall") || name.startsWith("v7-order-fall") || name.startsWith("v7-budget-fall") || name.startsWith("v7-acts-shatter")
             // §13.10 (ruled): a vector that holds TILES lists the build with bit 18 (0x17fdff) — `-c5f` only builds without it
             val tiles = name.startsWith("v7-tiles") || name.startsWith("v7-tl-")
-            val wantSets = if (tiles) V7_TILES_SETS else if (fall) V7_FALL_SETS else if (name.startsWith("v7-decay") && name != "v7-decay-order") V7_DECAY_SETS
+            // §13.10 (ruled): one that holds LINES, or TILES with its streak, overlay or bolt column, the build with both bits
+            // (0x1ffdff) — `-c5t` only builds without bit 19
+            val lines = name.startsWith("v7-lines-") || name == "v7-tiles-overlay"
+            val wantSets = if (lines) V7_LINES_SETS else if (tiles) V7_TILES_SETS else if (fall) V7_FALL_SETS else if (name.startsWith("v7-decay") && name != "v7-decay-order") V7_DECAY_SETS
                 else if (name.startsWith("v7-burn") || name.startsWith("v7-acts-fire") || name == "v7-table-close" || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
             val without = if (name.endsWith("-c4")) 1 shl 14 else if (name.endsWith("-c5a")) 1 shl 16 else if (fall && name.endsWith("-c5d")) 1 shl 17
-                else if (tiles && name.endsWith("-c5f")) 1 shl 18 else 0
+                else if (tiles && name.endsWith("-c5f")) 1 shl 18 else if (tiles && name.endsWith("-c5t")) 1 shl 19 else 0
             if (v7 && featureSets(vec)?.let { fs -> if (without != 0) fs.none { it and without != 0 } else fs.containsAll(wantSets) } != true)
                 problems += "$name: its features ${vec["features"]} list neither every set ${wantSets.map { "0x" + it.toString(16) }} " +
-                    "nor (-c4, -c5a) only builds without bit 14 or 16 (§12.13)"
+                    "nor (-c4, -c5a, -c5t) only builds without bit 14, 16 or 19 (§12.13, §13.10)"
             val steps = vec["steps"]!!.jsonArray
             val contract = vec["contract"]?.jsonPrimitive?.int ?: 1
             val bySet = HashMap<Arm, MutableList<Pair<Int?, List<Any>>>>()
@@ -1253,9 +1256,12 @@ class ConformanceVectorTest {
         val V7_FALL_SETS = listOf(C5F_FEATURES)
         /** §13.10 (ruled): 0x13fdff with bit 18 (TILES) — the set a TILES build reports; a v7 input that holds TILES lists it alone. */
         val V7_TILES_SETS = listOf(0x17FDFF)
+        /** §13.10 (ruled): 0x17fdff with bit 19 (LINES) — the set a build with both bits reports; a v7 input that holds LINES,
+         *  or TILES with its streak, overlay or bolt column, lists it alone. */
+        val V7_LINES_SETS = listOf(0x1FFDFF)
         /** The files whose lists do not name [C5D_FEATURES] — each answers otherwise on it (measured: the fork's
-         *  host build at 0x11fdff, its filter off), by design; TILES' names inferred, not run at that build (verb 9 is 5
-         *  without bit 18, §13.10). */
+         *  host build at 0x11fdff, its filter off), by design; TILES' and LINES' names inferred, not run at that build
+         *  (verb 9 is 5 without bit 18, verb 10 without bit 19, §13.10). */
         val KEEP_WITHOUT_C5D = mapOf(
             "v5-pieces-old" to "it sends `src` 16, a value bit 14 defines (§12.13)",
             "v5-shrink" to "it sends `src` 16, a value bit 14 defines (§12.13)",
@@ -1270,10 +1276,13 @@ class ConformanceVectorTest {
                 "v7-tiles-take") +
                 listOf("random", "sweep", "radial").flatMap { f -> listOf("v7-tiles-fold-$f-a", "v7-tiles-fold-$f-b") } +
                 listOf("flock", "drift", "radial", "twinkle").flatMap { f -> listOf("v7-tiles-specks-fold-$f-a", "v7-tiles-specks-fold-$f-b") })
-                .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" }
+                .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" } +
+            (listOf("table", "wu", "mesh", "bolt", "bound", "order", "budget", "streak").map { "v7-lines-$it" } + "v7-tiles-overlay" +
+                listOf("mesh", "bolt", "arc", "streak", "overlay", "column").flatMap { f -> listOf("v7-lines-fold-$f-a", "v7-lines-fold-$f-b") })
+                .associateWith { "LINES and TILES' streak, overlay and bolt column are refused 5 on a build without bit 19 (§13.10)" }
         /** The files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
-         *  host build at 0x13fdff, its filter off), by design; TILES' names inferred, not run at that build (verb 9 is 5
-         *  without bit 18, §13.10). */
+         *  host build at 0x13fdff, its filter off), by design; TILES' and LINES' names inferred, not run at that build
+         *  (verb 9 is 5 without bit 18, verb 10 without bit 19, §13.10). */
         val KEEP_WITHOUT_C5F = KEEP_WITHOUT_C5D.filterValues { !it.startsWith("model 3 is refused") } +
             ("v7-order-fall-c5d" to "it sends model 3 as a refused value, which bit 17 defines (§12.10)")
         /** The capability token Warp's out half is built with (TransitionsTest's). */
