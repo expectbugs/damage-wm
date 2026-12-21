@@ -852,7 +852,7 @@ abstract class CfwTransportBase(
                 emitNote("keeper", "the glasses reset ${(resetAt - armedAt) / 1000} s after stage $ladderArmedStage was armed — this session " +
                     "arms stage $C1_TOP_STAGE (flags 0x${wish().toString(16)}); it is held back as its rule says")
             } else if (extraLeft and C1_FLAGS != 0 && ladderArmedStage > 0) {
-                ladderHoldBack(resetAt, leftEndDueAt())
+                ladderHoldBack(resetAt, null, 0L)      // an end of LEFT in mid-start ends the session: the next start weighs it
                 ladderArmedStage = 0
                 return
             } else {
@@ -1151,13 +1151,14 @@ abstract class CfwTransportBase(
      *  or a lower bound of every lens's cache); a record without the line (an older one) or with an
      *  unusable line is null. Every write goes to the record too ([storeSessionKib]). */
     @Volatile private var lastSessionKib: Int? = record.sessionKib
-    /** LEFT's last link end of the kind a lens restart looks like from
-     *  here ([REBOOT_LIKE_ENDS]), on the phone's clock, and its reason. RIGHT's restarts show in its uptime; LEFT's
-     *  show only this way. Read by the ladder's hold-back alone ([leftEndDueAt]); the DRAW2 hold-back does not. */
-    @Volatile private var leftEndAtMs: Long? = null
-    @Volatile private var leftEndReason = ""
-    /** The LEFT link end a ladder hold-back already decided on, so it drops one stage once. */
-    @Volatile private var heldBackForLeftEndAt: Long? = null
+    /** A link end of LEFT of the kind a lens restart looks like from here ([REBOOT_LIKE_ENDS]): [atMs] on the phone's
+     *  clock, [elapsedMs] the same moment on the clock no wall-clock step moves, and its reason. */
+    private class LeftEnd(val atMs: Long, val elapsedMs: Long, val reason: String)
+    /** LEFT's link end that no start has weighed yet, else null. RIGHT's restarts show in its uptime; LEFT's show only
+     *  this way. The first end stands until a start takes it ([takeLeftEnd]): nothing is armed in between, so a link that
+     *  comes back and drops again before a start has weighed it is the same absence. Taken once, so one end costs one stage
+     *  once. Read by the ladder's hold-back alone; the DRAW2 hold-back does not. Guarded by [leaseLog]. */
+    private var leftEnd: LeftEnd? = null
 
     /** The ladder stage a flag set [set] leaves the glasses at, with this session's size (what this build arms —
      *  a rung counts only when its own change goes out): ENGINE is stage 3's, the 256 KiB size stage 2's, ZWRITE
@@ -1271,27 +1272,36 @@ abstract class CfwTransportBase(
         return resetAt.takeIf { it != heldBackForResetAt && it >= armedAt - CAPABILITY_REASK_MS && it - armedAt < HOLD_BACK_MS }
     }
 
-    /** While a rung of the ladder is armed, LEFT's link ending as a restart would
-     *  ([leftEndAtMs]) within [HOLD_BACK_MS] after the last arming counts as a reset of that lens, once — RIGHT's
-     *  uptime cannot show a restart of LEFT alone. A plain radio drop of LEFT inside that window reads the same and
-     *  costs one stage as well ([ladderHoldBack] says so; `c1=N` undoes it). Nothing of the ladder armed: no effect.
-     *  The radio's thread writes [leftEndAtMs], so it is read once, here, and the end
-     *  that is due (or null) is what the start decides on and [ladderHoldBack] says. */
-    private fun leftEndDueAt(): Long? {
-        if (ladderArmedStage == 0) return null
-        val endAt = leftEndAtMs ?: return null
-        val armedAt = lastArmedAtMs ?: return null
-        return endAt.takeIf { it != heldBackForLeftEndAt && it >= armedAt && it - armedAt < HOLD_BACK_MS }
+    /** LEFT's link end this start weighs, taken so that no later start weighs it again. */
+    private fun takeLeftEnd(): LeftEnd? = synchronized(leaseLog) { leftEnd.also { leftEnd = null } }
+
+    /** Whether LEFT's link end [end], [awayMs] before this start, drops a stage by C1's rule. While stages 1–3 are what the
+     *  last arming left, LEFT's link ending as a restart would within [HOLD_BACK_MS] after it counts as a reset of that
+     *  lens — RIGHT's uptime cannot show a restart of LEFT alone — unless LEFT was away [LEFT_ABSENCE_MS] or longer: that
+     *  is an absence, said here. A shorter radio drop of LEFT inside the window reads as a restart and costs one stage
+     *  ([ladderHoldBack] says so; `c1=N` undoes it). While stage 4's hold-back is in force the end lowers nothing
+     *  (`FIRMWARE.md` §6.8: one stage, never more); an arming of stage 4 or more is that hold-back's to judge. */
+    private fun leftEndDue(end: LeftEnd, awayMs: Long): Boolean {
+        val armedAt = lastArmedAtMs ?: return false
+        if (ladderArmedStage !in 1..C1_TOP_STAGE || record.let { it.stage >= BIND_STAGE && it.holdBackAt != null }) return false
+        if (end.atMs < armedAt || end.atMs - armedAt >= HOLD_BACK_MS) return false
+        if (awayMs < LEFT_ABSENCE_MS) return true
+        emitNote("keeper", "LEFT's link ended as a restart of that lens would (${end.reason}) ${(end.atMs - armedAt) / 1000} s after " +
+            "the C1 ladder armed stage $ladderArmedStage; ${absenceSays(awayMs)} — nothing is held back")
+        return false
     }
+
+    /** The verdict on an end of LEFT's link [awayMs] before the start, in words: an absence ([LEFT_ABSENCE_MS] or more), or a restart. */
+    private fun absenceSays(awayMs: Long) = "${awayMs / 1000} s from LEFT's link end to this start (${LEFT_ABSENCE_MS / 1000} s or more): an absence, not a restart"
+    private fun restartSays(awayMs: Long) = "${awayMs / 1000} s before this start (under ${LEFT_ABSENCE_MS / 1000} s: read as a restart)"
 
     /** One stage down after a reset the ladder is blamed for: the bit armed last (ENGINE, then the 256 KiB size, then
      *  ZWRITE) goes, the rest stays — with the hold-back's fault and `keeper` note. [resetAt]: RIGHT's uptime showed
-     *  the reset then; null: it is LEFT's link end [leftEnd], and the note says that is what was read. One start
-     *  drops one stage: a LEFT end due at the same time is decided with RIGHT's reset. The caller passes what it read
-     *  once ([resetDueAt], [leftEndDueAt]); nothing here reads those two fields again. */
-    private fun ladderHoldBack(resetAt: Long?, leftEnd: Long?): Int {
+     *  the reset then; null: it is LEFT's link end [leftEnd], [awayMs] before this start, and the note says that is what
+     *  was read. One start drops one stage: a LEFT end due at the same time is decided with RIGHT's reset. The caller
+     *  passes what it read once ([resetDueAt], [takeLeftEnd]); nothing here reads those two fields again. */
+    private fun ladderHoldBack(resetAt: Long?, leftEnd: LeftEnd?, awayMs: Long): Int {
         val armedAt = lastArmedAtMs!!
-        if (leftEnd != null) heldBackForLeftEndAt = leftEnd
         val was = ladderArmedStage
         val to = setC1Stage { minOf(it, was - 1) }
         val why = if (resetAt != null) {
@@ -1299,9 +1309,9 @@ abstract class CfwTransportBase(
             "the glasses reset ${(resetAt - armedAt) / 1000} s after the C1 ladder armed stage $was"
         } else {
             val end = checkNotNull(leftEnd) { "a ladder hold-back with neither RIGHT's reset nor LEFT's end" }
-            "LEFT's link ended as a restart of that lens would ($leftEndReason) ${(end - armedAt) / 1000} s after the " +
-                "C1 ladder armed stage $was — LEFT cannot report its uptime, so the end is taken as its restart (a plain " +
-                "radio drop of LEFT reads the same)"
+            "LEFT's link ended as a restart of that lens would (${end.reason}) ${(end.atMs - armedAt) / 1000} s after the " +
+                "C1 ladder armed stage $was, ${restartSays(awayMs)} — LEFT cannot report its uptime, so the end is taken as " +
+                "its restart (a short radio drop of LEFT reads the same)"
         }
         val text = "hold-back: $why — stage $to from here (${ladderSays(to)}); DRAW2 and the rest are armed as before " +
             "(probe c1=$was to try again)"
@@ -1313,26 +1323,28 @@ abstract class CfwTransportBase(
     /** The stage this start arms, decided ONCE and before the cache size is asked (stage 2 is a
      *  size). A hold-back due on an arming that carried the ladder drops one stage and arms the rest. A hold-back due on
      *  an arming that carried none of it is [armFeatures]', and the ladder adds nothing to this start.
-     *  LEFT's restart-like link end after an arming that carried the ladder drops one stage too. */
+     *  LEFT's restart-like link end after an arming that carried the ladder drops one stage too, unless it was an
+     *  absence: the end this start takes is weighed here and in [bindStageAtStart], and by no later start. */
     private fun ladderAtStart(caps: DamageMsg.Caps): Int {
+        val end = takeLeftEnd()
+        val awayMs = if (end == null) 0L else elapsedMs() - end.elapsedMs
         val stage = c1Stage
         if (stage == 0 || !isC1(caps)) return 0
-        // each of the two ends is read once; the hold-back is given what was read
+        // RIGHT's reset is read once; the hold-back is given what was read
         val resetAt = resetDueAt()
-        val leftEnd = leftEndDueAt()
         // `FIRMWARE.md` §6.8: after an arming of stage 4, C1's window is not that stage's rule — a fault in the hook comes at a
-        // gesture, any time — so the restart is stage 4's own hold-back, decided when its evidence came ([bindEvidence]),
-        // and costs one stage, never more; the end is spent here so that no later arming is blamed for it
-        if (ladderArmedStage >= BIND_STAGE && (resetAt != null || leftEnd != null)) {
-            resetAt?.let { heldBackForResetAt = it }
-            leftEnd?.let { heldBackForLeftEndAt = it }
-            return bindStageAtStart(stage, caps)
+        // gesture, any time — so the restart is stage 4's own hold-back, set when its evidence came ([bindEvidence]),
+        // and costs one stage, never more; the reset is spent here so that no later arming is blamed for it
+        if (ladderArmedStage >= BIND_STAGE && resetAt != null) {
+            heldBackForResetAt = resetAt
+            return bindStageAtStart(stage, caps, end, awayMs)
         }
+        val leftEnd = end?.takeIf { resetAt == null && leftEndDue(it, awayMs) }
         return bindStageAtStart(when {
             resetAt == null && leftEnd == null -> stage
             ladderArmedStage == 0 -> 0
-            else -> ladderHoldBack(resetAt, leftEnd)
-        }, caps)
+            else -> ladderHoldBack(resetAt, leftEnd, awayMs)
+        }, caps, end, awayMs)
     }
 
     // ---- `FIRMWARE.md` §6.8: stage 4's hold-back, its evidence and its lifts --------------------------------------------
@@ -1340,16 +1352,21 @@ abstract class CfwTransportBase(
     /** Whether this process has said the hold-back now in force (its set time), so a start says it once. */
     @Volatile private var bindHoldBackSaidFor: Long? = null
 
-    /** Stage 4 or 5 at a start: lifted first — by a case-in received after the hold-back was set (the evening case-in),
+    /** Stage 4 or 5 at a start: lifted first — where LEFT's link end [end], [awayMs] before this start, set it and proves an
+     *  absence ([LEFT_ABSENCE_MS] or more), by a case-in received after the hold-back was set (the evening case-in),
      *  or at the first start on a later calendar day (04:00 local) — then, while one is in force, held back to stage 3,
      *  said once as a `keeper` note and a `holdback` fault naming the stage the session arms and what is held back. Any
      *  other stage, or a build without bit 10, passes as it is. */
-    private fun bindStageAtStart(stage: Int, caps: DamageMsg.Caps): Int {
+    private fun bindStageAtStart(stage: Int, caps: DamageMsg.Caps, end: LeftEnd?, awayMs: Long): Int {
         if (stage < BIND_STAGE || !hasBind(caps)) return stage
         val r = record
         val at = r.holdBackAt ?: return stage
         val now = nowMs()
+        // only the hold-back this very end set is weighed: an older one a start has decided on, and RIGHT's reset, carry
+        // their own time
+        val weighed = end != null && end.atMs == at
         val lift = when {
+            weighed && awayMs >= LEFT_ABSENCE_MS -> absenceSays(awayMs)
             r.caseInAt != null && r.caseInAt > at -> "a case-in at ${hhmm(r.caseInAt)} came after it"
             localDay(now) > localDay(at) -> "this is the first start on a later day"
             else -> null
@@ -1362,8 +1379,8 @@ abstract class CfwTransportBase(
         val top = minOf(stage, buildTop(caps))
         if (bindHoldBackSaidFor != at) {
             bindHoldBackSaidFor = at
-            val text = "${heldBackWhat(stage, caps)} held back until tomorrow's first start: ${r.holdBackWhy} while it was on — " +
-                "this session arms stage 3; Settings · Local input re-arms stage $top (or probe c1=$stage)"
+            val text = "${heldBackWhat(stage, caps)} held back until tomorrow's first start: ${r.holdBackWhy} while it was on" +
+                (if (weighed) ", ${restartSays(awayMs)}" else "") + " — this session arms stage 3; Settings · Local input re-arms stage $top (or probe c1=$stage)"
             emitNote("keeper", text)
             emitFault("holdback", text)
         }
@@ -1373,14 +1390,17 @@ abstract class CfwTransportBase(
         return C1_TOP_STAGE
     }
 
-    /** Evidence of a lens restart at [at] (phone clock): RIGHT's reset placed at now − uptime ([noteUptime]) or LEFT's
-     *  reboot-like link end ([leaseLinkEnded]). It holds stage 4 back when the stored stage is 4, stage 4 was armed in an
-     *  earlier session (or this one) before it, and no case-in came between that arming and the restart — decided here,
-     *  where it is seen, and kept in the record, so a restart of the phone's process between it and the next start loses
-     *  nothing. One already in force is kept as it is (its set time decides its lift). */
-    private fun bindEvidence(at: Long, what: String) {
+    /** Evidence of a lens restart at [at] (phone clock): RIGHT's reset placed at now − uptime ([noteUptime]) or, with
+     *  [left], LEFT's reboot-like link end ([leaseLinkEnded]). It holds stage 4 back when the stored stage is 4, stage 4 was
+     *  armed in an earlier session (or this one) before it, and no case-in came between that arming and the restart — set
+     *  here, where it is seen, and kept in the record, so a restart of the phone's process between it and the next start
+     *  loses nothing. LEFT's end only may be a restart: the next start decides ([bindStageAtStart]). One already in force is
+     *  kept as it is (its set time decides its lift), except that RIGHT's reset, which is certain, takes the place of an
+     *  end of LEFT no start has weighed yet, so that no absence lifts it. */
+    private fun bindEvidence(at: Long, what: String, left: Boolean = false) {
         val r = record
-        if (r.stage < BIND_STAGE || r.holdBackAt != null) return
+        if (r.stage < BIND_STAGE) return
+        if (r.holdBackAt != null && (left || r.holdBackAt != synchronized(leaseLog) { leftEnd }?.atMs)) return
         val armed = r.bindArmedAt ?: return
         // the arming's own write may land a little after its record (C1's rule reads its window the same way)
         if (at < armed - CAPABILITY_REASK_MS) return
@@ -1388,10 +1408,13 @@ abstract class CfwTransportBase(
             emitNote("keeper", "local input: $what at ${hhmm(at)}, after a case-in at ${hhmm(r.caseInAt)} — nothing held back")
             return
         }
-        val why = "a lens restarted at ${hhmm(at)} ($what)"
-        setRecord("local input: the hold-back") { it.copy(holdBackAt = nowMs(), holdBackWhy = why) }
+        val why = "a lens ${if (left) "may have restarted" else "restarted"} at ${hhmm(at)} ($what)"
+        // LEFT's end stores its own time: by it the start knows the hold-back as that end's
+        setRecord("local input: the hold-back") { it.copy(holdBackAt = if (left) at else nowMs(), holdBackWhy = why) }
         emitNote("keeper", "local input: $why after stage ${minOf(r.stage, buildTop(damageCaps))} was armed at ${hhmm(armed)} — " +
-            "the next start arms stage 3 (${heldBackWhat(r.stage, damageCaps)} held back) until a case-in, the first start on a later day, " +
+            (if (left) "the next start decides: ${LEFT_ABSENCE_MS / 1000} s or more after the end it was an absence and nothing is held back; " +
+                "before that it" else "the next start") +
+            " arms stage 3 (${heldBackWhat(r.stage, damageCaps)} held back) until a case-in, the first start on a later day, " +
             "Settings · Local input or probe c1=${r.stage}")
         refreshLocalState()
     }
@@ -2023,10 +2046,10 @@ abstract class CfwTransportBase(
             if (reason.startsWith(arm.name) && REBOOT_LIKE_ENDS.any { it in reason }) {
                 l.timedOut = true
                 // LEFT cannot report its uptime, so this end is the only sign of a restart of
-                // that lens alone — kept for the ladder's hold-back ([leftEndDueAt])
-                if (arm == Arm.LEFT) {
-                    leftEndAtMs = now; leftEndReason = reason
-                    bindEvidence(now, "LEFT's link ended as a restart would: $reason")
+                // that lens alone — kept for the next start to weigh ([ladderAtStart])
+                if (arm == Arm.LEFT && leftEnd == null) {
+                    leftEnd = LeftEnd(now, elapsedMs(), reason)
+                    bindEvidence(now, "LEFT's link ended as a restart would: $reason", left = true)
                 }
             }
         }
@@ -2206,6 +2229,10 @@ abstract class CfwTransportBase(
     protected open val instant: Boolean = false
 
     protected open fun nowMs(): Long = System.currentTimeMillis()
+
+    /** Milliseconds on a clock no wall-clock step moves, for a span that decides something (how long LEFT was away). A host
+     *  whose monotonic clock stops while it sleeps gives its own. */
+    protected open fun elapsedMs(): Long = System.nanoTime() / 1_000_000
 
     /** When an event this transport emits was built (its `atMs`, which the journal writes as the line's `t` and the local
      *  rules read as the report's time): the system clock, which the shell's journal reads too. A test rig whose shell
@@ -4887,6 +4914,10 @@ abstract class CfwTransportBase(
         private const val COUNT_ASK_BOUND = 3
         /** `FORK.md` §3.2: a reset this soon after an arming disarms the feature until asked again. A placeholder, not measured; Adam's to set. */
         private const val HOLD_BACK_MS = 120_000L
+        /** `FIRMWARE.md` §6.8: a start this long or longer after LEFT's link ended reads an absence, an earlier one a restart
+         *  of that lens. Measured on glass: a restarted lens in reach was back in about 9 s; four absences out of the
+         *  phone's reach lasted 180 s to 19 min, from the end to the start. */
+        private const val LEFT_ABSENCE_MS = 60_000L
         /** The cache writes refused 14 in a row that are said, once a session. */
         private const val CACHE_BUSY_RUN = 3
         /** `FIRMWARE.md` §4 and §5.9: the cache writes — modes 12 and 19, and 25 (mode 19 deflated). */

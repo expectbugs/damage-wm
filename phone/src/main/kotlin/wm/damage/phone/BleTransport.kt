@@ -15,6 +15,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -503,6 +504,9 @@ class BleTransport(
         if (asked.isNotEmpty()) emitNote("link", "kept link: $priorityName asked again on ${asked.joinToString(", ")} (above ${maxIntervalMs().toInt()} ms)")
         return null
     }
+
+    /** Counts while the phone sleeps, where `System.nanoTime` stops: the glasses are away while the phone is in a pocket. */
+    override fun elapsedMs(): Long = SystemClock.elapsedRealtime()
 
     override suspend fun connectLink() {
         resetPriorityBookkeeping()          // per session, like the counters

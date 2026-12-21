@@ -553,9 +553,10 @@ class BindTransportTest {
     private fun stored(): LadderRecord = LadderRecord.decode(Files.readString(recordFile), CfwTransportBase.LADDER_TOP_STAGE).record
 
     /** A transport over [recordFile] on a glasses model, its clock the test's, the zone UTC. */
-    private fun rig(sim: GlassFirmwareSim, clock: () -> Long) =
-        StartRig(sim, scope, clock = clock, c1StageFile = recordFile).also { it.localZone = java.time.ZoneOffset.UTC; collect(it) }
+    private fun rig(sim: GlassFirmwareSim, elapsed: (() -> Long)? = null, clock: () -> Long) =
+        StartRig(sim, scope, clock = clock, c1StageFile = recordFile, elapsed = elapsed ?: clock).also { it.localZone = java.time.ZoneOffset.UTC; collect(it) }
     private fun c2() = GlassFirmwareSim().apply { damageContract = 2; damageFeatures = 0x5ff }
+    private val leftTimeout = "LEFT disconnected: supervision timeout"
 
     /** 2026-11-18 14:00 UTC, the tests' first clock. */
     private val day0 = 1_763_474_400_000L
@@ -686,10 +687,215 @@ class BindTransportTest {
         holdBackByLeft()
         t.devProbe("c1", "4")
         assertNull(stored().holdBackAt, "c1=4 lifts it at once")
-        saw("keeper", "local input's hold-back (a lens restarted at")
+        saw("keeper", "local input's hold-back (a lens may have restarted at")
         assertTrue(t.restartSession("test: after the hand lift")); clock += 60_000L
         t.start(full)
         assertEquals(0x3c, t.state.value.flagsInForce, "stage 4 again: ${said()}")
+        t.stop()
+    }
+
+    /** §6.8: the glasses out of the phone's reach, LEFT's timeout first. A start 60 s or more after LEFT's link ended, with
+     *  RIGHT's uptime running on, reads an absence: stage 7 is armed again, the record holds nothing back, one `keeper`
+     *  note says so with the seconds, and no fault is raised. The end's own note leaves the verdict to that start. */
+    @Test
+    fun anAbsenceOfLeftHoldsNothingBack_6_8(): Unit = runBlocking {
+        for (awayMs in listOf(234_000L, 180_000L, 60_000L)) {
+            notes.clear(); Files.deleteIfExists(recordFile)
+            var clock = day0
+            val t = rig(c4()) { clock }
+            t.devProbe("c1", "7")
+            t.start(full)
+            assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+            clock += 3_600_000L
+            t.endLink(leftTimeout)
+            clock += awayMs
+            t.start(full)
+            assertEquals(0xfc, t.state.value.flagsInForce, "$awayMs ms away: stage 7 again: ${said()}")
+            assertEquals(7, stored().stage, "the stored stage stays 7")
+            assertNull(stored().holdBackAt, "nothing is held back")
+            assertEquals("on", t.state.value.localInput)
+            saw("keeper", "a lens may have restarted at 15:00 (LEFT's link ended as a restart would: $leftTimeout) after stage 7 was armed at 14:00")
+            saw("keeper", "the next start decides")
+            saw("keeper", "is lifted — ${awayMs / 1000} s from LEFT's link end to this start (60 s or more): an absence, not a restart")
+            assertTrue(t.restartSession("test: the next session")); clock += 60_000L
+            t.start(full)
+            assertEquals(0xfc, t.state.value.flagsInForce, "and at the start after it")
+            t.stop()
+            assertEquals(1, count("keeper", "an absence, not a restart"), "said once: ${said()}")
+            assertEquals(1, count("keeper", "may have restarted at 15:00 (LEFT's link ended as a restart would: $leftTimeout) after"), "the end said once: ${said()}")
+            assertEquals(0, count("fault", "holdback"), "no hold-back fault: ${said("fault")}")
+        }
+    }
+
+    /** §6.8's other side: a start under 60 s after LEFT's link ended reads LEFT's restart — a restarted lens in reach is
+     *  back in seconds — and holds stage 7 back to 3, the stored stage kept, said once with the seconds. */
+    @Test
+    fun anEndOfLeftUnder60SecondsOldHoldsBack_6_8(): Unit = runBlocking {
+        for (awayMs in listOf(15_000L, 59_999L)) {
+            notes.clear(); Files.deleteIfExists(recordFile)
+            var clock = day0
+            val sim = c4()
+            val t = rig(sim) { clock }
+            t.devProbe("c1", "7")
+            t.start(full)
+            assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+            clock += 3_600_000L
+            sim.rebootForTest(Arm.LEFT, clock)
+            t.endLink(leftTimeout)
+            clock += awayMs
+            t.start(full)
+            assertEquals(0x2c, t.state.value.flagsInForce, "$awayMs ms away: held back to stage 3: ${said()}")
+            assertEquals(7, stored().stage, "the stored stage stays 7")
+            assertEquals(day0 + 3_600_000L, stored().holdBackAt)
+            val says = "held back until tomorrow's first start: a lens may have restarted at 15:00 (LEFT's link ended as a restart would: " +
+                "$leftTimeout) while it was on, ${awayMs / 1000} s before this start (under 60 s: read as a restart)"
+            saw("keeper", says); saw("fault", says)
+            // the start has decided: the hold-back is not weighed again when it is older
+            assertTrue(t.restartSession("test: the next session")); clock += 234_000L
+            t.start(full)
+            assertEquals(0x2c, t.state.value.flagsInForce, "still held back the same day: ${said()}")
+            t.stop()
+            assertEquals(1, count("keeper", "held back until tomorrow's first start"), "said once: ${said()}")
+            assertEquals(0, count("keeper", "an absence, not a restart"), said())
+        }
+    }
+
+    /** §6.8: RIGHT's reset is certain, so a long absence does not excuse it: both lenses restarted, LEFT's end is told by
+     *  its supervision timeout 5 s after RIGHT's reset, and the start 234 s later holds back on RIGHT's uptime. */
+    @Test
+    fun rightsResetHoldsBackHoweverLongLeftWasAway_6_8(): Unit = runBlocking {
+        var clock = day0
+        val sim = c4()
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "7")
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+        clock += 3_600_000L
+        t.endLink(leftTimeout)
+        sim.uptimeOffsetMs = clock - 5_000L
+        clock += 234_000L
+        t.start(full)
+        assertEquals(0x2c, t.state.value.flagsInForce, "held back to stage 3: ${said()}")
+        assertEquals(7, stored().stage)
+        assertEquals("a lens restarted at 14:59 (RIGHT's uptime)", stored().holdBackWhy, "the record names the reset, not LEFT's end")
+        saw("keeper", "held back until tomorrow's first start: a lens restarted at 14:59 (RIGHT's uptime) while it was on — this session arms stage 3")
+        assertTrue(t.restartSession("test: the next session")); clock += 234_000L
+        t.start(full)
+        assertEquals(0x2c, t.state.value.flagsInForce, "still held back the same day: ${said()}")
+        assertEquals(0, count("keeper", "an absence, not a restart"), said())
+        t.stop()
+    }
+
+    /** §6.8, "one stage, never more": held back to stage 3, LEFT's link ends again 67 s after the start that armed it —
+     *  inside stages 1–3's 120 s window — and the stored stage stays 7. A further end that turns out an absence does not
+     *  lift the hold-back an earlier start decided on. */
+    @Test
+    fun aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8(): Unit = runBlocking {
+        var clock = day0
+        val sim = c4()
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "7")
+        t.start(full)
+        clock += 3_600_000L
+        sim.rebootForTest(Arm.LEFT, clock)
+        t.endLink(leftTimeout)
+        clock += 15_000L
+        t.start(full)
+        assertEquals(0x2c, t.state.value.flagsInForce, "held back to stage 3: ${said()}")
+        val heldAt = assertNotNull(stored().holdBackAt)
+        for (awayMs in listOf(15_000L, 180_000L)) {
+            clock += 67_000L
+            t.endLink(leftTimeout)
+            clock += awayMs
+            t.start(full)
+            assertEquals(7, stored().stage, "$awayMs ms away: the stored stage stays 7: ${said()}")
+            assertEquals(heldAt, stored().holdBackAt, "the hold-back in force stands")
+            assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 armed: ${said()}")
+        }
+        assertEquals(0, count("keeper", "hold-back: LEFT's link ended"), "stages 1–3's rule lowered nothing: ${said()}")
+        t.stop()
+    }
+
+    /** §6.8, the same where one end is both: a start that got as far as ENGINE (stage 3 is what it armed) and lost LEFT
+     *  before BIND holds back once and keeps the stored 7. */
+    @Test
+    fun anEndOfLeftInMidArmingCostsOneStageOnly_6_8(): Unit = runBlocking {
+        var clock = day0
+        val sim = c4()
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "7")
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+        assertTrue(t.restartSession("test: the next session")); clock += 60_000L
+        val ended = java.util.concurrent.atomic.AtomicBoolean()
+        t.onWrite = { _, p ->
+            if (StartRig.damageOp(p) == DamageMsg.OP_FLAGS_SET && controlArg(p) and DamageMsg.FLAG_ENGINE != 0) {
+                if (ended.compareAndSet(false, true)) scope.launch { t.endLink(leftTimeout) }
+                null
+            } else p
+        }
+        assertTrue(runCatching { t.start(full) }.isFailure, "LEFT's link ended inside the start")
+        assertEquals(3, t.ladder.armed, "ENGINE's rung was the last one armed")
+        t.onWrite = null
+        clock += 15_000L
+        t.start(full)
+        assertEquals(7, stored().stage, "the stored stage stays 7: ${said()}")
+        assertEquals(0x2c, t.state.value.flagsInForce, "held back to stage 3: ${said()}")
+        t.stop()
+    }
+
+    /** §6.8: how long LEFT was away is read on the clock no wall-clock step moves. The wall clock goes back 200 s inside a
+     *  234 s absence (34 s by it): still an absence; it goes on by 300 s inside a 15 s restart (315 s): still a restart. */
+    @Test
+    fun aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8(): Unit = runBlocking {
+        var wall = day0
+        var elapsed = 5_000_000L
+        fun pass(ms: Long) { wall += ms; elapsed += ms }
+        val sim = c4()
+        val t = rig(sim, elapsed = { elapsed }) { wall }
+        t.devProbe("c1", "7")
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+        pass(3_600_000L)
+        t.endLink(leftTimeout)
+        pass(234_000L); wall -= 200_000L
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "an absence: ${said()}")
+        saw("keeper", "234 s from LEFT's link end to this start")
+        pass(3_600_000L)
+        sim.rebootForTest(Arm.LEFT, wall)
+        t.endLink(leftTimeout)
+        pass(15_000L); wall += 300_000L
+        t.start(full)
+        assertEquals(0x2c, t.state.value.flagsInForce, "a restart: ${said()}")
+        saw("keeper", "15 s before this start (under 60 s: read as a restart)")
+        t.stop()
+    }
+
+    /** §6.8: LEFT's link comes back 170 s after its end and drops again before the start has weighed anything: one
+     *  absence, counted from its first end — nothing was armed since. */
+    @Test
+    fun aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8(): Unit = runBlocking {
+        var clock = day0
+        val t = rig(c4()) { clock }
+        t.devProbe("c1", "7")
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+        clock += 3_600_000L
+        t.endLink(leftTimeout)
+        clock += 170_000L
+        val ended = java.util.concurrent.atomic.AtomicBoolean()
+        t.onWrite = { _, p ->
+            if (StartRig.damageOp(p) == DamageMsg.OP_TELEMETRY && ended.compareAndSet(false, true)) scope.launch { t.endLink(leftTimeout) }
+            if (ended.get()) null else p
+        }
+        assertTrue(runCatching { t.start(full) }.isFailure, "LEFT's link ended inside the start")
+        t.onWrite = null
+        clock += 10_000L
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "an absence: ${said()}")
+        assertNull(stored().holdBackAt)
+        saw("keeper", "180 s from LEFT's link end to this start")
         t.stop()
     }
 

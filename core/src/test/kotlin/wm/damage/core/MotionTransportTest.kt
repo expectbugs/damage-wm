@@ -1162,7 +1162,8 @@ class MotionTransportTest {
      *  shows only as LEFT's link ending the way a restart looks (a supervision timeout) within the hold-back after the
      *  arming; RIGHT's uptime runs on. After each arming LEFT alone restarts: the ladder steps 3 → 2 → 1 → 0, each drop
      *  said with what was read, and at 0 it stays — DRAW2 armed, no hold-back of today's kind (the rule is the
-     *  ladder's). Each start comes 200 s after the end: the end's own time is what the window measures. */
+     *  ladder's). Each start comes 20 s after the end, as a restarted lens in reach is back (`FIRMWARE.md` §6.8: 60 s or
+     *  more is an absence). */
     @Test
     fun aRestartOfLeftAloneAfterEachArmingStepsTheLadderDownToZero_BS1(): Unit = runBlocking {
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0x1ff }
@@ -1170,14 +1171,14 @@ class MotionTransportTest {
         val t = SimTransport(sim, scope, SimTransport.Timing(instant = true), clock = { clock })
         collect(t)
         t.devProbe("c1", "3")
-        t.start(full)
+        startKnownFresh(t) { clock += PAST_THE_LAPSE }
         fun said() = notes.filter { it.first == "keeper" }.joinToString(" | ") { it.second }
         assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 armed: ${said()}")
         suspend fun leftRestartsThenStart() {
             clock += 10_000L
             sim.rebootForTest(Arm.LEFT, clock)
             t.endLink("LEFT disconnected: supervision timeout")
-            clock += 200_000L
+            clock += 20_000L
             t.start(full)
         }
         for ((stage, flags, kib) in listOf(Triple(2, 0x24, 256), Triple(1, 0x24, 160), Triple(0, 0x4, 160))) {
@@ -1185,7 +1186,8 @@ class MotionTransportTest {
             waitUntil(10_000, message = { "the hold-back to stage $stage: ${said()}" }) { holdBacks().size == 3 - stage }
             val text = holdBacks().last()
             assertTrue("LEFT's link ended as a restart of that lens would (LEFT disconnected: supervision timeout) 10 s after the " +
-                "C1 ladder armed stage ${stage + 1} — LEFT cannot report its uptime" in text && "stage $stage from here" in text,
+                "C1 ladder armed stage ${stage + 1}, 20 s before this start (under 60 s: read as a restart) — LEFT cannot report its " +
+                "uptime" in text && "stage $stage from here" in text,
                 "the journal says why the stage was dropped: $text")
             assertEquals(flags, t.state.value.flagsInForce, "stage $stage: the flags in force, DRAW2 kept: ${said()}")
             assertEquals(kib * 1024, t.state.value.cacheSize, "stage $stage: the cache size")
@@ -1198,30 +1200,31 @@ class MotionTransportTest {
 
     /** B-S1's bounds: a LEFT link end after the hold-back's window, one that is not restart-like (the phone ended it),
      *  and one after an arming that carried none of the ladder (a stage-0 session, then `c1=3` by hand) change nothing:
-     *  the next start arms what the stage says (stage 3: ENGINE and the 256 KiB cache). DX5b: and that last end read
+     *  the next start, 20 s after the end (so that no absence excuses it), arms what the stage says (stage 3: ENGINE; the
+     *  256 KiB cache where the session before had it). DX5b: and that last end read
      *  again one start later, against the stage-3 arming that came AFTER it (a plain end of the phone's between) —
      *  an end before the last arming is not that arming's reset. */
     @Test
     fun aLeftLinkEndOutsideTheWindowOrWithNoRungArmedChangesNothing_BS1(): Unit = runBlocking {
         data class Case(val label: String, val c1First: Int, val c1Then: Int?, val endAfterMs: Long, val reason: String, val restart: Boolean,
-                        val armedSince: Boolean = false)
+                        val armedSince: Boolean = false, val kib: Int = 256)
         for (c in listOf(
             Case("after the window", 3, null, 130_000L, "LEFT disconnected: supervision timeout", true),
             Case("not restart-like", 3, null, 10_000L, "LEFT disconnected: ended by phone", false),
-            Case("no rung armed", 0, 3, 10_000L, "LEFT disconnected: supervision timeout", true),
-            Case("before the last arming", 0, 3, 10_000L, "LEFT disconnected: supervision timeout", true, armedSince = true))) {
+            Case("no rung armed", 0, 3, 10_000L, "LEFT disconnected: supervision timeout", true, kib = 160),
+            Case("before the last arming", 0, 3, 10_000L, "LEFT disconnected: supervision timeout", true, armedSince = true, kib = 160))) {
             notes.clear()
             val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0x1ff }
             var clock = 1_000_000L
             val t = SimTransport(sim, scope, SimTransport.Timing(instant = true), clock = { clock })
             collect(t)
             if (c.c1First != 0) t.devProbe("c1", "${c.c1First}")
-            t.start(full)
+            startKnownFresh(t) { clock += PAST_THE_LAPSE }
             c.c1Then?.let { t.devProbe("c1", "$it") }
             clock += c.endAfterMs
             if (c.restart) sim.rebootForTest(Arm.LEFT, clock)
             t.endLink(c.reason)
-            clock += 200_000L
+            clock += 20_000L
             t.start(full)
             if (c.armedSince) {
                 // that start armed stage 3 after the LEFT end; the phone then ends the link, and the next start reads
@@ -1229,15 +1232,39 @@ class MotionTransportTest {
                 assertEquals(0x2c, t.state.value.flagsInForce, "${c.label}: stage 3 armed after the end")
                 clock += 10_000L
                 t.endLink("LEFT disconnected: ended by phone")
-                clock += 200_000L
+                clock += 20_000L
                 t.start(full)
             }
             fun said() = notes.filter { it.first == "keeper" }.joinToString(" | ") { it.second }
             assertEquals(0x2c, t.state.value.flagsInForce, "${c.label}: stage 3 armed: ${said()}")
-            assertEquals(256 * 1024, t.state.value.cacheSize, "${c.label}: the 256 KiB cache")
+            assertEquals(c.kib * 1024, t.state.value.cacheSize, "${c.label}: the cache size")
             assertEquals(emptyList(), holdBacks(), "${c.label}: no hold-back")
             t.stop()
         }
+    }
+
+    /** `FIRMWARE.md` §6.8: an absence is not a restart at stages 1–3 either — LEFT's link ends 10 s after the stage-3
+     *  arming, the start comes 180 s later: stage 3 is armed again, and one note says why with the seconds. */
+    @Test
+    fun anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8(): Unit = runBlocking {
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0x1ff }
+        var clock = 1_000_000L
+        val t = SimTransport(sim, scope, SimTransport.Timing(instant = true), clock = { clock })
+        collect(t)
+        t.devProbe("c1", "3")
+        t.start(full)
+        fun said() = notes.filter { it.first == "keeper" }.joinToString(" | ") { it.second }
+        assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 armed: ${said()}")
+        clock += 10_000L
+        t.endLink("LEFT disconnected: supervision timeout")
+        clock += 180_000L
+        t.start(full)
+        assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 again: ${said()}")
+        assertEquals(3, t.ladder.stored, "the stored stage stays 3")
+        fun away() = notes.count { it.first == "keeper" && "180 s from LEFT's link end to this start (60 s or more): an absence, not a restart — nothing is held back" in it.second }
+        waitUntil(10_000, message = { "the start says which way it went: ${said()}" }) { away() == 1 }
+        assertEquals(emptyList(), holdBacks(), "no hold-back")
+        t.stop()
     }
 
     /** Build C1's ruling B-N2: a refusal body that carries a tag (a PLAY's) is matched by the mirror's record of that
@@ -1433,7 +1460,7 @@ class MotionTransportTest {
         assertEquals(null, t.flagsSetUnderAStaleEpochForTest(0x2c), "a FLAGS_SET under an epoch the session left is not answered")
         delay(100)
         assertEquals(writes, sim.damageControlWritesSeen, "nothing was sent")
-        clock += 200_000L
+        clock += 20_000L
         t.start(full)
         waitUntil(10_000, message = { "the LEFT end still read against the stage-3 arming: ${said()}" }) { holdBacks().size == 1 }
         assertTrue("10 s after the C1 ladder armed stage 3" in holdBacks().single(), "the stamp was the stage-3 arming's: ${holdBacks()}")
@@ -1459,7 +1486,7 @@ class MotionTransportTest {
         clock += 10_000L
         glass.rebootForTest(Arm.LEFT, clock)
         t.endLink("LEFT disconnected: supervision timeout")
-        clock += 200_000L
+        clock += 20_000L
         val sizes = java.util.concurrent.CopyOnWriteArrayList<String>()
         val swallow = java.util.concurrent.atomic.AtomicBoolean(true)
         t.onWrite = { a, p ->
@@ -1473,7 +1500,7 @@ class MotionTransportTest {
         t.endLink("test: the start ends before it arms anything")
         second.await()
         swallow.set(false)
-        clock += 200_000L
+        clock += 20_000L        // still under 60 s after LEFT's end
         t.start(full)
         assertEquals(0x24, t.state.value.flagsInForce, "stage 1: DRAW2 and ZWRITE: ${said()}")
         assertEquals(160 * 1024, t.state.value.cacheSize, "stage 1: 160 KiB")
