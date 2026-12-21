@@ -6,12 +6,13 @@ work: `REPLAN.md`.
 ## On the glasses
 
 - The fork's `anim2` build (pin `d2424e9e…18d4`, features `0x13fdff`: C4's text rows and Pulse, bits 14–17 and 20)
-  on both lenses since 2026-12-20, at ladder stage 7 since that evening (his word). The sitting's logs lie with the
-  image in `fws/`.
+  on both lenses since 2026-12-20; ladder stage 7 stored since that evening (his word). The sitting: `FORK.md` §7.
+- **Held back to stage 3 since 2026-12-21, 15:00** (flags 0x24: no Pulse, text rows, effects or local input; his phone's
+  journal). At 14:56 LEFT's link ended by supervision timeout and the phone's keeper took it for a restart; RIGHT's
+  uptime is unbroken, the cause is being read. It lifts by a case-in, the next day's first start, Settings · Local
+  input or the probe `c1=N`.
 - The rollback image is C3's `58741c4a…`, kept in `fws/`.
-- Another stage without a session: `python3 tools/ladder.py N` (`DAILY.md`). Raised from stage 0, the first session
-  has the 160 KiB cache and binds no list (no scroll motion); a start after a lapsed lease (a rest of 90 s, the
-  case) asks 256 KiB (glass, measured).
+- Another stage without a session: `python3 tools/ladder.py N` (`DAILY.md`; from stage 0 it rests 105 s, Next 3).
 
 ## On the PC and the phone
 
@@ -51,7 +52,9 @@ work: `REPLAN.md`.
    Scramble; others too); (c) Crush slides and does not crush. His phone's journal of that evening is kept.
 2. `REPLAN.md` step 5, built ahead: the fork's LINES fix round, LINES in the offline model, the effects on TILES
    and LINES with his clips, §14's row effects. Then the rest of `REPLAN.md`.
-3. `tools/ladder.py`, raised from stage 0, rests 90 s itself or says what the first session lacks.
+3. `tools/ladder.py`: built. Raised from stage 0 to 5 or more it rests 105 s, so that the first session may have the
+   256 KiB cache its bound lists need; where the phone's log does not tell the stage it says what that session lacks.
+   Proven with its socket replaced; its first run on his phone is his.
 
 ## Counts
 

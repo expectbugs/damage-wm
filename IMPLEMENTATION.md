@@ -1175,7 +1175,7 @@ The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
 C3, 12–13 C4); §12's bits 14–17 and §13's bit 18 (TILES with its specks, no program names it) are modeled; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
-where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17, which the glasses' build does not report; a fork build on a branch does, `0x13fdff`). C2's guards are under
+where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 and 17; the image flashed 2026-12-20 reports them all, `0x13fdff`). C2's guards are under
 "Review hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
@@ -1187,9 +1187,10 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's 14 and 17
   arming, the case-in, the hold-back and the session's cache size in the phone's files, so an install keeps them.
   `MotionTransportTest` (each stage adds only its own change; stage 0 writes the awake start byte for byte),
   `BindTransportTest`, `LocalStartTest`.
-- **`tools/ladder.py state|4|5|6|7`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
+- **`tools/ladder.py state|0|4|5|6|7`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
   0x7c stage 5 or 6, 0xfc stage 7) and sends nothing; a stage sends `c1=N`, `rest=on`, `rest=off` over the phone's replica WebSocket,
-  so a session start arms it. Reads `token`, `phoneHost`, `replicaPort` from the config; the system Python's
+  so a session start arms it; `5`, `6` and `7` read the log's newest flags first and, from stage 0 (0x4), keep the rest
+  on for 95 s instead of 4 so that the lease lapses (`DAILY.md`, the ladder). Reads `token`, `phoneHost`, `replicaPort` from the config; the system Python's
   `websockets`; no self-test. Stage 4 is the way back from 5 without a Claude session.
 - **The motion DSL and its encoders** (`motion/Motion.kt`, from §5's and §7's text, never the fork's C):
   `Motion.program` builds a version-1 program (tracks, segments, eases; FILL · DRAW · REVEAL · WAIT), `program2`

@@ -435,8 +435,8 @@ is built, the transition tiers shown at ladder stage 5 and up: Select and Close 
 Glitch, Encode, Matrix, Explode, The Batman and CRT off/on; Lock Screen offers Fade, Build, Matrix, Encode, Glitch,
 Explode, The Batman and CRT off/on (`Transitions.effectsOf`); every tier then offers Melt and Wobble where the
 glasses report DamageCaps bit 14, Fire where they report bits 14 and 16, and Squeeze-pop where they report bits 14
-and 15, and Shatter where they report bits 14 and 17 (`Transitions.offered`, `FIRMWARE.md`
-§12.11: a check stored where one is offered is kept where it is not, each act's pick leaves it out and says why, and
+and 15, and Shatter where they report bits 14 and 17 (all four, and bit 20 for `Trails` below, are in the image flashed
+2026-12-20; `Transitions.offered`, `FIRMWARE.md` §12.11: a check stored where one is offered is kept where it is not, each act's pick leaves it out and says why, and
 the tier's row reads what plays — its default where none of its checks is offered;
 Close / Back and leaving the clock play their forward form; their frames under `Auto` are the length's, not rounded to
 even; Shatter's are under his 19 at 225 ms under `Auto` and at `Frames` 20–28, 14, and at every `Frames` below 19, modeled). Scroll's effect is a Global row, and at ladder stage 5 each app has its own `Scroll effect` row in its Settings
