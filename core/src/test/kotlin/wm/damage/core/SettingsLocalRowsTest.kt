@@ -3,6 +3,7 @@ package wm.damage.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import wm.damage.core.transport.LocalInputWords
 import wm.damage.core.shell.SettingsWindow
 import wm.damage.core.shell.ShellSettings
 
@@ -182,9 +183,29 @@ class SettingsLocalRowsTest {
         assertEquals(46 to 6, ms.period to ms.t, "the default at 352")
     }
 
+    /** `Local input`'s row: its state's own words in the cell, why on the line under it; `Taps` above says only that it has no effect. A tap
+     *  re-arms while it is held back, and is no action otherwise. */
+    @Test
+    fun theLocalInputRowSaysItsStateAndWhyOnTheLineUnderIt() {
+        val held = LocalInputWords.held(LocalInputWords.lens(true, "15:00") + " (what was seen)", 3, "local input")
+        assertEquals("held: stage 3 armed · until tomorrow: lens reset? 15:00 · local input held — a lens may have restarted at 15:00 (what was seen)", held)
+        assertEquals("until tomorrow: lens reset 15:00", LocalInputWords.why(LocalInputWords.held(LocalInputWords.lens(false, "15:00") + " (what was seen)", 2, "effects")))
+        for ((words, value, line) in listOf(Triple("", "no session", "state only"), Triple(LocalInputWords.ON, "on", "state only"), Triple(LocalInputWords.off(3), "off: stage 3", "state only"),
+            Triple(LocalInputWords.offCache(64), "off: cache 64 KiB", "DRAW2 needs more: a later start asks again"), Triple(held, "held: stage 3 armed", "until tomorrow: lens reset? 15:00 · tap re-arms"))) {
+            var rearmed = 0
+            val w = SettingsWindow(FakeText(), { ShellSettings() }, {}, localInput = { words }, localRearm = { rearmed++ }, bindBuild = { true })
+            val rows = w.rowsForTest("Global")
+            assertEquals(value to line, rows.first { it.first == "Local input" }.second to w.hintForTest("Local input"))
+            assertEquals(if (words == LocalInputWords.ON) "report (default)" else "report (no effect)", rows.first { it.first == "Taps" }.second)
+            assertTrue(w.open("cat:Global"))
+            (w.view() as wm.damage.core.shell.WindowView.ListView).onCommit(rows.indexOfFirst { it.first == "Local input" })
+            assertEquals(if (words == held) 1 else 0, rearmed, "a tap at \"$value\"")
+        }
+    }
+
     /** C4 K5 (`FIRMWARE.md` §8.9; decisions D84 item 8): the Global row `Pulse`, shown only on a build that reports DamageCaps
      *  bit 13 — Off by default, then each sign at its two depths, one notch each, stopping at the ends; whenever it is on
-     *  and nothing is sent its line says why, and each reason fits the selected row in the shell's own face. */
+     *  and nothing is sent the line under it says why (`ScrollEffectRowFitTest` holds the fit). */
     @Test
     fun thePulseRowShowsOnABit13BuildAndSaysWhy_D84_8() {
         var st = ShellSettings()
@@ -198,14 +219,12 @@ class SettingsLocalRowsTest {
         val seen = wm.damage.core.shell.PulseLook.entries.map { st = st.copy(pulse = it); row() }
         assertEquals(listOf("Off (default)", "Swell 10 %", "Swell 20 %", "Dip 10 %", "Dip 20 %"), seen)
         assertEquals(listOf(0, 10, 20, -10, -20), wm.damage.core.shell.PulseLook.entries.map { it.depth })
-        val face = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18)
-        // the selected row's own arithmetic (`SettingsWindow.paintLens`) on the 576-px content
-        val room = 576 - 16 - (44 + ClearSansText.measure("Pulse", face.copy(bold = true)) + 16)
         for (reason in wm.damage.core.shell.PulseChain.WORDS) for (look in wm.damage.core.shell.PulseLook.entries.drop(1)) {
             st = st.copy(pulse = look); why = reason
-            assertEquals("${look.word} · $reason", row())
-            assertTrue(ClearSansText.measure(row(), face) <= room, "'${row()}' is ${ClearSansText.measure(row(), face)} px of $room")
+            assertEquals("${look.word} (idle)" to "tap to adjust · $reason", row() to win.hintForTest("Pulse"))
         }
+        st = st.copy(pulse = wm.damage.core.shell.PulseLook.OFF)
+        assertEquals("Off (default)" to "tap to adjust", row() to win.hintForTest("Pulse"), "off: no reason")
         // an older record reads Off; a newer one's value comes back
         assertEquals(wm.damage.core.shell.PulseLook.OFF, ShellSettings.fromJson(null).pulse)
         st = st.copy(pulse = wm.damage.core.shell.PulseLook.DIP20)

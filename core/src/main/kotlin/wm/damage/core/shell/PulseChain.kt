@@ -320,7 +320,7 @@ class PulseChain(private val say: (String) -> Unit) {
     }
 
     companion object {
-        // the row's words after its value, each short enough for its line
+        // the words on the line under the row, each short enough for it after "tap to adjust"
         const val NO_STAGE = "needs ladder stage 7"
         const val AUTO = "Brightness is auto"
         const val FULL = "Brightness is 100 %"

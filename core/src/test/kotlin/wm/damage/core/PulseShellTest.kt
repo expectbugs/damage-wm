@@ -160,6 +160,8 @@ class PulseShellTest {
         fun pulses() = got.count { !it.end }
         fun ends() = got.count { it.end }
         fun row() = onLoop { shell.settingsWindowForTest().rowsForTest("Global").firstOrNull { it.first == "Pulse" }?.second }
+        /** What the line under the row adds: why nothing is sent, "" while a schedule runs. */
+        fun why() = onLoop { shell.settingsWindowForTest().hintForTest("Pulse") }.removePrefix("tap to adjust").removePrefix(" · ")
         suspend fun up(look: PulseLook, brightness: Int? = 60) {
             keeper.start(); until("start") { t.state.value.started && shell.isQuiescent() }
             shell.updateSettings { it.copy(cachedText = "on", pulse = look, brightnessAuto = brightness == null, brightness = brightness ?: 60) }
@@ -189,7 +191,7 @@ class PulseShellTest {
         r.up(PulseLook.SWELL20)
         r.onLoop { r.win.appSettings().first { it.name == "Lyrics offset" }.apply("+300 ms") }
         assertTrue(r.t.state.value.pulse, "stage 7: ${r.notes("keeper")}")
-        assertEquals("Swell 20 % · ${PulseChain.NOTHING_PLAYS}", r.row())
+        assertEquals("Swell 20 % (idle)" to PulseChain.NOTHING_PLAYS, r.row() to r.why())
         assertEquals(0, r.got.size, "nothing before the player plays")
         assertEquals(emptyList(), r.vizAsked.toList(), "no beats asked for before it plays")
         r.sim.conformancePosts(Arm.LEFT); r.sim.conformancePosts(Arm.RIGHT)
@@ -217,7 +219,7 @@ class PulseShellTest {
         r.onLoop { r.player.pause() }
         r.until("the pause's count 0") { r.ends() == 1 }
         val n = r.got.size
-        r.until("the row says it") { r.row() == "Swell 20 % · ${PulseChain.NOTHING_PLAYS}" }
+        r.until("the row says it") { r.row() == "Swell 20 % (idle)" && r.why() == PulseChain.NOTHING_PLAYS }
         delay(700)
         assertEquals(n, r.got.size, "paused: one count 0, nothing after it")
         for (a in Arm.entries) assertEquals(50, r.sim.pulseForTest(a).lastPosted, "$a is back at its level")
@@ -251,16 +253,16 @@ class PulseShellTest {
         r.up(PulseLook.SWELL10, brightness = null)
         r.play(); delay(1_200)
         assertEquals(0, r.got.size, "auto: nothing")
-        assertEquals("Swell 10 % · ${PulseChain.AUTO}", r.row())
+        assertEquals("Swell 10 % (idle)" to PulseChain.AUTO, r.row() to r.why())
         assertEquals(emptyList(), r.vizAsked.toList(), "and no beats asked for")
         r.shell.updateSettings { it.copy(brightnessAuto = false, brightness = 100) }
-        r.until("the row at 100") { r.row() == "Swell 10 % · ${PulseChain.FULL}" }
+        r.until("the row at 100") { r.why() == PulseChain.FULL }
         delay(400); assertEquals(0, r.got.size, "a swell at 100: nothing")
         r.shell.updateSettings { it.copy(pulse = PulseLook.DIP10) }
         r.until("a dip at 100 goes") { r.pulses() == 1 && r.got[0].depth == -10 }
         // 5 % is the byte 4: a dip of 10 % is less than one step (K5F, a-N1); 10 % shows one
         r.shell.updateSettings { it.copy(brightness = 5) }
-        r.until("the row at 5 %") { r.row() == "Dip 10 % · ${PulseChain.LOW}" }
+        r.until("the row at 5 %") { r.row() == "Dip 10 % (idle)" && r.why() == PulseChain.LOW }
         val low = r.pulses()
         delay(400); assertEquals(low, r.pulses(), "too low to show: nothing")
         r.shell.updateSettings { it.copy(brightness = 10) }
@@ -286,7 +288,7 @@ class PulseShellTest {
             assertEquals(0, r.got.size, "stage $stage ${look.word}: nothing")
             assertTrue(r.asked.none { it == "pulse" || it == "end" }, "nor asked: ${r.asked}")
             assertEquals(emptyList(), r.vizAsked.toList(), "no beats loaded")
-            assertEquals(if (stage == 6) "Dip 20 % · ${PulseChain.NO_STAGE}" else "Off (default)", r.row())
+            assertEquals(if (stage == 6) "Dip 20 % (idle)" to PulseChain.NO_STAGE else "Off (default)" to "", r.row() to r.why())
             assertEquals(if (stage == 6) listOf("nothing sent: ${PulseChain.NO_STAGE}") else emptyList(), r.notes("pulse"), "said once, or nothing to say")
         }
         assertEquals(null, Rig(7, 0x1dff).also { it.up(PulseLook.DIP20) }.row(), "no bit 13: no row")
@@ -465,7 +467,7 @@ class PulseShellTest {
         val n = r.got.size
         delay(1_500)
         assertEquals(n, r.got.size, "nothing while Spotify plays: ${r.notes("pulse").takeLast(4)}")
-        assertEquals("Swell 10 % · ${PulseChain.NOTHING_PLAYS}", r.row())
+        assertEquals("Swell 10 % (idle)" to PulseChain.NOTHING_PLAYS, r.row() to r.why())
     }
 
     /** The player plays and its place stands (the stream waits for data): no place to name a beat by. One count 0, then
@@ -484,7 +486,7 @@ class PulseShellTest {
         assertEquals(PlayState.PLAYING, r.player.state.play, "the song still plays")
         assertEquals(k to e, r.pulses() to r.ends(), "nothing while the place stands, for longer than a stretch: ${r.notes("pulse").takeLast(6)}")
         assertTrue(e <= 2, "one count 0, and one more at most where a stretch went out before the place was known to stand: $e")
-        assertEquals("Swell 10 % · ${PulseChain.NOTHING_PLAYS}", r.row())
+        assertEquals("Swell 10 % (idle)" to PulseChain.NOTHING_PLAYS, r.row() to r.why())
         r.player.pcServes = true
         r.until("it goes on") { r.pulses() > k }
     }
