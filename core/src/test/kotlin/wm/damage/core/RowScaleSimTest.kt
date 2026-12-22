@@ -59,7 +59,11 @@ class RowScaleSimTest {
                 "w0 without the option" to scaled(4, tab, 1, 0).also { it[20] = 0 }, "w1 without it" to scaled(4, tab, 0, 1).also { it[20] = 0 },
                 "the anchor without it" to scaled(4, tab, 0, 0, anchor = 1).also { it[20] = 0 }, "the anchor with box" to scaled(4, tab, 0, 0, anchor = 1, aux1 = 0x101).also { it[20] = 8 }))
             assertEquals(5, why(s), what)
-        for (kind in 0..1) assertEquals(5, why(scaled(4, tab, 0, 16).also { it[3] = kind.toByte() }), "kind $kind")
+        val abc = m.add(byteArrayOf(2, 65, 66))                                              // CELLS and RAIN segments that are taken, then the option on them
+        val list = m.add(u16(1) + u16(abc) + ByteArray(4) + u16(4) + u16(4) + byteArrayOf(9, 13) + u16(m.font) + byteArrayOf(65, 66, 15, 0))
+        val cells = m.add(u16(1) + u16(0) + u16(list)); val rain = m.add(byteArrayOf(4, 2, 9, 13) + u16(m.font) + u16(abc) + byteArrayOf(15, 3, 0, 0, 0, 1, 0, 0))
+        for ((kind, rec) in listOf(0 to cells, 1 to rain)) for ((opt, want) in listOf(0 to 0, 1 to 5))
+            assertEquals(want, why(seg(6, 4, 0, kind, rec, 24, 0, 12, 0, 0, 0, 0x0F0F, opt, 0, 0, 0, 0, 0, 0, 0, 0, 0)), "kind $kind with opt $opt")
     }
 
     /** §8.5's values, 12: a pitch below 1, and a height outside 0..P at t = 0, at t = n or between them, decided from the table's

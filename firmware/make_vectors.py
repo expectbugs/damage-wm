@@ -7488,9 +7488,9 @@ def vectors_v7(kf, v5):
                     pen += a_
         return cv
     st, same, t = [arm(c)], [], 2000
-    for i, (P_, w_, an_, kw) in enumerate(((16, (1, 16), 0, dict(ease=EASE_OUT)), (16, (16, 3), 1, {}), (16, (5, 14), 2, dict(ease=TABLE, table=c.add(easing(OVER)))),
+    for i, (P_, w_, an_, kw) in enumerate(((16, (1, 16), 0, dict(ease=EASE_OUT)), (16, (16, 3), 1, {}), (16, (5, 14), 2, dict(ease=TABLE, table=c.add(easing(OVER)), lvl=(12, 3))),
                                            (17, (17, 1), 0, {}), (17, (2, 17), 1, dict(ease=EASE_OUT)), (17, (16, 7), 2, {}))):
-        at = dict(x=104, y=112, dx=6, dy=5, lvl=(15, 3), **kw)
+        at = {**dict(x=104, y=112, dx=6, dy=5, lvl=(15, 3)), **kw}
         pic4, tb4 = c.add(image2(BOXW, P_, box_picture(P_))), c.add(tab_([rrec], pitch=P_))
         for j, s_ in enumerate((d2(6, pic4, h0=w_[0], h1=w_[1], anchor=an_, **at), scaled(6, tb4, w_, an_, **at))):
             p_ = c.add(prog2(track(rect(100, 100, 80, 40), 0, s_)))
