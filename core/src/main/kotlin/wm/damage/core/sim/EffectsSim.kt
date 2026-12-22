@@ -763,6 +763,65 @@ object EffectsSim {
         }
     }
 
+    /** §8.5 `scale`'s fields (5 at the walk, after substitution), or null: one plain row, the anchor byte 0 top, 1 centre or
+     *  2 bottom, and a height other than 0 at one of its ends. */
+    fun scaleFieldsWhy(m: Int, role: Int, anchor: Int, w0: Int, w1: Int): String? = when {
+        role != ROLE_PLAIN -> "scale with role $role: it is role 0's only"
+        m != 1 -> "scale with $m rows: it draws one"
+        anchor !in MotionSim.ANCHOR_TOP..MotionSim.ANCHOR_BOTTOM -> "anchor $anchor: 0 top, 1 centre or 2 bottom"
+        w0 == 0 && w1 == 0 -> "scale from height 0 to 0"
+        else -> null
+    }
+
+    /** §8.5 `scale`'s values (12), or null: the height w0 + ⌊((w1 − w0)·E + 2048) / 4096⌋ inside 0..P, the table's [pitch], at every E
+     *  of [e] (E[0..n]). It refuses a pitch below 1 too: E[0] = 0 and E[n] = 4,096 give w0 and w1 themselves, and one of them is not
+     *  0. Decided whether or not the segment's row names a record. */
+    fun scaleRangeWhy(pitch: Int, w0: Int, w1: Int, e: IntArray): String? {
+        val at = e.indices.firstOrNull { MotionSim.eased(w0, w1 - w0, e[it]) !in 0..pitch } ?: return null
+        return "scale at height ${MotionSim.eased(w0, w1 - w0, e[at])} at step $at: 0..$pitch, the table's pitch"
+    }
+
+    /**
+     * §8.5 `scale`: the segment's one row at the height [h] = H(t) of its pitch P, in the box of panel rows [[y], [y] + P) held
+     * at its top, centre or bottom ([anchor]). Drawn row o of 0..h − 1 shows the box's row ⌊(2o + 1)·P / (2h)⌋ (§6.6's map).
+     * Only the drawn rows inside the area are visited: with none — the row outside the area, or a height of 0 — nothing is
+     * read and nothing drawn.
+     */
+    fun rowScaled(buf: ByteArray, stride: Int, area: Rect, r: Rows, x: Int, y: Int, lvl: Int, h: Int, anchor: Int) {
+        val rec = r.rows[0] ?: return
+        val top = MotionSim.anchoredY(y, r.pitch, h, anchor)
+        val first = maxOf(0, area.y - top); val end = minOf(h, area.bottom - top)
+        if (first >= end) return
+        rowByMap(buf, stride, area, r, rec, x, top + first, lvl, IntArray(end - first) { MotionSim.scaledRow(first + it, r.pitch, h) })
+    }
+
+    /**
+     * One plain row by a row map: panel row [top] + k, inside [area], shows the row [map]`[k]` of the record's origin. The items
+     * in record order, in their own columns clipped to [area], a RUN's glyphs in pen order: a glyph's and a PIECE's pixels
+     * through [lut2] with a source 0 not drawn, a FILL ⌊L·lvl / 15⌋, 0 too, over the rows it covers. A row no item covers
+     * keeps the panel's pixels.
+     */
+    private fun rowByMap(buf: ByteArray, stride: Int, area: Rect, r: Rows, rec: RowRecord, x: Int, top: Int, lvl: Int, map: IntArray) {
+        fun ink(px: ByteArray, w: Int, h: Int, x0: Int, y0: Int, lut: IntArray) {
+            val xa = maxOf(area.x, x0); val xb = minOf(area.right, x0 + w)
+            for (k in map.indices) if (map[k] - y0 in 0 until h) for (xx in xa until xb) {
+                val v = px[(map[k] - y0) * w + (xx - x0)].toInt()
+                if (v != 0) setNib(buf, stride, xx, top + k, lut[v])
+            }
+        }
+        rec.items.forEach { item ->
+            val lut = lut2(item.level, lvl)
+            when (item) {
+                is RowItem.Run -> item.codes.forEachIndexed { k, c ->
+                    if (c != 0 && c != 32) r.glyphs[item.font]!![c]!!.let { ink(it.px, it.w, it.h, x + item.pens[k], item.y, lut) }
+                }
+                is RowItem.Piece -> ink(item.img.px, item.img.w, item.img.h, x + item.x, item.y, lut)
+                is RowItem.Fill -> for (k in map.indices) if (map[k] - item.y in 0 until item.h)
+                    Rect(x + item.x, top + k, item.w, 1).intersect(area)?.let { row -> fill(buf, stride, row, item.level * lvl / 15) }
+            }
+        }
+    }
+
     /** §8.5 the budget term of GLYPHS ROWS: over every row the segment names (the cull not counted) 64 + its items' terms —
      *  RUN 64 + Σ over codes other than 0 and 32 of 16·Lg + 10·g + 64 (over the code's glyph and, with role 1 or 2 and
      *  N ≥ 1, the alphabet's in the RUN's font), PIECE 16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64; with [box]
@@ -781,6 +840,10 @@ object EffectsSim {
             }
         }
     }
+
+    /** §8.5: what `scale` adds to its segment's term, whatever its heights: the row map, 64 + 4·min(P, Ha), where the one row names a
+     *  record, else nothing. */
+    fun scaleCost(r: Rows, ha: Long): Long = if (r.rows[0] == null) 0L else 64 + 4 * minOf(r.pitch.toLong(), ha)
 
     // ------------------------------------------------------------------------------------------- helpers
     /** cfw_texture_make_lut (§2's v1 LUT): level bits 0–3, bit 5 inverse. */
@@ -834,6 +897,8 @@ object EffectsSim {
     /** §8.5 segment opt bit 3 `box` (ROWS, role 1); its budget term's setup, M0's 5.8 µs a box at 64 u a µs rounded up
      *  (371.2 → 372, `FIRMWARE.md` §8.5). */
     const val ROWS_BOX = 0x08
+    /** §8.5 ROWS opt bit 0, `scale`: the row at a height w0..w1 of the pitch (role 0, m = 1 only). */
+    const val ROWS_SCALE = 0x01
     const val BOX_SETUP = 372L
     /** §7.6 a font: a 224-entry v2 table, 448 B. */
     const val FONT_TABLE = 448

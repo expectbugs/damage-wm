@@ -115,10 +115,14 @@ private fun Shell.appScrollOptions(): List<String> = listOf(appScrollDefault()) 
 /** A window's list goes on text rows this session (§8.9): there it plays Scramble and Matrix too. */
 internal fun Shell.windowRowsInForce() = ResidentRows.notInForce(transport.state.value, cachedText != null) == null
 
+/** What a window's own list plays for [asked]: on its text rows where they are in force, else on the window form's strips. */
+internal fun Shell.windowsPlay(asked: wm.damage.core.motion.ScrollEffect): wm.damage.core.motion.ScrollEffects.Plays =
+    if (windowRowsInForce()) wm.damage.core.motion.ScrollEffects.playsOnRows(asked, wm.damage.core.motion.ListForm.STRIP_WINDOWS)!!
+    else wm.damage.core.motion.ScrollEffects.playsFor(asked, wm.damage.core.motion.ListForm.STRIP_WINDOWS, null)
+
 private fun Shell.appScrollDefault(): String {
     val g = wm.damage.core.motion.ScrollEffect.byId(settings.scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT
-    val w = (if (windowRowsInForce()) wm.damage.core.motion.ScrollEffects.playsOnRows(g, wm.damage.core.motion.ListForm.STRIP_WINDOWS)!!
-        else wm.damage.core.motion.ScrollEffects.playsFor(g, wm.damage.core.motion.ListForm.STRIP_WINDOWS, null)).words(g)
+    val w = windowsPlay(g).words(g)
     return if (w.isEmpty()) "default" else "default ($w)"
 }
 

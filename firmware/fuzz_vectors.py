@@ -109,6 +109,15 @@ record takes the streak, an overlay or the bolt column, one file in two with a T
 One record or segment in about ten has one byte changed. "features": [0x1ffdff]. Its sets are written under the stage's
 scratch.
 
+`--c5r` (with `--c3 --c5a --c5f --c5t --c5l`) adds bit 25's scale of ROWS (`FIRMWARE.md` §8.5), every draw behind the switch
+and after `--c5l`'s, so that every older switch writes the vectors it wrote before: a font, five row records and six row
+tables of random pitch (1..60, one of 61..129), plain and RING, whose ink leaves the box on both sides; 4–7 programs a file
+with one or two scaled rows in a track — heights from 0, 1, the pitch and between, the three anchors, eases 0 and 1 and
+tables that leave 0..4,096, places past each side of the area, WAITs, per-lens tracks — in OWN programs and without OWN, these
+also among the SETs' and COMMITs' programs; one segment in eight has one byte changed. Each file ends with a row whose ink lies
+in its box played plain and then scaled from its pitch to its pitch, each from the keyframe: the vector-level key "same" names
+each pair of steps that must answer alike. "features": [0x61ffdff]. Its sets are written under the stage's scratch.
+
 `--dw` (with `--c3`; stage DW-3h, `C3-decisions.md` EB) adds the app switcher's shapes `--c3` never made, every draw
 behind the switch so that `--c3` seeds write the vectors they wrote before: version-2 records bound on a list (§7.2: a
 SET, a fire and a COMMIT may name one that is not OWN) — the wheel's down and up programs, `make_vectors.wheel_prog`'s
@@ -168,7 +177,7 @@ from make_vectors import (  # noqa: E402
     FEATURES_C5D, V7_DECAY_SETS, BD_DECAY, wait,
     tile_rec, tl, T_TAKE, T_USE, T_LAND, T_OLD, T_NEW, T_GLOW, T_GLOWALL, SC_SWEEP, SC_RADIAL, PA_DRIFT, PA_RADIAL, PA_TWINKLE,
     DR_DOT, DR_FRAG, V7_TILES_SETS,
-    s16, SC_BOLT, DR_STREAK, L_MESH, L_BOLT, mesh_rec, bolt_rec, ln, V7_LINES_SETS,
+    s16, SC_BOLT, DR_STREAK, L_MESH, L_BOLT, mesh_rec, bolt_rec, ln, V7_LINES_SETS, V7_SCALE_SETS,
 )
 
 DRAW2, PROBE = 0x0004, 0x8000
@@ -184,6 +193,7 @@ C5A = False
 C5F = False
 C5T = False
 C5L = False
+C5R = False
 def rnd_rect(r, wild=False):
     if wild and r.random() < 0.35:
         l = r.choice([0, 1, 639, 640, 641, 65535])
@@ -834,6 +844,8 @@ def build_c5a(r, c, cc):
         for i in range(r.randrange(2, 5)):
             for rec in rnd_prog_tiles(r, c, twin=twin and i == 0, more=True):
                 cc["v2c5"].append((c.add(rec), rec))
+    if C5R:                                           # --c5r: 4–7 programs with ROWS' scale (§8.5, bit 25), and the pair a file ends with
+        build_scale(r, c, cc)
     cc["v2"] += cc["v2c5"]
     cc["rec_bytes"] = {o4: d for o4, d in c.entries}
 
@@ -1012,6 +1024,75 @@ def rnd_prog_lines(r, c):
     rects = (rect(l, t, w, h), rect(l + d, t, w, h)) if per else rect(l, t, w, h)
     first = [track(rects, r.randrange(16), f2(sum(s_[1] for s_ in segs), r.randrange(16)))] if bd == 0xFF and r.random() < 0.9 else []
     return prog2(*first, track(rects, bd, *segs), fl=(OWN | (LAND if r.random() < 0.3 else 0)) if own else 0, reg=False), own
+
+def build_scale(r, c, cc):
+    """`--c5r`'s records and programs: `cc["scaled"]` the (table, pitch) pairs, `cc["whole"]` a program of one plain row whose ink
+    lies in its box and the same with the option from the pitch to the pitch."""
+    cc["scale"] = True
+    gs = [c.add(glyph(w, h, rnd_levels(r, w * h))) for w, h in ((4, 8), (8, 11), (6, 10))]
+    fnt = c.add(font224([gs[k % 3] for k in range(224)]))
+    pics = [(c.add(image2(w, h, rnd_levels(r, w * h))), h) for w, h in [(r.randrange(2, 24), r.randrange(2, 30)) for _ in range(3)]]
+    def items(lo, hi):                                # each item's rows inside lo..hi, ink past a box of fewer rows
+        its = [run_(fnt, r.randrange(-6, 30), r.randrange(lo, hi - 10), rnd_codes(r, r.randrange(1, 12)), L=r.choice([15, 15, r.randrange(16)])) for _ in range(r.randrange(1, 3))]
+        p4, ph = r.choice(pics)
+        if ph <= hi - lo: its.append(piece_(p4, r.randrange(-10, 100), r.randrange(lo, hi - ph + 1), L=r.choice([15, r.randrange(16)])))
+        for _ in range(r.randrange(3)):
+            fh = r.randrange(1, min(hi - lo, 120) + 1)
+            its.append(fill_(r.randrange(-10, 60), r.randrange(lo, hi - fh + 1), r.choice([1, 200, 700, r.randrange(1, 90)]), fh, L=r.choice([0, r.randrange(16)])))
+        r.shuffle(its)
+        return its
+    recs = [c.add(rec_(-20, 150, *items(-20, 130 if k == 0 else 60))) for k in range(5)]
+    cc["scaled"] = []
+    for P_ in [r.randrange(1, 61) for _ in range(5)] + [r.randrange(61, 130)]:
+        cc["scaled"].append((c.add(tab_([r.choice(recs) for _ in range(3)], pitch=P_, ring=r.random() < 0.5)), P_))
+    for _ in range(r.randrange(4, 8)):
+        rec, own = rnd_prog_scale(r, c, cc)
+        o4 = c.add(rec)
+        cc["v2c5"].append((o4, rec))
+        if not own: cc["lprogs"] += [o4] * 2          # one without OWN also among the SETs' and COMMITs' programs
+    P_ = r.randrange(12, 70)
+    tab = c.add(tab_([c.add(rec_(0, P_, *items(0, P_)))], pitch=P_))
+    l, t, w, h = rnd_area2(r)
+    n, kw = r.randrange(2, 9), dict(x=l + r.randrange(-20, 21), y=t + r.randrange(-P_, h), dx=r.randrange(-30, 31), dy=r.randrange(-30, 31), lvl=(r.randrange(16), r.randrange(16)), ease=r.choice([0, 1]))
+    bd = r.randrange(16)
+    cc["whole"] = [c.add(prog2(track(rect(l, t, w, h), bd, s_), reg=False)) for s_ in (rws(n, tab, 1, **kw), rws(n, tab, 1, opt=1, w0=P_, w1=P_, anchor=r.randrange(3), **kw))], n
+
+def rnd_prog_scale(r, c, cc):
+    """A program with 1–2 scaled rows (§8.5) in one track, WAITs before, between or after them, over a level or, OWN, over `new`;
+    one in four per lens; one segment in eight with a byte changed. Returns it and whether it owns."""
+    l, t, w, h = rnd_area2(r)
+    d = max(0, min(r.randrange(0, 9), 640 - (l + w))) if r.random() < 0.25 else None
+    own = r.random() < 0.4
+    segs = []
+    for _ in range(r.randrange(1, 3)):
+        if r.random() < 0.3: segs.append(w2(r.randrange(1, 4)))
+        tab, P_ = r.choice(cc["scaled"])
+        n = r.randrange(1, 13)
+        w0, w1 = r.choice([(0, P_), (P_, 0), (P_, P_), (1, P_), (r.randrange(P_ + 1), r.randrange(1, P_ + 1))])
+        kw = dict(x=l + r.randrange(-30, 31), y=t + r.randrange(-P_, h + 1), dx=r.choice([0, r.randrange(-60, 61)]), dy=r.choice([0, r.randrange(-60, 61)]),
+                  lvl=r.choice([(15, 15), (r.randrange(16), r.randrange(16))]), ease=r.choice([0, 1]))
+        if r.random() < 0.3:
+            kw.update(ease=TABLE, lvl=(r.randrange(16),) * 2, table=c.add(easing([r.randrange(-150, 4300) for _ in range(n - 1)] + [4096])))
+        if d is not None: kw.update(xR=kw["x"] + d + r.choice([0, 1, -2]), dxR=kw["dx"] + r.choice([0, 3, -5]))
+        sg = bytearray(rws(n, tab, 1, first=r.choice([0, 0, 1, 2, -1, 3]), opt=r.choice([1, 1, 0x81]), w0=w0, w1=w1, anchor=r.randrange(3), **kw))
+        if r.random() < 0.125: sg[r.choice([1, 2, 3, 6, 10, 18, 19, 20, 20, 26, 28, 28, 30, 32, 32, 33, 34, 34, 35, 36, 38, 39])] = r.randrange(256)
+        segs.append(bytes(sg))
+    if r.random() < 0.3: segs.append(w2(r.randrange(1, 4)))
+    rects = rect(l, t, w, h) if d is None else (rect(l, t, w, h), rect(l + d, t, w, h))
+    return prog2(track(rects, r.choice(([0x21] if own else []) + [r.randrange(16)] * 2), *segs), fl=(OWN | (LAND if r.random() < 0.3 else 0)) if own else 0, reg=False), own
+
+def whole_pair(steps, now, full, kf, writes, whole):
+    """The end of a `--c5r` file: a new session, then the row plain and the row at its whole pitch, each from the keyframe and at
+    every step → the "same" key's pairs."""
+    (plain, scaled_), n = whole
+    steps += [step({"lease": "release"}, {"tick": now + 10}, {"lease": "acquire"}, {"cachesize": 256}, {"flags": full}), step(*writes)]
+    at = []
+    for i, p4 in enumerate((plain, scaled_)):
+        t = now + 1000 * (i + 1)
+        steps += [step({"tick": t}, kf), step({"tick": t + 40}, msg(play(0, 34, p4, 0x7C00 + i)))]
+        at.append(len(steps) - 1)
+        steps += [step({"tick": t + 40 + k * 34}, wake()) for k in range(1, n + 2)]
+    return [[at[0] + k, at[1] + k] for k in range(n + 2)]
 
 def rnd_prog_tiles(r, c, twin=False, more=False):
     """An OWN program (a third with LAND) whose first track is TILES (§13.3) in place, backdrop none, over an area with an
@@ -2012,12 +2093,13 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
         if s4: s4.ran(ops, now)
     if s4: return {"name": f"fuzzc4-{seed:04d}", "contract": 2, "panel": True,
                    "features": [FEATURES_C4] if one_build(steps) else [FEATURES_C4, FEATURES_C5D], "steps": steps}
-    return {"name": f"fuzz{'dw' if c3 and DW else 'c5l' if c3 and C5L else 'c5t' if c3 and C5T else 'c5f' if c3 and C5F else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
-            "panel": True, "features": list(V7_LINES_SETS if cc.get("lines") else V7_TILES_SETS if cc.get("tiles") else V7_FALL_SETS if cc.get("fall") else V7_DECAY_SETS if cc.get("decay") else V7_BURN_SETS if cc.get("burn") else V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
-            "steps": steps}
+    same = {"same": whole_pair(steps, now, full, kf, writes, cc["whole"])} if cc.get("scale") else {}
+    return {"name": f"fuzz{'dw' if c3 and DW else 'c5r' if c3 and C5R else 'c5l' if c3 and C5L else 'c5t' if c3 and C5T else 'c5f' if c3 and C5F else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
+            "panel": True, "features": list(V7_SCALE_SETS if cc.get("scale") else V7_LINES_SETS if cc.get("lines") else V7_TILES_SETS if cc.get("tiles") else V7_FALL_SETS if cc.get("fall") else V7_DECAY_SETS if cc.get("decay") else V7_BURN_SETS if cc.get("burn") else V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
+            **same, "steps": steps}
 
 def main():
-    global CORRUPT, C1, C2, C3, C3X, DW, C4, C5A, C5F, C5T, C5L
+    global CORRUPT, C1, C2, C3, C3X, DW, C4, C5A, C5F, C5T, C5L, C5R
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out", help="directory to write the vectors into")
     ap.add_argument("count", type=int, help="how many vectors")
@@ -2047,6 +2129,8 @@ def main():
                     "the frame and the specks")
     ap.add_argument("--c5l", action="store_true", help="with --c3 --c5a --c5f --c5t: bit 19's LINES (FIRMWARE.md §13.8), MESH and "
                     "BOLT, with and without OWN, and TILES with the streak, an overlay and the bolt column")
+    ap.add_argument("--c5r", action="store_true", help="with --c3 --c5a --c5f --c5t --c5l: bit 25's scale of ROWS (FIRMWARE.md §8.5), "
+                    "and at each file's end a row at its whole pitch beside the plain row")
     a = ap.parse_args()
     CORRUPT = a.corrupt
     C4 = a.c4
@@ -2060,6 +2144,8 @@ def main():
     if C5T and not C5F: ap.error("--c5t extends --c5f; give --c3 --c5a --c5f --c5t")
     C5L = a.c5l
     if C5L and not C5T: ap.error("--c5l extends --c5t; give --c3 --c5a --c5f --c5t --c5l")
+    C5R = a.c5r
+    if C5R and not C5L: ap.error("--c5r extends --c5l; give --c3 --c5a --c5f --c5t --c5l --c5r")
     C1, C2, C3, C3X, DW = a.c1, a.c2, a.c3, a.c3x, a.dw
     if C1 + C2 + C3 > 1: ap.error("--c1, --c2 and --c3 are three sets; give one")
     if C3X and not C3: ap.error("--c3x extends --c3; give both")

@@ -132,6 +132,7 @@ class SimTransport(
     }
 
     override fun nowMs(): Long = clock()
+    override fun elapsedMs(): Long = clock()
 
     init {
         sim.attachListener(object : GlassFirmwareSim.SimDiag {

@@ -7,10 +7,12 @@ work: `REPLAN.md`.
 
 - The fork's `anim2` build (pin `d2424e9e…18d4`, features `0x13fdff`: C4's text rows and Pulse, bits 14–17 and 20)
   on both lenses since 2026-12-20; ladder stage 7 stored since that evening (his word). The sitting: `FORK.md` §7.
-- **Held back to stage 3 since 2026-12-21, 15:00** (flags 0x24: no Pulse, text rows, effects or local input; his phone's
-  journal). At 14:56 LEFT's link ended by supervision timeout and the phone's keeper took it for a restart; RIGHT's
-  uptime is unbroken, the cause is being read. It lifts by a case-in, the next day's first start, Settings · Local
-  input or the probe `c1=N`.
+- **The stored stage is 2 since 2026-12-21, 15:04** (his phone's journal; 7 was stored until then). Both lenses were
+  out of the phone's reach twice that afternoon (Adam: he had stepped away with his phone, the glasses in the case);
+  LEFT's link timed out first each time and the phone's keeper took each end for a restart: the first held stage 7
+  back to 3 for the day, the second lowered the stored stage to 2. Only `python3 tools/ladder.py 7`, on his word,
+  stores 7 again. The keeper's rule is cured on `main` (an absence of 60 s or more holds nothing back); the phone
+  has it from the next release.
 - The rollback image is C3's `58741c4a…`, kept in `fws/`.
 - Another stage without a session: `python3 tools/ladder.py N` (`DAILY.md`; from stage 0 it rests 105 s, Next 3).
 

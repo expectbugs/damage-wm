@@ -711,7 +711,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        return C1_TOP_STAGE\n",
+    "        return heldStage(at)\n",
     "        return stage\n"
    ]
   ],
@@ -722,7 +722,7 @@
    "aResetDuringWearHoldsStage4BackAndSaysSoOnce_6_8",
    "aC2BuildAtStage4WritesStage3sStartPlusItsBindRung_6_2"
   ],
-  "note": "a hold-back in force arms stage 4 anyway [re-pointed at the 0.83 integration, part 2: C3: a held-back stage 4 or 5 arms C1_TOP_STAGE (3)]",
+  "note": "a hold-back in force arms stage 4 anyway [re-pointed at the 0.83 integration, part 2: C3: a held-back stage 4 or 5 arms C1_TOP_STAGE (3)] [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "DP1"
  },
  {
@@ -748,7 +748,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "if (ladderArmedStage >= BIND_STAGE && (resetAt != null || leftEnd != null)) {",
+    "if (ladderArmedStage >= BIND_STAGE && resetAt != null) {",
     "if (false) {"
    ]
   ],
@@ -758,7 +758,7 @@
   "expect": [
    "aResetSoonAfterTheArmingCostsOneStageAndKeepsTheStoredStage_6_8"
   ],
-  "note": "C1's 120-s rule lowers a stage-4 arming's stored stage [re-pointed at the 0.83 integration, part 2: C3: stage 4 or 5 (>= BIND_STAGE)]",
+  "note": "C1's 120-s rule lowers a stage-4 arming's stored stage [re-pointed at the 0.83 integration, part 2: C3: stage 4 or 5 (>= BIND_STAGE)] [re-pointed at KPR-2: an end of LEFT is no longer read on this line, the same intent]",
   "from": "DP1"
  },
  {
@@ -766,7 +766,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "if (r.caseInAt != null && r.caseInAt >= armed && r.caseInAt <= at) {",
+    "if (r.caseInAt != null && r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at) {",
     "if (r.caseInAt != null && false) {"
    ]
   ],
@@ -776,7 +776,7 @@
   "expect": [
    "aResetAfterACaseInHoldsNothingBack_6_8"
   ],
-  "note": "a reset after a case-in holds back",
+  "note": "a reset after a case-in holds back [re-pointed at KPR-2: the case-in is compared with the last arming of any rung, the same intent]",
   "from": "DP1"
  },
  {
@@ -1275,8 +1275,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (!listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)",
-    "        if (!listMotionMayDraw()) b.nextOwed(now)"
+    "        if (!pansFirst && !listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)",
+    "        if (!pansFirst && !listMotionMayDraw()) b.nextOwed(now)"
    ]
   ],
   "tests": [
@@ -1285,7 +1285,7 @@
   "expect": [
    "aBandFormChangedInABurstWaitsForItsSettleAndItsNotchIsStillCommitted_DI"
   ],
-  "note": "re-stages during a burst (its pin exists since the rules were merged: named by the lead after the sweep of 2026-11-19 showed this test fails under it) [re-targeted at the 0.83 integration: B082 added the motion gate beside the burst gate on this line] [MR-083: the pin re-made — it reads every STAGE flush since the change, not only the books; with this gate removed the first piece went before B, between A's motion end and B, where only this gate holds]",
+  "note": "re-stages during a burst (its pin exists since the rules were merged: named by the lead after the sweep of 2026-11-19 showed this test fails under it) [re-targeted at the 0.83 integration: B082 added the motion gate beside the burst gate on this line] [MR-083: the pin re-made — it reads every STAGE flush since the change, not only the books; with this gate removed the first piece went before B, between A's motion end and B, where only this gate holds] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "DM2"
  },
  {
@@ -2105,17 +2105,19 @@
   "file": "shell/ListBinding.kt",
   "edits": [
    [
-    "    fun nextOwed(nowMs: Long): Int? = if (nowMs < lastAnyWriteMs + RESTAGE_PACE_MS || patches.any { p -> !p.released } || reprogram != null) null",
-    "    fun nextOwed(nowMs: Long): Int? = if (patches.any { p -> !p.released } || reprogram != null) null"
+    "if (staging?.stage5 == true) rowWriteMs[row] else lastWriteMs",
+    "rowWriteMs[row]"
    ]
   ],
   "tests": [
-   "*MainBindTest.oneReStage*"
+   "*MainBindTest.belowStage5*",
+   "*RowPaceShellTest.belowStage5*"
   ],
   "expect": [
-   "oneReStagePerPaceInAllTheStalestFirst_AF8"
+   "belowStage5ARowWaitsForThePaceAfterTheLastWriteOfAny",
+   "belowStage5MainsRowsGoAPaceApartInAll_stage4"
   ],
-  "note": "AF.8: no pace in all [re-targeted at the 0.83 integration: K1-1 added `|| reprogram != null`]",
+  "note": "AF.8: no pace in all [re-targeted at the 0.83 integration: K1-1 added `|| reprogram != null`] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "FB"
  },
  {
@@ -3468,8 +3470,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (!listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }",
-    "        if (!listBindBurstOpen()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }"
+    "        if (!pansFirst && !listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let",
+    "        if (!pansFirst && !listBindBurstOpen()) b.nextOwed(now)?.let"
    ]
   ],
   "tests": [
@@ -3478,7 +3480,7 @@
   "expect": [
    "(no pin: since K4c a re-stage's first piece is also held by the stage lane's own rule (`stageHeld`: the motion of S may still draw from its ranges, §8.9) — the B082 test passes on that hold)"
   ],
-  "note": "B082 step 1, watched again on B083's pin (it now reads the lens: the piece lands while the wrap draws) — B083 fix stage (item 7): its pin rewritten over the per-packet link with the wrap's PLAY held back",
+  "note": "B082 step 1, watched again on B083's pin (it now reads the lens: the piece lands while the wrap draws) — B083 fix stage (item 7): its pin rewritten over the per-packet link with the wrap's PLAY held back [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "B082 (pin rewritten by the B083 fix stage)"
  },
  {
@@ -4787,8 +4789,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (listBehindClock()) return false\n        if (this === windowList)",
-    "        if (this === windowList)"
+    "        if (listBehindClock()) return false\n        // a list back",
+    "        // a list back"
    ]
   ],
   "tests": [
@@ -4797,7 +4799,7 @@
   "expect": [
    "aRowChangedBehindTheClockIsRestagedOnceAfterTheWake_BP"
   ],
-  "note": "decisions BP: no early return once counted behind the clock: a row's round-robin re-stage writes there [re-pointed by C4 K4c to its present text: the long list's move stands between]",
+  "note": "decisions BP: no early return once counted behind the clock: a row's round-robin re-stage writes there [re-pointed by C4 K4c to its present text: the long list's move stands between] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "B083-ms"
  },
  {
@@ -6879,7 +6881,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        // armed; the stored stage stays and every lift restores it\n        return C1_TOP_STAGE",
+    "        // armed; the stored stage stays and every lift restores it\n        return heldStage(at)",
     "        // armed; the stored stage stays and every lift restores it\n        return minOf(stage, buildTop(caps)) - 1"
    ]
   ],
@@ -6890,7 +6892,7 @@
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9",
    "stage5AppendsTheEffectsRungOnABit11BuildAndArms4Elsewhere_7_9"
   ],
-  "note": "C3-X2D: D-1 unfixed: a stage-5 hold-back arms stage 4 (lane row `d1-holdback-4`)",
+  "note": "C3-X2D: D-1 unfixed: a stage-5 hold-back arms stage 4 (lane row `d1-holdback-4`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -6916,7 +6918,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "r.holdBackAt != null) C1_TOP_STAGE else r.stage }",
+    "r.holdBackAt != null) heldStage(r.holdBackAt) else r.stage }",
     "r.holdBackAt != null) r.stage - 1 else r.stage }"
    ]
   ],
@@ -6926,7 +6928,7 @@
   "expect": [
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9"
   ],
-  "note": "C3-X2D: D-1 class: effectiveStage a stage below the stored one (lane row `d1-effective`)",
+  "note": "C3-X2D: D-1 class: effectiveStage a stage below the stored one (lane row `d1-effective`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -6952,7 +6954,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "\"held back until tomorrow: stage 3 armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}\"",
+    "\"held back until tomorrow: stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}\"",
     "\"held back until tomorrow: ${r.holdBackWhy}\""
    ]
   ],
@@ -6963,7 +6965,7 @@
    "aResetDuringWearHoldsStage4BackAndSaysSoOnce_6_8",
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9"
   ],
-  "note": "C3-X2D: D-2 unfixed: the row's words (lane row `d2-row-words`)",
+  "note": "C3-X2D: D-2 unfixed: the row's words (lane row `d2-row-words`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -10787,8 +10789,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "b.withdrawnFor == null && !(transition != null && this === windowList && surface.offered == null)) b.list",
-    "b.withdrawnFor == null) b.list"
+    "(surface.offered != null || transition == null && ms.motion",
+    "(surface.offered != null || ms.motion"
    ]
   ],
   "tests": [
@@ -10799,7 +10801,7 @@
    "aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a",
    "theArrivingLevelIsWrittenUnderAHeldRunAndBoundOnlyAfterIt_LO1"
   ],
-  "note": "pin 11 / spec §5.3 (K1-2 stage 4a re-points it at the lift): the window list's whole lane runs under a transition — the new level laid out, written and SET inside the run (K1-2 stage 4i: re-pointed at pumpLane) [re-pointed at LO-1: the lane now writes under a path-effect run (decisions GC 1); what stays of the row's intent is no LIST or SET of list 1 inside the run — the offer held to the run's end (GC 2)]",
+  "note": "pin 11 / spec §5.3 (K1-2 stage 4a re-points it at the lift): the window list's whole lane runs under a transition — the new level laid out, written and SET inside the run (K1-2 stage 4i: re-pointed at pumpLane) [re-pointed at LO-1: the lane now writes under a path-effect run (decisions GC 1); what stays of the row's intent is no LIST or SET of list 1 inside the run — the offer held to the run's end (GC 2)] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K12S3a"
  },
  {
@@ -10991,8 +10993,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "                    if (!same) { differ++; listBind.differs(row) }",
-    "                    if (!same) { differ++ }"
+    "                    if (!same) { off += row; listBind.differs(row) }",
+    "                    if (!same) { off += row }"
    ]
   ],
   "tests": [
@@ -11001,7 +11003,7 @@
   "expect": [
    "aReorderOnScreenIsReStagedRowByRowWithTheMarkKept_K12S3b"
   ],
-  "note": "K1-2 stage 3b: the rows beside the band not compared — a reorder on screen found by the round-robin alone",
+  "note": "K1-2 stage 3b: the rows beside the band not compared — a reorder on screen found by the round-robin alone [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K12S3b"
  },
  {
@@ -14406,8 +14408,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "b.withdrawnFor == null && !(transition != null && this === windowList && surface.offered == null)) b.list",
-    "b.withdrawnFor == null && !(transition != null && this === windowList)) b.list"
+    "(surface.offered != null || transition == null && ms.motion == motionInForce())",
+    "(transition == null && ms.motion == motionInForce())"
    ]
   ],
   "tests": [
@@ -14416,7 +14418,7 @@
   "expect": [
    "aNotchInTheInHalfOfAnArrivalAtAKeptStagingIsRefused19AndAppliedAsToday_K12S4a"
   ],
-  "note": "LO-1 (decisions GC 2, GG 7): the offer gate also holds an offer standing at the act — a kept staging's SETs no longer ride the held frame, and a notch in the in half is not refused 19",
+  "note": "LO-1 (decisions GC 2, GG 7): the offer gate also holds an offer standing at the act — a kept staging's SETs no longer ride the held frame, and a notch in the in half is not refused 19 [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "LO-1F"
  },
  {
@@ -17382,7 +17384,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left\n        // armed; the stored stage stays and every lift restores it\n        return C1_TOP_STAGE",
+    "        // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left\n        // armed; the stored stage stays and every lift restores it\n        return heldStage(at)",
     "        // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left\n        // armed; the stored stage stays and every lift restores it\n        return if (stage >= ROWS_STAGE) EFFECTS_STAGE else C1_TOP_STAGE"
    ]
   ],
@@ -17392,7 +17394,7 @@
   "expect": [
    "stage6SendsStage5sBytesAndArmsTextRowsOnlyOnABit12Build_8_7"
   ],
-  "note": "§8.7: a reset after stage 6 lands at stage 3, as 4 and 5 do (mutant: at 5)",
+  "note": "§8.7: a reset after stage 6 lands at stage 3, as 4 and 5 do (mutant: at 5) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "K3b"
  },
  {
@@ -18974,8 +18976,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if ((compared == 0 || differ > 0 || bandIs == false) && allChanged !== ms) {",
-    "if ((compared == 0 || differ > 0 && differ == compared) && allChanged !== ms) {"
+    "if ((compared == 0 || off.isNotEmpty() || bandIs == false) && allChanged !== ms) {",
+    "if ((compared == 0 || off.isNotEmpty() && off.size == compared) && allChanged !== ms) {"
    ]
   ],
   "tests": [
@@ -18984,7 +18986,7 @@
   "expect": [
    "aReturnUnderAnotherTitleIsNeverTheListThatWas_K4F"
   ],
-  "note": "item 1 (a-3): one row drawing otherwise is enough there [re-pointed by C4 K4d to its present text]",
+  "note": "item 1 (a-3): one row drawing otherwise is enough there [re-pointed by C4 K4d to its present text] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K4F"
  },
  {
@@ -19230,8 +19232,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if ((compared == 0 || differ > 0",
-    "if ((differ > 0"
+    "if ((compared == 0 || off.isNotEmpty()",
+    "if ((off.isNotEmpty()"
    ]
   ],
   "tests": [
@@ -19240,7 +19242,7 @@
   "expect": [
    "aReturnWithNothingToCompareIsStagedAnew_K4d"
   ],
-  "note": "pass 2, finding 3: a return with nothing to compare is staged anew",
+  "note": "pass 2, finding 3: a return with nothing to compare is staged anew [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K4d"
  },
  {
@@ -28625,8 +28627,8 @@
   "file": "motion/Motion.kt",
   "edits": [
    [
-    "decay = { true },\n            fall = { true }, tiles = { true })",
-    "decay = { true },\n            tiles = { true })"
+    "decay = { true },\n            fall = { true }, tiles = { true }, lines = { true })",
+    "decay = { true },\n            tiles = { true }, lines = { true })"
    ]
   ],
   "tests": [
@@ -29007,8 +29009,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if (!same) { differ++; listBind.differs(s) }",
-    "if (!same) { differ++ }"
+    "if (!same) { off += s; listBind.differs(s) }",
+    "if (!same) { off += s }"
    ]
   ],
   "tests": [
@@ -29017,7 +29019,7 @@
   "expect": [
    "aChangedDocumentIsStagedAgainBeforeTheNextNotch_S2b"
   ],
-  "note": "FIRMWARE.md §8.9: a document's line in view that draws otherwise than its record is staged again in place before the next notch (not left to the round-robin)",
+  "note": "FIRMWARE.md §8.9: a document's line in view that draws otherwise than its record is staged again in place before the next notch (not left to the round-robin) [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "SCR-S2b"
  },
  {
@@ -30178,7 +30180,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            if (f.doc != null && docFillOwed) return\n",
+    "            if (f.doc != null && docFillOwed) { if (ms != null && cur.away) returned(ms, emptyList()); return }\n",
     ""
    ]
   ],
@@ -30189,7 +30191,7 @@
    "aReturnFromTheActionsLevelToAFigureFillingTheViewKeepsItsStaging_S3",
    "aReturnToAFigureFillingTheViewKeepsItsParkedStaging_S3"
   ],
-  "note": "FIRMWARE.md §7.11 \"A figure's coarse picture\": a compose that sends a document's figure coarse does not compare its staged lines (the fill's compose does) — else a return to a figure filling the view finds every line drawing otherwise and stages the document again whole",
+  "note": "FIRMWARE.md §7.11 \"A figure's coarse picture\": a compose that sends a document's figure coarse does not compare its staged lines (the fill's compose does) — else a return to a figure filling the view finds every line drawing otherwise and stages the document again whole [re-pointed at SEC-1 F1: the line it names moved, the same intent]",
   "from": "SCR-S3-F2"
  },
  {
@@ -31147,7 +31149,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            return if (v.model.lines !== id.model) \"${id.words()} shows a document of another model: its staging goes\" else null",
+    "            return if (here.model !== id.model) \"${id.words()} shows a document of another model: its staging goes\" else null",
     "            return \"${id.words()} shows a document of another model: its staging goes\""
    ]
   ],
@@ -31158,7 +31160,7 @@
   "expect": [
    "aFigureEndsTheStagedLines_S2a"
   ],
-  "note": "FIRMWARE.md §7.11: the same model keeps its staging while it is unbound (a figure's frame in view)",
+  "note": "FIRMWARE.md §7.11: the same model keeps its staging while it is unbound (a figure's frame in view) [re-pointed at SEC-1 F1: the line it names moved, the same intent]",
   "from": "SCR-S4b"
  },
  {
@@ -31730,7 +31732,7 @@
   "file": "motion/Motion.kt",
   "edits": [
    [
-    "            s.tiles?.let { tr -> add(tr.off4 * 4, tr.off4 * 4 + TilesSim.RECORD_BYTES) }\n",
+    "                add(tr.off4 * 4, tr.off4 * 4 + TilesSim.RECORD_BYTES)\n",
     ""
    ]
   ],
@@ -31748,8 +31750,8 @@
   "file": "motion/Motion.kt",
   "edits": [
    [
-    "fall = { true }, tiles = { true })",
-    "fall = { true })"
+    "fall = { true }, tiles = { true }, lines = { true })",
+    "fall = { true }, lines = { true })"
    ]
   ],
   "tests": [
@@ -32019,7 +32021,7 @@
   "file": "sim/TilesSim.kt",
   "edits": [
    [
-    "            if (standing[((yi - area.y) / g.th) * g.cols + (xi - area.x) / g.tw]) return\n",
+    "            if (standing[((yi - area.y) / g.th) * g.cols + (xi - area.x) / g.tw]) return@put\n",
     ""
    ]
   ],
@@ -32448,5 +32450,4250 @@
   ],
   "note": "ANIM AK3x, §13.3 TILES' clock: τ = τ0 + k (the program's step) in place of j (held through the track's WAITs)",
   "from": "ANIM-AK3x"
+ },
+ {
+  "id": "AK3c-bit19-verb10",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "(s.verb == LINES && s.v2 && lines())",
+    "(s.verb == LINES && s.v2)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "verb10NeedsBit19Alone_13_10"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: verb 10 taken without bit 19",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bit19-needs-18",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "(s.verb == LINES && s.v2 && lines())",
+    "(s.verb == LINES && s.v2 && lines() && tiles())"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "verb10NeedsBit19Alone_13_10"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: verb 10 made to need bit 18 too",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bit19-feature",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "features() and Fw.FEATURE_LINES != 0",
+    "features() and Fw.FEATURE_TILES != 0"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "verb10NeedsBit19Alone_13_10"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the bit read as TILES'",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-kind",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "LINES -> (s.kind == LinesSim.MESH || s.kind == LinesSim.BOLT) && s.opt and 0x7F == 0",
+    "LINES -> s.kind <= 2 && s.opt and 0x7F == 0"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theSegmentsFieldsAre5EachAlone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: kind 2 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-opt",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "LINES -> (s.kind == LinesSim.MESH || s.kind == LinesSim.BOLT) && s.opt and 0x7F == 0",
+    "LINES -> (s.kind == LinesSim.MESH || s.kind == LinesSim.BOLT) && s.opt and 0x3F == 0"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theSegmentsFieldsAre5EachAlone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: opt bit 6 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-h1",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "LINES -> s.h1 == 0",
+    "LINES -> true"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theSegmentsFieldsAre5EachAlone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: h1 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-place",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "l.segs.any { it.verb == LINES } && l.bbox.overlaps(t.bbox)",
+    "l.segs.any { it.verb == LINES } && l.bbox == t.bbox"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "linesNeverMeetsAnInPlaceTrack_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a LINES track over part of the in-place track taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-values",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (LinesSim.rangeWhy(s.kind, s.lvl0, s.lvl1, s.w0, s.w1, s.e) != null) return false",
+    ""
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "LinesSimTest.theValuesAre12_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the eased ranges of a LINES segment not checked",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-range-record",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "lo = minOf(lo, s.src * 4); hi = maxOf(hi, s.src * 4 + r.bytes)",
+    "lo = minOf(lo, s.src * 4); hi = maxOf(hi, s.src * 4 + 4)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aWriteOverTheRecordClosesTheInstance_5_6"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the record's end outside the read range",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-visit",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "LINES -> s.lines!!.cost(LinesSim.VISIT)",
+    "LINES -> s.lines!!.cost(LinesSim.VISIT_IN_TILES)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "LinesSimTest.eachTermAtTheCapAndOneOver_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a LINES track's visit at 24 u",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-lens",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "seed(o, s), left)\n",
+    "seed(o, s), true)\n"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8",
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: both lenses drawn as the left",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-clock",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "v.x, v.y, v.lvl, v.e, j.toLong(),",
+    "v.x, v.y, v.lvl, v.e, 0L,"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theClockFollowsSection5_4ThroughTheWaits_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the flicker's clock held",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-range",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (LinesSim.rangeWhy(o.kind, o.lvl0, o.lvl1, o.w0, o.w1, easeE(s.ease, s.steps, s.tableE)) != null) return null",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaysEasedValuesAreTheWalks_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay's eased ranges not checked",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-read-segment",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "lo = minOf(lo, r.ov * 4, o.src * 4); hi = maxOf(hi, r.ov * 4 + TilesSim.OVERLAY_BYTES, o.src * 4 + o.lines!!.bytes)",
+    "lo = minOf(lo, o.src * 4); hi = maxOf(hi, o.src * 4 + o.lines!!.bytes)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "aWriteOverTheOverlayOrItsRecordClosesTheInstance_5_6"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay's segment outside the read range",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-read-record",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "lo = minOf(lo, r.ov * 4, o.src * 4); hi = maxOf(hi, r.ov * 4 + TilesSim.OVERLAY_BYTES, o.src * 4 + o.lines!!.bytes)",
+    "lo = minOf(lo, r.ov * 4); hi = maxOf(hi, r.ov * 4 + TilesSim.OVERLAY_BYTES)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "aWriteOverTheOverlayOrItsRecordClosesTheInstance_5_6"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay's record outside the read range",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-seed",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "TilesSim.column(rec, g, seed(o, rec.overlay!!), left)",
+    "TilesSim.column(rec, g, sigma, left)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the column's channel seeded by TILES",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-lens",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "TilesSim.column(rec, g, seed(o, rec.overlay!!), left)",
+    "TilesSim.column(rec, g, seed(o, rec.overlay!!), true)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the right lens's column from the left's channel",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-seed",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "TilesSim.overlay(buf, stride, area, g, rec, seed(o, it), tau, s.e[j], left, standing)",
+    "TilesSim.overlay(buf, stride, area, g, rec, sigma, tau, s.e[j], left, standing)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlayIsTheTextsOnBothLensesAtEveryStep_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay seeded by TILES",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-clock",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "TilesSim.overlay(buf, stride, area, g, rec, seed(o, it), tau, s.e[j], left, standing)",
+    "TilesSim.overlay(buf, stride, area, g, rec, seed(o, it), j.toLong(), s.e[j], left, standing)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theClockAndTheFold_13_3_13_6"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay's clock without τ0",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-standing",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "TilesSim.overlay(buf, stride, area, g, rec, seed(o, it), tau, s.e[j], left, standing)",
+    "TilesSim.overlay(buf, stride, area, g, rec, seed(o, it), tau, s.e[j], left, BooleanArray(standing.size))"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlayIsTheTextsOnBothLensesAtEveryStep_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay over standing tiles",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-d-low",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (d !in 1..5)",
+    "if (d !in 0..5)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: d 0 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-d-high",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (d !in 1..5)",
+    "if (d !in 1..6)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: d 6 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-br",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (br > 3)",
+    "if (br > 4)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: br 4 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-fl",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (fl == 0) return no",
+    "if (false) return no"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: fl 0 (a division by it at the draw) taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-halo",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (halo and 0xF0 != 0)",
+    "if (halo and 0xE0 != 0)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: halo bit 4 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-amp",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (amp > 16_383)",
+    "if (amp > 16_384)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: amp 16,384 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-bd-high",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (bd !in -16..16)",
+    "if (bd !in -16..17)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: bd 17 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-bd-low",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (bd !in -16..16)",
+    "if (bd !in -17..16)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: bd −17 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-zero7",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (u8(7) != 0 || (10 until BOLT_BYTES)",
+    "if ((10 until BOLT_BYTES)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: byte 7 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-bolt-zero-tail",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "(10 until BOLT_BYTES)",
+    "(11 until BOLT_BYTES)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: byte 10 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-end",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "off + BOLT_BYTES > cache.size",
+    "off + 12 > cache.size"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a record whose last word lies past the cache read",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-type",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (type > EDGES)",
+    "if (type > 2)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: type 2 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-cstep",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (type == EDGES && cstep != 0)",
+    "if (type == EDGES && cstep > 1)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: EDGES with cstep 1 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-f-low",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (f !in 1..4096)",
+    "if (f !in 0..4096)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: f 0 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-f-high",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (f !in 1..4096)",
+    "if (f !in 1..4097)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: f 4,097 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-near-low",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (near !in 1..32_767)",
+    "if (near !in 0..32_767)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: near 0 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-near-high",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (near !in 1..32_767)",
+    "if (near !in 1..32_768)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: near 32,768 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-eye",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (eye > 1024)",
+    "if (eye > 1025)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: eye 1,025 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-tilt",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (tilt > 1023)",
+    "if (tilt > 1024)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: tilt 1,024 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-depth",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "else depth > 32_767)",
+    "else depth > 32_768)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: depth 32,768 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-depth-edges",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (if (type == EDGES) depth != 0",
+    "if (if (type == EDGES) depth > 1"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: EDGES with depth 1 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-count-loops",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (type == EDGES) 2 else 1))",
+    "if (type == EDGES) 2 else 0))"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: no loop taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-count-verts",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (type == EDGES) 2 else 1))",
+    "if (type == EDGES) 1 else 1))"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: one vertex taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-ne-edges",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (if (type == EDGES) ne < 1",
+    "if (if (type == EDGES) ne < 0"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: no edge taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-ne-loops",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "ne < 1 else ne != 0)",
+    "ne < 1 else ne > 1)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: CONTOURS with ne 1 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-loop-short",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (n !in 2..1024)",
+    "if (n !in 1..1024)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a loop of 1 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-loop-long",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (n !in 2..1024)",
+    "if (n !in 2..1025)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a loop of 1,025 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-rec-mesh-edge-index",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "{ it >= count }",
+    "{ it > count }"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an edge to the vertex after the last taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-end-head",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "off + MESH_HEAD > cache.size",
+    "off + MESH_HEAD - 4 > cache.size"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a head past the cache's end read",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-end-count",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (off + pos + 2 > cache.size)",
+    "if (off + pos > cache.size)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a loop's n past the cache's end read",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-end-loop",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (off + pos + 2 + 4 * n > cache.size)",
+    "if (off + pos + 4 * n > cache.size)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a loop's last bytes past the cache's end read",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-end-edges",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (off + pos + 6 * count + 4 * ne > cache.size)",
+    "if (off + pos + 6 * count > cache.size)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshRecordsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: edges past the cache's end read",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-range-level",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "eased(lvl0, lvl1, it) !in 0..15",
+    "eased(lvl0, lvl1, it) !in 0..16"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*",
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "LinesSimTest.theValuesAre12_13_9",
+   "theOverlaysEasedValuesAreTheWalks_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a level of 16",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-range-scale",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "const val SCALE_MAX = 8192",
+    "const val SCALE_MAX = 8193"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*",
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "LinesSimTest.theValuesAre12_13_9",
+   "theOverlaysEasedValuesAreTheWalks_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a scale of 8,193",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-range-progress",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "const val PROGRESS_MAX = 4096",
+    "const val PROGRESS_MAX = 4097"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*",
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "LinesSimTest.theValuesAre12_13_9",
+   "theOverlaysEasedValuesAreTheWalks_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a progress of 4,097",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-range-ends",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "kind == MESH && e.any {",
+    "kind == MESH && e.takeLast(1).any {"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "LinesSimTest.theValuesAre12_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: only the last step's scale checked",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-eased-round",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "* e + 2048) shr 12)",
+    "* e) shr 12)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the eased scale and angle not rounded",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-clamp",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "v.coerceIn(-POS_LIM, POS_LIM)",
+    "v"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: no clamp",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-clamp-size",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "POS_LIM = 1L shl 24",
+    "POS_LIM = 1L shl 25"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the clamp at ±2^25",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-line-major",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (kotlin.math.abs(x1 - x0) >= kotlin.math.abs(y1 - y0))",
+    "if (kotlin.math.abs(x1 - x0) > kotlin.math.abs(y1 - y0))"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: |dx| = |dy| taken y-major",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-line-swap",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "val swap = p0 > p1",
+    "val swap = false"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the ends not put in order",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-line-slope",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "((b1 - b0) * 65_536) / (a1 - a0)",
+    "Math.floorDiv((b1 - b0) * 65_536, a1 - a0)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the slope rounded down, not toward 0",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-line-sample",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "minOf(maxOf(16 * a + 8, a0), a1)",
+    "16 * a + 8"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the end pixels sampled at their centres",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-line-half",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "((g * (s - a0)) shr 16) - 8",
+    "((g * (s - a0)) shr 16)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the pixel centre's half left out",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-line-weights",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "at(a, b, ((16 - f) * l + 8) shr 4)",
+    "at(a, b, (f * l + 8) shr 4)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the first pixel given the second's share",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-line-round",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "at(a, b, ((16 - f) * l + 8) shr 4)",
+    "at(a, b, ((16 - f) * l) shr 4)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the first pixel's ink not rounded",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-line-second",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "at(a, b + 1, (f * l + 8) shr 4)",
+    "at(a, b + 1, (f * l) shr 4)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the second pixel's ink not rounded",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-line-area",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "val ax = 16L * clip.x",
+    "val ax = 0L"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: x taken from the panel's edge",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-visit-low",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "maxOf(a0 shr 4, lo.toLong())..",
+    "(a0 shr 4).."
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2",
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: columns before the clip counted as visits",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-visit-high",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "minOf(a1 shr 4, hi - 1L)",
+    "(a1 shr 4)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8",
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: columns past the clip counted as visits",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-visit-room",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "private var room = 16L * vb",
+    "private var room = 16L * vb + 1"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "vbStopsAStepsLinesPartWay_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: one visit more a step",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-visit-never",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "                if (room == 0L) return\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*",
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "vbStopsAStepsLinesPartWay_13_8",
+   "vbStopsTheStepsStreaksPartWay_13_7"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: vb never stops a step's lines",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ink-max",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "y < clip.bottom &&\n            EffectsSim.nib(buf, stride, x.toInt(), y.toInt()) < v)",
+    "y < clip.bottom)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an ink written over, not max-blended",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ink-clip-right",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "x >= clip.x && x < clip.right",
+    "x >= clip.x && x <= clip.right"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: one column past the clip written",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ink-clip-top",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "y >= clip.y && y < clip.bottom",
+    "y >= clip.y - 1 && y < clip.bottom"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "theLineIsTheTexts_13_2"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: one row above the clip written",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-turn",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "val z1 = (pz * ct - px * st + 8192) shr 14",
+    "val z1 = (pz * ct + px * st + 8192) shr 14"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the turn's sign in z",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-tilt",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "val y2 = (py * cp - z1 * sp + 8192) shr 14",
+    "val y2 = (py * cp + z1 * sp + 8192) shr 14"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the tilt's sign",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-turn-round",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "val x1 = (px * ct + pz * st + 8192) shr 14",
+    "val x1 = (px * ct + pz * st) shr 14"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the turned x not rounded",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-scale-round",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "val xs = (x1 * scale + 128) shr 8",
+    "val xs = (x1 * scale) shr 8"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the scaled x not rounded",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-near",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (zc < r.near) return null",
+    "if (zc <= r.near) return null"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a point at `near` skipped",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-near-off",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (zc < r.near) return null",
+    "if (zc < 1) return null"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: points before `near` drawn",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-eye",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (left) xs + r.eye else xs - r.eye",
+    "if (left) xs - r.eye else xs + r.eye"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the eyes exchanged",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-quotient",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "(16 * r.f * xe) / zc",
+    "Math.floorDiv(16 * r.f * xe, zc)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the projection rounded down, not toward 0",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-half",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "clamp(16L * x + 8 +",
+    "clamp(16L * x +"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the anchor's half pixel",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-close",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "line(front[i], front[(i + 1) % n])",
+    "if (i < n - 1) line(front[i], front[i + 1])"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a loop not closed",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-front",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "p[2 * it + 1], -r.depth) }",
+    "p[2 * it + 1], 0) }"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the front face at z 0",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-back",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "                line(back[i], back[(i + 1) % n])\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: no back face",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-connector",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (r.cstep >= 1 && i % r.cstep == 0)",
+    "if (r.cstep >= 1 && i % r.cstep == r.cstep - 1)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the connectors at other points",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-angle",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "eased(s16(s.aux0), s16(s.aux1), e)",
+    "eased(s.aux0, s.aux1, e)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aMeshIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the angles read as u16 (the turn's direction)",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-phase",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "clock / r.fl, sigma, l, left)",
+    "clock, sigma, l, left)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8",
+   "theClockFollowsSection5_4ThroughTheWaits_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a new shape every step, not every fl steps",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-split-amp",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "(amp shr (lambda - 1))",
+    "(amp shr lambda)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the amplitude halved once more",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-split-key",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "key + m, phi.toInt()",
+    "key + h, phi.toInt()"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a level's nodes sharing one offset",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-split-signed",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "* s16(EffectsSim.h3(sigma, key + m, phi.toInt()))) shr 15",
+    "* (EffectsSim.h3(sigma, key + m, phi.toInt()) and 0xFFFF)) shr 15"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the offset's w read unsigned",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-axis",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "kotlin.math.abs(ey - sy) >= kotlin.math.abs(ex - sx)",
+    "kotlin.math.abs(ey - sy) > kotlin.math.abs(ex - sx)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: |dx| = |dy| offset in y",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-halo",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "val halo = r.hl * l / 15",
+    "val halo = r.hl"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the halo not scaled by the level",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-bd",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "val bd = if (left) 0L else 16L * r.bd",
+    "val bd = 16L * r.bd"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the disparity on both lenses",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-halo-axis",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (axis) pen.line(x0 + bd + o, y0, x1 + bd + o, y1, halo)",
+    "if (!axis) pen.line(x0 + bd + o, y0, x1 + bd + o, y1, halo)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the halo beside the channel's other axis",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-order",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "            pen.line(x0 + bd, y0, x1 + bd, y1, l)\n            if (halo >= 1) for (o in longArrayOf(-16, 16))\n                if (axis) pen.line(x0 + bd + o, y0, x1 + bd + o, y1, halo) else pen.line(x0 + bd, y0 + o, x1 + bd, y1 + o, halo)\n",
+    "            if (halo >= 1) for (o in longArrayOf(-16, 16))\n                if (axis) pen.line(x0 + bd + o, y0, x1 + bd + o, y1, halo) else pen.line(x0 + bd, y0 + o, x1 + bd, y1 + o, halo)\n            pen.line(x0 + bd, y0, x1 + bd, y1, l)\n"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the halo before the core (which lines vb leaves out)",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-leader",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (g < top && fr > 0) segment(",
+    "if (false) segment("
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the leader ending at a node",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-whole",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "for (k in 0 until g) segment(n.x[k]",
+    "for (k in 0 until top) segment(n.x[k]"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the whole channel at any progress",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-fork-range",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "EffectsSim.h3(sigma, 0x100 + b, 0), top - 1)",
+    "EffectsSim.h3(sigma, 0x100 + b, 0), top)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a fork at the channel's end",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-fork-reached",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "if (fork > g) continue",
+    "if (fork >= g) continue"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a branch one node late",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-side",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "EffectsSim.h3(sigma, 0x100 + b, 1) and 1 != 0",
+    "EffectsSim.h3(sigma, 0x100 + b, 1) and 2 != 0"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a branch's side",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-branch-end",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "val tx = ox + ((16L * ex + 8 - ox) shr 1)",
+    "val tx = ox + (16L * ex + 8 - ox)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a branch to the channel's end, not half-way",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-branch-key",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "r.amp, sigma, 0x100 * b, phi)",
+    "r.amp, sigma, 0, phi)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a branch's nodes keyed as the channel's",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-branch-depth",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "get() = maxOf(d - 2, 1)",
+    "get() = maxOf(d - 1, 1)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "aBoltIsTheTextsAtEveryStepOnBothLenses_13_8",
+   "LinesSimTest.eachTermAtTheCapAndOneOver_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a branch split once more",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-mesh-points",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "512 * 2 * n + 128 * 3 * n",
+    "512 * n + 128 * 3 * n"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "LinesSimTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: depth's points counted once",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-mesh-lines",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "512 * 2 * n + 128 * 3 * n",
+    "512 * 2 * n + 128 * 2 * n"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "LinesSimTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: depth's connectors not counted",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-mesh-edges",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "512L * edges.size + 128L * (edges.size / 2)",
+    "512L * (edges.size / 2) + 128L * (edges.size / 2)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "LinesSimTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: one point an edge",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-bolt",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "256L * ((1 shl d) + 1 + br * ((1 shl db) + 1))",
+    "256L * ((1 shl d) + 1 + br * (1 shl db))"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "LinesSimTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a branch's last node not counted",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-bolt-lines",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "128L * 3 * ((1 shl d)",
+    "128L * ((1 shl d)"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "LinesSimTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the halo's lines not counted",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bit19-streak",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (draw == STREAK && !lines)",
+    "if (false)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "eachPieceNeedsBit19_13_10"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the streak without bit 19",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bit19-overlay",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (ov != OV_NONE && !lines)",
+    "if (false)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "eachPieceNeedsBit19_13_10"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an overlay without bit 19",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-weights",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (sched == BOLT_COLUMN && (cx < 0 || cy < 0))",
+    "if (sched == BOLT_COLUMN && (cx < 0 && cy < 0))"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theRecordsRulesAreEach5Alone_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: one weight below 0",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-slag0",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (if (draw == STREAK) slag == 0 else slag != 0)",
+    "if (if (draw == STREAK) false else slag != 0)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theRecordsRulesAreEach5Alone_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a streak with slag 0",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-vb-alone",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (draw != STREAK && vb != 0)",
+    "if (draw == DOT && vb > 1)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theRecordsRulesAreEach5Alone_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: vb without a streak",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-mesh",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (overlay == null || overlay.kind != LinesSim.BOLT)",
+    "if (overlay == null)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theRecordsRulesAreEach5Alone_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the bolt column over a MESH",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-none",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (overlay == null || overlay.kind != LinesSim.BOLT) return no(\"a bolt column without a BOLT overlay\")\n            if (overlay.dxL",
+    "if (overlay != null && overlay.kind != LinesSim.BOLT) return no(\"a bolt column without a BOLT overlay\")\n            if (overlay != null) if (overlay.dxL"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theRecordsRulesAreEach5Alone_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the bolt column with no overlay",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-moves",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (overlay.dxL != 0 || overlay.dxR != 0 || overlay.dy != 0)",
+    "if (overlay.dxL != 0 || overlay.dxR != 0)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theRecordsRulesAreEach5Alone_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the bolt column under a start moving in y",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-moves-right",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (overlay.dxL != 0 || overlay.dxR != 0 || overlay.dy != 0)",
+    "if (overlay.dxL != 0 || overlay.dy != 0)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theRecordsRulesAreEach5Alone_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the bolt column under a start moving on the right lens",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-end",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (off + OVERLAY_BYTES > cache.size)",
+    "if (off + OVERLAY_BYTES - 4 > cache.size)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a segment whose last word lies past the cache read",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-verb",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (s.verb != MotionSim.LINES ||",
+    "if ("
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: another verb's segment taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-kind",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "(s.kind != LinesSim.MESH && s.kind != LinesSim.BOLT)",
+    "s.kind > 2"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: kind 2 taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-steps",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (s.steps != 0 || s.ease != 0 ||",
+    "if (s.ease != 0 ||"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an overlay with steps of its own",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-ease",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (s.steps != 0 || s.ease != 0 ||",
+    "if (s.steps != 0 ||"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an overlay with an ease of its own",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-table",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "s.table != 0 || s.raw[30]",
+    "s.raw[30]"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an overlay with a table of its own",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-pref0",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "s.raw[30].toInt() != 0 || s.raw[31].toInt() != 0",
+    "s.raw[31].toInt() != 0"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an overlay with a first pref",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-pref1",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "s.raw[30].toInt() != 0 || s.raw[31].toInt() != 0",
+    "s.raw[30].toInt() != 0"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an overlay with a second pref",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-opt",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (s.opt and 0x7F != 0 || s.h1 != 0",
+    "if (s.opt and 0x3F != 0 || s.h1 != 0"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: opt bit 6",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-h1",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "|| s.h1 != 0 || s.anchor != 0",
+    "|| s.anchor != 0"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: h1",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-anchor",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "|| s.h1 != 0 || s.anchor != 0",
+    "|| s.h1 != 0"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the anchor byte",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-res0",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "s.raw[21].toInt() != 0 || s.raw[29].toInt() != 0",
+    "s.raw[29].toInt() != 0"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: byte 21",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-res1",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "s.raw[21].toInt() != 0 || s.raw[29].toInt() != 0",
+    "s.raw[21].toInt() != 0"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlaySegmentsRulesAreEach5Alone_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: byte 29",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-one-rect",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "        if (!perLens) { s.xR = s.xL; s.dxR = s.dxL }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlayIsTheTextsOnBothLensesAtEveryStep_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: xR and dxR read on a track of one rect set",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-bd",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val bd = if (left) 0L else 16L * bolt.bd",
+    "val bd = 0L"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the right lens's channel before its shift",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-right-x",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (left) o.xL else o.xR, o.y,",
+    "o.xL, o.y,"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the right lens's channel from the left's start",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-top",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "maxOf(ys[k], ys[k + 1]) >= top)",
+    "maxOf(ys[k], ys[k + 1]) > top)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a segment ending on a row's first line missed",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-end",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (minOf(ys[k], ys[k + 1]) < end &&",
+    "if (minOf(ys[k], ys[k + 1]) <= end &&"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a segment starting on the next row's first line taken",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-ends",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "hi = maxOf(hi, xs[k], xs[k + 1])",
+    "hi = maxOf(hi, xs[k])"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a segment's second end left out",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-missed-row",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val on = channel!![r] ?: return 4095",
+    "val on = channel!![r] ?: return 0"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a row the channel misses cleared first",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-cap",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "minOf(4095L, rec.cx * (r.toLong() * g.th) + rec.cy * delta)",
+    "rec.cx * (r.toLong() * g.th) + rec.cy * delta"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "aRandomSetIsTheTexts_13_5_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: ζ not held at 4,095",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-weights",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "rec.cx * (r.toLong() * g.th) + rec.cy * delta",
+    "rec.cy * (r.toLong() * g.th) + rec.cx * delta"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the weights exchanged",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-column-left",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "if (x < on.first) on.first - x else if (x > on.last)",
+    "if (x > on.last)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theBoltColumnIsTheTextsOnBothLenses_13_5"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a tile left of the channel at distance 0",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-streak-birth",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "maxOf(a - rec.slag, if (isNew) -nlife else 0L)",
+    "a - rec.slag"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theStreakIsTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a tail before the speck's birth",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-streak-birth-new",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "maxOf(a - rec.slag, if (isNew) -nlife else 0L)",
+    "maxOf(a - rec.slag, 0L)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theStreakIsTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a new speck's tail held at 0",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-streak-depth",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "streaks.line(tail.first + dx, tail.second,",
+    "streaks.line(tail.first, tail.second,"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theStreakIsTheTextsOnBothLensesAtEveryStep_13_7"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the depth shift on the head alone",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-streak-vb",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "val streaks = LinesSim.Pen(area, rec.vb, put)",
+    "val streaks = LinesSim.Pen(area, rec.vb + 1, put)"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "vbStopsTheStepsStreaksPartWay_13_7"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: sixteen visits more",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-right-x",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "MotionSim.eased(if (left) o.xL else o.xR,",
+    "MotionSim.eased(o.xL,"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlayIsTheTextsOnBothLensesAtEveryStep_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the right lens's anchor the left's",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-dy",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "MotionSim.eased(o.y, o.dy, e)",
+    "o.y"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlayIsTheTextsOnBothLensesAtEveryStep_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay's anchor not moving in y",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-level",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "MotionSim.eased(o.lvl0, o.lvl1 - o.lvl0, e), e, tau",
+    "o.lvl1, e, tau"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlayIsTheTextsOnBothLensesAtEveryStep_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay's level not eased",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-ov-vb",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "LinesSim.Pen(area, r.vb, ink(",
+    "LinesSim.Pen(area, rec.vb, ink("
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*"
+  ],
+  "expect": [
+   "theOverlayIsTheTextsOnBothLensesAtEveryStep_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay under the streaks' vb",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-streak",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "rec.sb.toLong() * 512 + 24L * 16 * rec.vb",
+    "rec.sb.toLong() * 512 + 20L * 16 * rec.vb"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "TilesLinesTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a streak's visit at 20 u",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-streak-sb",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "rec.sb.toLong() * 512 + 24L * 16 * rec.vb",
+    "rec.sb.toLong() * 256 + 24L * 16 * rec.vb"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "TilesLinesTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a streak's set-up at 256 u",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-overlay",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "?.let { 1024 + it.cost(LinesSim.VISIT_IN_TILES) }",
+    "?.let { it.cost(LinesSim.VISIT_IN_TILES) }"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "TilesLinesTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3",
+   "theDesignedProgramsCosts_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay's own 1,024 left out",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-overlay-visit",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "?.let { 1024 + it.cost(LinesSim.VISIT_IN_TILES) }",
+    "?.let { 1024 + it.cost(LinesSim.VISIT) }"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "TilesLinesTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3",
+   "theDesignedProgramsCosts_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay's visit at 20 u",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-column",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "256 * (it + 1) + 16 * it * rows",
+    "256 * it + 16 * it * rows"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "TilesLinesTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the column's last node not counted",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-term-column-rows",
+  "file": "sim/TilesSim.kt",
+  "edits": [
+   [
+    "256 * (it + 1) + 16 * it * rows",
+    "256 * (it + 1) + 16 * it"
+   ]
+  ],
+  "tests": [
+   "*TilesLinesTest*",
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "TilesLinesTest.eachTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the column's segments counted for one row",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-model-bit19",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "fall = { true }, tiles = { true }, lines = { true })",
+    "fall = { true }, tiles = { true })"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the DSL's renderer without bit 19",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-place",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "tracks[i].segments.any { it.verb == Motion.LINES } && tracks[i].box.overlaps(tracks[0].box)",
+    "false"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkAndTheValuesRefuse_13_8_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a LINES track over the in-place track built",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-level",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "if (levelsBad(e)) throw LintError(\"track $ti: LINES' level",
+    "if (false) throw LintError(\"track $ti: LINES' level"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkAndTheValuesRefuse_13_8_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a level past 15 built",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-scale",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "val top = if (r.kind == Motion.MESH) LinesSim.SCALE_MAX else LinesSim.PROGRESS_MAX",
+    "val top = 65_535"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkAndTheValuesRefuse_13_8_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a scale past 8,192 or a progress past 4,096 built",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-term-visit",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "it.setup + 20L * 16 * it.vb",
+    "it.setup + 24L * 16 * it.vb"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "LinesDslTest.theTermAtTheCapAndOneOver_13_9",
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the DSL's visit at 24 u",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-term-mesh",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "loops.sumOf { it.size }.toLong() * (if (depth > 0) 2 else 1) + 2L * edges.size",
+    "loops.sumOf { it.size }.toLong() + 2L * edges.size"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8",
+   "theDesignedProgramsCosts_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the DSL's depth points counted once",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-term-mesh-lines",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "(if (depth > 0) 3 else 1) + edges.size",
+    "(if (depth > 0) 2 else 1) + edges.size"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8",
+   "theDesignedProgramsCosts_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the DSL's connectors not counted",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-term-bolt",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "256 * (main + 1 + br * (branch + 1))",
+    "256 * (main + 1 + br * branch)"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "whatTheDslBuildsTheModelsWalkAccepts_13_8",
+   "theDesignedProgramsCosts_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the DSL's branch's last node",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-term-overlay",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "1024 + o.setup + 384L * o.vb",
+    "o.setup + 384L * o.vb"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3",
+   "theDesignedProgramsCosts_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the DSL's overlay without its 1,024",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-term-streak",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "512L * r.sb + 384L * r.vb",
+    "512L * r.sb + 320L * r.vb"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the DSL's streak visit at 20 u",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-term-column",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "256 * (it + 1) + 16 * it * rows } else 0L) } ?: 0L)",
+    "256 * it + 16 * it * rows } else 0L) } ?: 0L)"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "whatTheDslBuildsOfTheThreeTheWalkAccepts_13_3",
+   "theDesignedProgramsCosts_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the DSL's column's last node",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-range-record",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "s.lines?.let { lr -> add(lr.off4 * 4, lr.off4 * 4 + lr.length) }",
+    "s.lines?.let { lr -> add(lr.off4 * 4, lr.off4 * 4 + lr.bytes.size) }"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "theDslLaysLinesOutAsSection13_8Says"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a MESH's padding in the DSL's first read range",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-range-overlay",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "tr.overlay?.let { o -> add(o.off4 * 4, o.off4 * 4 + TilesSim.OVERLAY_BYTES); add(",
+    "tr.overlay?.let { o -> add("
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "theDslLaysTheOverlayAndTheStreakOut_13_3_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the overlay's segment outside the DSL's first read range",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-overlay-range",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "LinesSim.rangeWhy(o.rec.kind, o.lvl0, o.lvl1, o.w0, o.w1, e)?.let { throw LintError(",
+    "LinesSim.rangeWhy(o.rec.kind, o.lvl0, o.lvl1, o.w0, o.w1, e)?.takeIf { false }?.let { throw LintError("
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkRefusesOfTheThree_13_3_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an overlay's value out of range built",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-column-right",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "if (rec.schedule == TilesSim.BOLT_COLUMN && (o.dxR ?: 0) != 0)",
+    "if (false)"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkRefusesOfTheThree_13_3_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a bolt column whose start moves on the right lens built",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-pair",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "                onePair(o.xR, o.dxR)\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkRefusesOfTheThree_13_3_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: an overlay's xR on one rect set built",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-lines-prefs",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "prefs.firstOrNull { it.target == Field.SRC || it.target == Field.H0 }?.let",
+    "prefs.firstOrNull { false }?.let"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkAndTheValuesRefuse_13_8_13_9"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a parameter on LINES' record or seed built",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-dsl-cache",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "4 * off4 + body.size > CfwModes.CACHE2_MAX_RIDERS)",
+    "4 * off4 + body.size > 65_536)"
+   ]
+  ],
+  "tests": [
+   "*LinesDslTest*"
+  ],
+  "expect": [
+   "recordsPast64KiBAreTaken_13_3_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a record past the first 64 KiB refused",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-mesh-line-order",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "                line(back[i], back[(i + 1) % n])\n                if (r.cstep >= 1 && i % r.cstep == 0) line(front[i], back[i])\n",
+    "                if (r.cstep >= 1 && i % r.cstep == 0) line(front[i], back[i])\n                line(back[i], back[(i + 1) % n])\n"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "vbStopsAContourMeshInTheTextsOrder_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: a point's connector drawn before its back line",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "AK3c-bolt-branch-order",
+  "file": "sim/LinesSim.kt",
+  "edits": [
+   [
+    "for (b in 1..r.br) {",
+    "for (b in r.br downTo 1) {"
+   ]
+  ],
+  "tests": [
+   "*LinesSimTest*"
+  ],
+  "expect": [
+   "vbStopsABoltsBranchesInTheirOrder_13_8"
+  ],
+  "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the branches drawn from the last to the first",
+  "from": "ANIM-AK3c"
+ },
+ {
+  "id": "KPR2-absence-held-back",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "weighed && awayMs >= LEFT_ABSENCE_MS -> absenceSays(awayMs)",
+    "weighed && false -> absenceSays(awayMs)"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anAbsenceOfLeftHoldsNothingBack_6_8*",
+   "*BindTransportTest.aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8*",
+   "*BindTransportTest.aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftHoldsNothingBack_6_8",
+   "aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8",
+   "aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8"
+  ],
+  "note": "KPR-2: stage 4's hold-back: an absence of LEFT is held back as a restart (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-absence-boundary",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "weighed && awayMs >= LEFT_ABSENCE_MS",
+    "weighed && awayMs > LEFT_ABSENCE_MS"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anAbsenceOfLeftHoldsNothingBack_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftHoldsNothingBack_6_8"
+  ],
+  "note": "KPR-2: an end exactly 60 s old is held back",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-absence-short",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "LEFT_ABSENCE_MS = 60_000L",
+    "LEFT_ABSENCE_MS = 10_000L"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftUnder60SecondsOldHoldsBack_6_8*",
+   "*MotionTransportTest.aRestartOfLeftAloneAfterEachArmingStepsTheLadderDownToZero_BS1*"
+  ],
+  "expect": [
+   "anEndOfLeftUnder60SecondsOldHoldsBack_6_8",
+   "aRestartOfLeftAloneAfterEachArmingStepsTheLadderDownToZero_BS1"
+  ],
+  "note": "KPR-2: a restarted lens back after 15 or 20 s reads as an absence",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-absence-long",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "LEFT_ABSENCE_MS = 60_000L",
+    "LEFT_ABSENCE_MS = 200_000L"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anAbsenceOfLeftHoldsNothingBack_6_8*",
+   "*MotionTransportTest.anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftHoldsNothingBack_6_8",
+   "anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8"
+  ],
+  "note": "KPR-2: an absence of 180 s reads as a restart",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-any-hold-back-weighed",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "val weighed = end != null && end.atMs == at",
+    "val weighed = end != null"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.rightsResetHoldsBackHoweverLongLeftWasAway_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8",
+   "rightsResetHoldsBackHoweverLongLeftWasAway_6_8"
+  ],
+  "note": "KPR-2: a later absence lifts a hold-back an earlier start decided on, or RIGHT's",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-end-not-taken",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "leftEnd.also { leftEnd = null }",
+    "leftEnd"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftUnder60SecondsOldHoldsBack_6_8*",
+   "*MotionTransportTest.aLeftEndHoldsBackOnceWhenTheStartAfterItArmsNothing_R6_B65*"
+  ],
+  "expect": [
+   "anEndOfLeftUnder60SecondsOldHoldsBack_6_8",
+   "aLeftEndHoldsBackOnceWhenTheStartAfterItArmsNothing_R6_B65"
+  ],
+  "note": "KPR-2: the end stays to be weighed by every later start",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-second-end-counts",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (arm == Arm.LEFT && leftEnd == null) {",
+    "if (arm == Arm.LEFT) {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8*"
+  ],
+  "expect": [
+   "aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8"
+  ],
+  "note": "KPR-2: a second end in one absence starts the count again",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-wall-clock",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "elapsedMs() - end.elapsedMs",
+    "nowMs() - end.atMs"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8*"
+  ],
+  "expect": [
+   "aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8"
+  ],
+  "note": "KPR-2: the seconds LEFT was away read on the wall clock",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-hold-back-own-read",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "holdBackAt = if (left) at else nowMs()",
+    "holdBackAt = nowMs()"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8*"
+  ],
+  "expect": [
+   "aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8"
+  ],
+  "note": "KPR-2: the hold-back's time is a second read of the clock, so the start never knows it as the end's",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-right-not-over-left",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (r.holdBackAt != null && r.holdBackAt != synchronized(leaseLog) { leftEnd }?.atMs) return",
+    "if (r.holdBackAt != null) return"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetHoldsBackHoweverLongLeftWasAway_6_8*"
+  ],
+  "expect": [
+   "rightsResetHoldsBackHoweverLongLeftWasAway_6_8"
+  ],
+  "note": "KPR-2: RIGHT's reset leaves an unweighed end of LEFT in the record, and the absence lifts it",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-further-end-lowers",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "val held = if (bindJudges()) record.holdBackAt else null",
+    "val held: Long? = null"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8",
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8",
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: a further restart under a hold-back lowers the stored stage (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-c1-rule-above-stage3",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (ladderArmedStage !in 1..C1_TOP_STAGE ||",
+    "if (ladderArmedStage == 0 ||"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aStageSetByHandIsNotBlamedForTheEarlierArming_5_8*"
+  ],
+  "expect": [
+   "aStageSetByHandIsNotBlamedForTheEarlierArming_5_8"
+  ],
+  "note": "KPR-2 F1: stages 1-3's 120 s rule judges an end after a stage-7 arming",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-c1-absence-drops",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (awayMs < LEFT_ABSENCE_MS) return true",
+    "return true"
+   ]
+  ],
+  "tests": [
+   "*MotionTransportTest.anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8"
+  ],
+  "note": "KPR-2: stages 1-3: an absence of LEFT drops a stage (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-c1-absence-over-right",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "end?.takeIf { resetAt == null && leftEndDue(it, awayMs) }",
+    "end?.takeIf { leftEndDue(it, awayMs) }"
+   ]
+  ],
+  "tests": [
+   "*MotionTransportTest.rightsResetDropsAStageHoweverLongLeftWasAway_6_8*"
+  ],
+  "expect": [
+   "rightsResetDropsAStageHoweverLongLeftWasAway_6_8"
+  ],
+  "note": "KPR-2: stages 1-3: the start says an absence beside RIGHT's reset, which it holds back for",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-left-lowers-stored",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "record.holdBackAt.let { it == null || it != heldBackTo?.first }",
+    "record.holdBackAt.let { it != heldBackTo?.first }"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftInMidArmingCostsOneStageOnly_6_8*"
+  ],
+  "expect": [
+   "anEndOfLeftInMidArmingCostsOneStageOnly_6_8"
+  ],
+  "note": "KPR-2 F1: an end of LEFT with no hold-back in force lowers a stored 4-7 (M1 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-setting-end-lowers",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "record.holdBackAt.let { it == null || it != heldBackTo?.first }",
+    "record.holdBackAt.let { it == null }"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftInMidArmingCostsOneStageOnly_6_8*"
+  ],
+  "expect": [
+   "anEndOfLeftInMidArmingCostsOneStageOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the end of LEFT that set the hold-back lowers the stage armed as well",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-no-step-down",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "(bindJudges() && record.holdBackAt.let { it == null || it != heldBackTo?.first })",
+    "bindJudges()"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*",
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8",
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a restart of LEFT under the hold-back arms stage 3 again (S1 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-judges-any-build",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "private fun bindJudges(): Boolean = record.stage >= BIND_STAGE && hasBind(damageCaps)",
+    "private fun bindJudges(): Boolean = record.stage >= BIND_STAGE"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aBuildWithoutLocalInputKeepsStages1To3sRule_5_8*"
+  ],
+  "expect": [
+   "aBuildWithoutLocalInputKeepsStages1To3sRule_5_8"
+  ],
+  "note": "KPR-2 F1: a build without bit 10 loses LEFT's rule of stages 1-3 (C1 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-judges-any-stage",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "private fun bindJudges(): Boolean = record.stage >= BIND_STAGE && hasBind(damageCaps)",
+    "private fun bindJudges(): Boolean = hasBind(damageCaps)"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aStored3KeepsStages1To3sRuleOnABuildWithLocalInput_5_8*"
+  ],
+  "expect": [
+   "aStored3KeepsStages1To3sRuleOnABuildWithLocalInput_5_8"
+  ],
+  "note": "KPR-2 F1: a stored 1-3 on a bit-10 build loses LEFT's rule",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-said-every-start",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (heldBackTo?.first != at) {",
+    "if (true) {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.anEndOfLeftUnder60SecondsOldHoldsBack_6_8*"
+  ],
+  "expect": [
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8",
+   "anEndOfLeftUnder60SecondsOldHoldsBack_6_8"
+  ],
+  "note": "KPR-2 F1: every start says the hold-back again and arms stage 3 again",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-level-outlives",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "heldBackTo?.takeIf { it.first == at }?.second",
+    "heldBackTo?.second"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the lowered level is read for a later hold-back",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-level-not-armed",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "        return heldStage(at)\n",
+    "        return C1_TOP_STAGE\n"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: the start after a step-down arms stage 3",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-probe-past-the-level",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.holdBackAt != null) heldStage(r.holdBackAt) else r.stage }",
+    "r.holdBackAt != null) C1_TOP_STAGE else r.stage }"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: a hand flags= probe arms past the lowered level",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-row-says-3",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat",
+    "stage 3 armed, ${heldBackWhat"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the Settings row says stage 3 where a lower one is armed",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-further-end-silent",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "} else if (end != null) {",
+    "} else if (end != null && false) {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a further end that lowers nothing is not said (S2 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-further-end-twice",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "        if (bindJudges()) return false\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a further absence is said twice, once as \"nothing is held back\"",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-further-end-verdict",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "(if (awayMs >= LEFT_ABSENCE_MS) absenceSays(awayMs) else restartSays(awayMs)) + \"; the",
+    "restartSays(awayMs) + \"; the"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a further absence is said as a restart",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-step-down-words",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "\"until the hold-back set at ${hhmm(held)} is lifted; stage $c1Stage stays stored\"",
+    "\"(probe c1=$was to try again)\""
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the step-down under a hold-back does not name the stored stage",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2G-case-in-outlives-an-arming",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at",
+    "r.caseInAt >= armed && r.caseInAt <= at"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftInMidArmingCostsOneStageOnly_6_8*",
+   "*BindTransportTest.aFaultBeforeBindAfterACaseInStepsTheArmedStageDown_6_8*",
+   "*BindTransportTest.rightsResetInMidArmingAfterACaseInKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "anEndOfLeftInMidArmingCostsOneStageOnly_6_8",
+   "aFaultBeforeBindAfterACaseInStepsTheArmedStageDown_6_8",
+   "rightsResetInMidArmingAfterACaseInKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F2: a case-in excuses every end until the next BIND arming (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2G-new-process-any-case-in",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at",
+    "r.caseInAt >= (lastArmedAtMs ?: 0L) && r.caseInAt <= at"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8*"
+  ],
+  "expect": [
+   "aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8"
+  ],
+  "note": "KPR-2 F2: a new process lets a case-in older than the stored arming excuse an end",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2G-new-process-no-case-in",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at",
+    "lastArmedAtMs.let { it != null && r.caseInAt >= it } && r.caseInAt <= at"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8*"
+  ],
+  "expect": [
+   "aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8"
+  ],
+  "note": "KPR-2 F2: a new process lets no case-in excuse an end before its first arming",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2H-level-rises",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "else minOf(heldStage(held), was - 1).also {",
+    "else (was - 1).also {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F3: RIGHT's reset first seen in the first held-back start's arming raises the stage armed under the hold-back to 6 (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "SEC1-one-pace-in-all",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "if (staging?.stage5 == true) rowWriteMs[row] else lastWriteMs",
+    "lastWriteMs"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.eachRow*",
+   "*RowPaceShellTest.rowsChangedTogether*"
+  ],
+  "expect": [
+   "eachRowIsWrittenAtItsOwnPaceTheStalestFirst",
+   "rowsChangedTogetherGoOneAfterAnother_stage6"
+  ],
+  "note": "ruling 1 undone: one row per 5 s for every row of a list",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-row-over-its-uncounted-write",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "(reprogram == null || it in held) && patches.none { p -> p.row == it } }",
+    "(reprogram == null || it in held) }"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.eachRow*"
+  ],
+  "expect": [
+   "eachRowIsWrittenAtItsOwnPaceTheStalestFirst"
+  ],
+  "note": "a row written again before its last write is counted: its registry key is overwritten and the staging drops",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-rows-before-the-pans",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "val pansFirst = ms.stage5 && b.reprogram == null && ms.motion != motionInForce()",
+    "val pansFirst = false"
+   ]
+  ],
+  "tests": [
+   "*RowPaceShellTest.rowsThatChange*"
+  ],
+  "expect": [
+   "rowsThatChangeByThemselvesKeepTheirPaceAndDoNotHoldThePansBack_stage6"
+  ],
+  "note": "live rows at their own pace leave no moment with every write counted: the pans asked are never made",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-return-written-before-it-is-compared",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        if (this === windowList && windowList.cur.away) return false\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ResidentListsShellTest.aReturnUnder*"
+  ],
+  "expect": [
+   "aReturnUnderAnotherTitleIsNeverTheListThatWas_K4F"
+  ],
+  "note": "a list back under another title is written over row by row before a compose says whose rows it shows",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-nothing-held",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "{ changed(k, nowMs); held += k }",
+    "{ changed(k, nowMs) }"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnWith*",
+   "*ListReturnShellTest.aListKept*"
+  ],
+  "expect": [
+   "aReturnWithChangedRowsIsOfferedOnceTheyAreWritten",
+   "aReturnWithChangedRowsOnASlowLinkIsOfferedOnceTheyAreWritten",
+   "aListKeptAcrossMainIsComparedToo"
+  ],
+  "note": "ruling 2 undone: offered with the rows it left with",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-kept-list-not-away",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (!inFront()) cur.away = here == null || cur.view() != here\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aListKept*"
+  ],
+  "expect": [
+   "aListKeptAcrossMainIsComparedToo"
+  ],
+  "note": "a list kept across Main or an adjust level is not compared at its return",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-parked-list-not-away",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            cur.away = true; cur.bind.hold(emptyList(), 0L)",
+    "            cur.bind.hold(emptyList(), 0L)"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnWith*"
+  ],
+  "expect": [
+   "aReturnWithChangedRowsIsOfferedOnceTheyAreWritten",
+   "aReturnWithChangedRowsOnASlowLinkIsOfferedOnceTheyAreWritten"
+  ],
+  "note": "a parked list is not compared at its return",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-hold-left-at-a-park",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            cur.away = true; cur.bind.hold(emptyList(), 0L)",
+    "            cur.away = true"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.theHoldEnds*"
+  ],
+  "expect": [
+   "theHoldEndsAtAParkADropASessionStartAndALostWrite"
+  ],
+  "note": "an earlier return's hold is read at the next one",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-hold-left-at-a-drop",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "patches.clear(); held.clear(); withdrawnFor = null; reprogram = null",
+    "patches.clear(); withdrawnFor = null; reprogram = null"
+   ],
+   [
+    "        patches.clear(); held.clear()\n        reprogram = null",
+    "        patches.clear()\n        reprogram = null"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.theHoldEnds*"
+  ],
+  "expect": [
+   "theHoldEndsAtAParkADropASessionStartAndALostWrite"
+  ],
+  "note": "a hold outlives its staging: the next is never offered",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-held-row-never-released",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "dirty[row] = false; owed[row] = false; held -= row }",
+    "dirty[row] = false; owed[row] = false }"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnWithChangedRowsIs*",
+   "*MainBindTest.aHeldRow*"
+  ],
+  "expect": [
+   "aReturnWithChangedRowsIsOfferedOnceTheyAreWritten",
+   "aHeldRowGoesBeforeEveryRepaintAndBesideAReMake"
+  ],
+  "note": "the list is never offered again",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-offered-before-it-is-compared",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "!(cur.away && inFront()) && (surface.offered",
+    "(surface.offered"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aListShown*"
+  ],
+  "expect": [
+   "aListShownAndNotYetComposedIsNotOnOffer"
+  ],
+  "note": "a level shown and not composed yet offers its rows",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-offered-with-another-motions-pans",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "transition == null && ms.motion == motionInForce())",
+    "transition == null)"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnAfterAnEffect*"
+  ],
+  "expect": [
+   "aReturnAfterAnEffectChangeIsOfferedWithTheEffectsPans"
+  ],
+  "note": "a list off offer comes back with the pans it left with",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-standing-offer-with-another-motions-pans",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            val pans = ms.motion != motionInForce()\n",
+    "            val pans = false\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnAfterAnEffect*"
+  ],
+  "expect": [
+   "aReturnAfterAnEffectChangeIsOfferedWithTheEffectsPans"
+  ],
+  "note": "the act's own offer stands on the pans it left with",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-held-row-waits-for-the-pans",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "(reprogram == null || it in held)",
+    "reprogram == null"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRow*",
+   "*ScrollEffectChangeShellTest.theNotchesAfter*"
+  ],
+  "expect": [
+   "aHeldRowGoesBeforeEveryRepaintAndBesideAReMake"
+  ],
+  "note": "the held row waits for the re-make, whose old pans wait for the offer, which waits for the row",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-repaints-before-the-held-rows",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "if (held.isEmpty()) dirty.indices.firstOrNull { dirty[it] } else null",
+    "dirty.indices.firstOrNull { dirty[it] }"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRow*"
+  ],
+  "expect": [
+   "aHeldRowGoesBeforeEveryRepaintAndBesideAReMake"
+  ],
+  "note": "every row of the list painted again before the rows the offer waits for",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-pans-made-under-main-not-in-force-at-the-act",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            listBindReprogramPoll()                                         // pans counted",
+    "                                         // pans counted"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aListKept*"
+  ],
+  "expect": [
+   "aListKeptAcrossMainIsComparedToo"
+  ],
+  "note": "pans counted under Main go into force after the return's run, not with its frame",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-the-row-names-main-alone",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (w != m.effect) \"apps ${w.word}\" else \"\"",
+    "\"\""
+   ]
+  ],
+  "tests": [
+   "*ScrollEffectChangeShellTest.crushPlays*"
+  ],
+  "expect": [
+   "crushPlaysItselfOnMainAndSlideOnAWindowsList"
+  ],
+  "note": "ruling 3 undone: the Global row says nothing of what a window's list plays",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1F-a-document-in-its-place-marked-away",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (!inFront()) cur.away = here == null || cur.view() != here\n",
+    "            if (!inFront()) cur.away = true\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aDocumentScrolledPast*",
+   "*ListReturnShellTest.aDocumentReturnedTo*"
+  ],
+  "expect": [
+   "aDocumentScrolledPastAFigureIsBoundAgainWithoutACompose",
+   "aDocumentReturnedToAtAFigureFromMainIsBoundOffIt",
+   "aDocumentReturnedToAtAFigureFromAnotherListIsBoundOffIt"
+  ],
+  "note": "a document with a figure in view is no list in front: marked away on its own page, and no notch of the phone's composes it",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-parked-document-back-at-the-notch",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            val id = windowFront()?.id ?: here ?: return\n",
+    "            val id = windowFront()?.id ?: return\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aDocumentReturnedTo*"
+  ],
+  "expect": [
+   "aDocumentReturnedToAtAFigureFromAnotherListIsBoundOffIt"
+  ],
+  "note": "a parked document returned to at a figure comes back only at the notch off it, a return no compose follows",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-coarse-return-left-to-its-fill",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (f.doc != null && docFillOwed) { if (ms != null && cur.away) returned(ms, emptyList()); return }\n",
+    "            if (f.doc != null && docFillOwed) return\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aNotchBeforeACoarse*"
+  ],
+  "expect": [
+   "aNotchBeforeACoarseReturnsFillLeavesTheDocumentOnOffer"
+  ],
+  "note": "the mark waits for the fill's compose, which a notch before it takes away",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-held-row-waits-its-pace",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "filter { it in held || nowMs >= paceFrom(it) + RESTAGE_PACE_MS }",
+    "filter { nowMs >= paceFrom(it) + RESTAGE_PACE_MS }"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRowIsDue*",
+   "*ListReturnShellTest.aRowChangedAgain*",
+   "*ListReturnShellTest.aListOfLiveRows*"
+  ],
+  "expect": [
+   "aHeldRowIsDueAtOnceOnceItsLastWriteIsCounted",
+   "aRowChangedAgainWithinItsPaceIsWrittenAtOnceAtTheReturn",
+   "aListOfLiveRowsReturnedToWithinTheirPaceIsOfferedAfterOneWriteARow"
+  ],
+  "note": "a held row's list waits out the row's pace, every notch the phone's meanwhile",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-held-rows-wake-waits-its-pace",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "minOfOrNull { if (it in held) 0L else (paceFrom(it)",
+    "minOfOrNull { (paceFrom(it)"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRowIsDue*"
+  ],
+  "expect": [
+   "aHeldRowIsDueAtOnceOnceItsLastWriteIsCounted"
+  ],
+  "note": "a held row that may go is asked for only when its pace ends",
+  "from": "SEC-1 F1"
  }
 ]
