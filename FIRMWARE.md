@@ -1706,8 +1706,8 @@ that `tools/journal_report.py` counts by cause):
   lower stage, the next start lifts. A further end of LEFT that lowers nothing (an absence, or later than the 120 s) is
   one `keeper` note at its start: the seconds, which of the two it was, the stage armed now, the stage stored.
 - **What still lowers a STORED 4–7** on a build with bit 10: RIGHT's reset within 120 s of an arming that left stage 1–3
-  while NO hold-back is in force — a start that ended between its first rung and BIND, the reset excused by a case-in —
-  by §5.8's rule (a stored 7 becomes 2 after ENGINE's rung); an uncaught error of the app (to 0); `probe c1=N`. An end of
+  while NO hold-back is in force — a start that ended between its first rung and BIND, the reset excused by a case-in or
+  no BIND arming on record yet — by §5.8's rule (a stored 7 becomes 2 after ENGINE's rung); an uncaught error of the app (to 0); `probe c1=N`. An end of
   LEFT's link never does. On a build without bit 10, §5.8's rule as it stands.
 - **An absence is not a restart.** LEFT cannot report its uptime, so its link's end says only that the lens MAY have
   restarted: the note at the end says so (the hold-back is written then, so a restart of the phone's process does not
