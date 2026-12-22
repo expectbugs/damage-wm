@@ -114,6 +114,11 @@ class ListReturnShellTest {
             r.windowBound("ta"); r.done("ta")
             val write = r.right.drop(at).indexOfFirst { intoList(r, it, ms) }
             assertTrue(write >= 0 && sets(r, at).first() > write, "written at $write, SET at ${sets(r, at)}")
+            // another effect asked under Main: its pans are made there, and the return offers the list with them in the act's own turn
+            toMain(r); r.shell.updateSettings { it.copy(scrollEffect = "depth") }; delay(6_000); r.done("Depth under Main")
+            assertEquals("slide" to true, r.onLoop { r.shell.windowListBinding.let { it.staging?.motion?.effect?.id to (it.reprogram != null) } }, "re-made, not yet in force")
+            assertEquals("depth" to true, r.onLoop { r.shell.services.openWindow("ta", null)
+                r.shell.windowListBinding.staging?.motion?.effect?.id to (r.shell.windowBoundForTest().first != null) }, "in force and on offer at the act")
         } finally { r.close() }
     }
 
@@ -137,7 +142,8 @@ class ListReturnShellTest {
             r.up(); openBound(r, "ta"); openBound(r, "tb")
             // a park: another list in front inside the wait; the row back as its record has it, the next return offers at once
             heldTa("park"); front(r, "tb"); assertEquals(0, held(r)); r.windowBound("tb")
-            change(r, a, "park-", 1); front(r, "ta"); assertTrue(held(r) == 0 && offered(r), "nothing held from the return before")
+            change(r, a, "park-", 1)
+            assertTrue(r.onLoop { r.shell.services.openWindow("ta", null); r.shell.windowBoundForTest().first != null }, "nothing held from the return before: on offer in the act's own turn")
             r.windowBound("ta after the park")
             // a drop: its rows' count changes inside the wait
             heldTa("drop"); r.onLoop { a.rows.shown = 11; r.shell.services.requestRender(a) }
@@ -158,6 +164,23 @@ class ListReturnShellTest {
             assertEquals(0, held(r))
             r.assertOracle("after the lost write")
             lists.notch(r, CfwModes.EV_UPROLL, "over the row")
+        } finally { r.close() }
+    }
+
+    /** A level's list back in front and not composed yet: not on offer, and nothing of it written, until a compose has compared it. */
+    @Test
+    fun aListShownAndNotYetComposedIsNotOnOffer(): Unit = virtualTest {
+        lateinit var r: WindowListShellTest.Rig
+        val w = WindowRowsTest.SwapWindow("sw", 20, { r.ct })
+        r = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = CodeFace(), extra = listOf(w))
+        suspend fun show(at: String) { r.onLoop { w.at = at; r.shell.services.requestRender(w) }; r.done(at); r.windowBound(at) }
+        try {
+            r.up(); openBound(r, "sw"); show("up")
+            r.onLoop { w.at = "a" }
+            r.until("up's entries cleared") { r.entriesOn(wm.damage.core.transport.Arm.RIGHT, 1).isEmpty() }
+            delay(500)
+            assertEquals(emptyList(), r.entriesOn(wm.damage.core.transport.Arm.RIGHT, 1), "not on offer before it is composed")
+            show("a"); lists.notch(r, CfwModes.EV_UPROLL, "on a")
         } finally { r.close() }
     }
 

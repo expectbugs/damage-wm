@@ -356,7 +356,7 @@ class ScrollEffectChangeShellTest {
 
     /** What a notch plays with Crush chosen, at each ladder stage: on Main one side's rows move while the other's stand, then the
      *  other's (`MOTION.md` §7's two phases); on a window's own list every picture moves both, a Slide. The app's own row says
-     *  so; the `Scroll effect` row of `Animations` says what Main plays. */
+     *  so, and the `Scroll effect` row of `Animations` names it beside what Main plays; for Flip too, and nothing for Depth. */
     private suspend fun crushAt(stage: Int) {
         val win = TextWin()
         val r = rig(stage, "crush", listOf(win))
@@ -374,7 +374,11 @@ class ScrollEffectChangeShellTest {
                 "a window's list plays ${w.plays} on ${if (list.textRows == null) "pictures" else "text rows"}, T ${list.t} P ${list.periodInForce}, moves ${w.moves()}; the row ${row.first} = \"${row.second}\", the app's \"$app\"")
             assertEquals(ScrollEffect.CRUSH to null, m.plays to main.textRows, "stage $stage: Crush itself, from pictures")
             assertEquals(ScrollEffect.SLIDE, w.plays, "stage $stage: Slide on a window's list")
-            assertEquals("Crush" to "default (plays Slide)", row.second to app, "stage $stage: the two rows' words")
+            assertEquals("Crush (apps: Slide)" to "default (plays Slide)", row.second to app, "stage $stage: the two rows' words")
+            for ((id, want) in listOf("flip" to "Flip (apps: Depth)", "depth" to "Depth (default)")) {
+                r.shell.updateSettings { it.copy(scrollEffect = id) }; r.done(id)
+                assertEquals(want, r.onLoop { r.shell.settingsWindowForTest().rowsForTest("Animations", "Scroll").first().second }, "stage $stage")
+            }
             assertTrue(Regex("[ab.]*(a+[.=]?b+|b+[.=]?a+)[ab.]*").matches(m.moves()), "stage $stage, Main: one side, then the other: ${m.moves()}")
             assertTrue(m.moves().count { it == 'a' } >= 4 && m.moves().count { it == 'b' } >= 4, "stage $stage, Main: ${m.moves()}")
             assertTrue(w.moves().none { it == 'a' || it == 'b' }, "stage $stage, a window's list: both sides in every picture: ${w.moves()}")
@@ -383,6 +387,13 @@ class ScrollEffectChangeShellTest {
 
     @Test
     fun crushPlaysItselfOnMainAndSlideOnAWindowsList(): Unit = virtualTest { for (stage in 5..7) crushAt(stage) }
+
+    /** Below ladder stage 5 no window's list is bound: the row says what Main plays, as it did. */
+    @Test
+    fun belowStage5TheRowNamesWhatMainPlaysAlone(): Unit = virtualTest {
+        val r = rig(4, "crush")
+        try { r.up(); assertEquals("Crush (plays Slide)", r.onLoop { r.shell.settingsWindowForTest().rowsForTest("Animations", "Scroll").first().second }) } finally { r.close() }
+    }
 
     companion object {
         const val FEATURES = 0x13fdff

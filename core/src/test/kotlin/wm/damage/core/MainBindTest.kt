@@ -237,6 +237,25 @@ class MainBindTest {
         assertEquals(o.mus, b.nextOwed(15_100L), "counted: Music, owed longer")
     }
 
+    /** The rows a return holds: each owed at once and written before any other row is painted again, also while the pans are re-made;
+     *  the books are ready when the last has gone. */
+    @Test
+    fun aHeldRowGoesBeforeEveryRepaintAndBesideAReMake() {
+        val o = Owed(stage5 = true); val b = o.b
+        b.same(o.mus); b.same(o.tor); b.recheckAll()
+        b.hold(listOf(o.tor, o.mus), 20_000L)
+        assertNull(b.nextDirty(), "no repaint before them")
+        b.reprogramBegun(wm.damage.core.shell.ListBinding.Reprogram(StagedRecord(ListStageKey(o.ms, 2000, "pans"), Gray8(1, 1), ByteArray(4)), (o.ms.remake(ListStaging.ScrollMotion(600, 0), null) as ListStaging.Remake.Owed).programs))
+        assertTrue(b.nextOwed(20_000L) in listOf(o.tor, o.mus), "written beside the re-make")
+        o.written(o.tor, 20_000L, counted = true)
+        assertEquals(1 to o.mus, b.heldRows to b.nextOwed(20_100L))
+        assertNull(b.nextDirty())
+        b.same(o.mus)
+        assertEquals(0, b.heldRows); assertTrue(b.nextDirty() != null, "then the rest")
+        b.changed(o.mus, 20_200L)
+        assertNull(b.nextOwed(40_000L), "a row not held waits for the re-make")
+    }
+
     /** Below ladder stage 5 Main's list goes as it did: a row waits for the pace after the last write of any row. */
     @Test
     fun belowStage5ARowWaitsForThePaceAfterTheLastWriteOfAny() {

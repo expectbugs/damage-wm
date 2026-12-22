@@ -62,7 +62,7 @@ class RowPaceShellTest {
         } finally { r.close() }
     }
 
-    /** Four rows on screen that change every second — each keeps its own pace — and another effect asked meanwhile: its pans wait for every write to
+    /** The seven rows on screen, changing every second — each keeps its own pace — and another effect asked meanwhile: its pans wait for every write to
      *  be counted, so no further row goes before them, and they come into force. */
     @Test
     fun rowsThatChangeByThemselvesKeepTheirPaceAndDoNotHoldThePansBack_stage6(): Unit = virtualTest {
@@ -71,24 +71,25 @@ class RowPaceShellTest {
         try {
             r.up(); r.open("tw"); r.windowBound("Texty"); delay(6_500); r.done("quiet")
             var k = 0
-            suspend fun live(seconds: Int, each: () -> Unit = {}) = repeat(seconds) {
-                k++; r.onLoop { for (i in 0..3) win.rows.details[i] = "${(k * 7 + i) % 100}% ${i + 1}.${k % 10} MB/s"; r.shell.services.requestRender(win) }
+            val live = listOf(9, 10, 11, 0, 1, 2, 3)                           // the list wraps: three above the band's row, three below
+            suspend fun run(seconds: Int, each: () -> Unit = {}) = repeat(seconds) {
+                k++; r.onLoop { for (i in live) win.rows.details[i] = "${(k * 7 + i) % 100}% ${i + 1}.${k % 10} MB/s"; r.shell.services.requestRender(win) }
                 delay(1_000); each()
             }
             val t0 = r.vt.millis()
-            live(21)
+            run(21)
             val w = writes(r, "liststage", t0)
-            println("four live rows: $w")
+            println("seven live rows: $w")
             for ((row, at) in w.groupBy({ it.second }, { it.first })) {
                 assertTrue(at.zipWithNext { a, b -> b - a }.all { it >= 5_000L }, "row $row never sooner than its pace: $at")
                 assertTrue(at.size >= 4, "row $row keeps going: $at")
             }
-            assertEquals((0..3).toSet(), w.map { it.second }.toSet())
-            // on a slow link the four rows' writes follow one another without a gap: one is always waiting for its count
+            assertEquals(live.toSet(), w.map { it.second }.toSet())
+            // on a slow link the seven rows' writes follow one another without a gap: one is always waiting for its count
             slowAcks(r, 500)
             r.shell.updateSettings { it.copy(scrollEffect = "depth") }
             var inForceAt = -1
-            live(15) { if (inForceAt < 0 && r.onLoop { r.shell.windowListBinding.staging?.plays?.effect?.id } == "depth") inForceAt = k - 21 }
+            run(15) { if (inForceAt < 0 && r.onLoop { r.shell.windowListBinding.staging?.plays?.effect?.id } == "depth") inForceAt = k - 21 }
             println("the pans of the effect asked in force after $inForceAt s; the writes ${writes(r, "liststage", t0).filter { it.first > 21_000 }}")
             assertTrue(inForceAt in 0..8, "Depth's pans in force under the live rows ($inForceAt s)")
         } finally { r.close() }
