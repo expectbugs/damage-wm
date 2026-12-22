@@ -7032,6 +7032,24 @@ def vectors_v7(kf, v5):
         closes the instance), then the wakes of two more steps, which draw nothing."""
         return st + [step(tk(t), em(play(0, P, sd, tag), still=SEED_WHY)), step(tk(t + 50), em(play(0, P, p4, tag + 1), 0, 4)), step(tk(t + 50 + P), wake()),
                      step(tk(t + 55 + P), msg(cache_write2(w))), step(tk(t + 50 + 2 * P), wake()), step(tk(t + 50 + 3 * P), wake())], t + 50 + 4 * P + 100
+    def laid(c, parts):
+        """`parts` (name → its size and its bytes, given where every part lies) in the cache in this order; name → off4. The read
+        range runs from the lowest part to the highest: a part's own bytes decide an end of it only where it lies first or last."""
+        at = {k: c.reserve(n) for k, (n, _) in parts.items()}
+        for k, (n, f) in parts.items(): b = f(at); assert len(b) == n, k; c.put(at[k], b)
+        return at
+    def at_end(st, t, ok, items, tag):
+        """Each (bytes, p4 of their off4): the bytes written to end exactly with the cache, then the PLAY naming them. A record or
+        segment without its last bytes: only its end lies past the cache (5), every value before it is good."""
+        for i, (b, p4) in enumerate(items):
+            o4 = PAST - len(b) // 4
+            s2, t2 = refused(ok, [play(0, P, p4(o4), tag + i)], t + 50, codes=[5])
+            st = st + [step(tk(t), msg(cache_write2((o4, b))))] + s2; t = t2
+        return st, t
+    def to_the_end(st, t, sd, b, p4, T, tag):
+        """`b` whole, written to end exactly with the cache, and `p4` of its off4 played over a seed: taken."""
+        s2, t2 = plays([(p4(PAST - len(b) // 4), T)], t + 50, tag, seed=sd)
+        return st + [step(tk(t), msg(cache_write2((PAST - len(b) // 4, b))))] + s2, t2
 
     # v7-lines-table — §13.2 "S[i] = ⌊16,384·sin(π·i / 512) + ½⌋, i = 0..256": a MESH turned to the angles 0..128 and to 0, 255,
     # 256, 511, 512, 768, 1,023, 1,024 and −1 — cos reads S[256 − a], sin S[a], so the first 129 read every entry — a step an
@@ -7105,7 +7123,8 @@ def vectors_v7(kf, v5):
             (over(lmesh(8, CU(eye=3, dist=60, near=30), 150, 100, a=(0, 500))), 8),                                        # some of its lines with an end behind the near plane
             (over(lmesh(8, CU(eye=1024, f=8, dist=100, near=30), 150, 100, a=(0, 500))), 8),                               # eye 1,024: the lenses some 160 px apart
             (over(w2(2), lmesh(5, CU(), 150, 100, dx=50, a=(30, 200), lvl=(9, 15)), w2(2)), 9),                            # WAITs: j 0 and j n
-            (over(lmesh(6, CU(), 150, 100, a=(0, 90), ease=EASE_OUT, xR=9)), 6)]                                            # an ease; xR on one rect set, not read
+            (over(lmesh(6, CU(), 150, 100, a=(0, 90), ease=EASE_OUT, xR=9)), 6),                                            # an ease; xR on one rect set, not read
+            (over(lmesh(6, CU(), 150, 100, a=(200, -260))), 6)]                                                             # through 0 the other way: the angles are s16
     st, t = plays(good, tag=0x7380, seed=sd)
     sq = [[(-20, -20), (20, -20), (20, 20), (-20, 20)]]
     M1 = lambda **kw: over(lmesh(4, c.add(mesh_rec(sq, **kw)), 150, 100))
@@ -7113,17 +7132,21 @@ def vectors_v7(kf, v5):
     bad = [M1(type=2), M1(f=0), M1(f=4097), M1(near=0), M1(near=32768), M1(eye=1025), M1(tilt=1024), M1(depth=32768), M1(ne=1), M1(count=0),
            over(lmesh(4, c.add(mesh_rec([[(3, 3)]])), 150, 100)), over(lmesh(4, c.add(mesh_rec([[(i % 90, i % 70) for i in range(1025)]])), 150, 100)),   # a loop of 1 and of 1,025
            over(lmesh(4, c.add(mesh_rec(sq + [[(1, 1)]])), 150, 100)),                                                    # the second loop
-           E1(cstep=1), E1(depth=1), E1(count=1, edges=[(0, 0)]), E1(edges=[]), E1(edges=CUBE_E + [(0, 8)]), E1(edges=[(9, 0)]),
-           over(lmesh(4, PAST - 2, 150, 100)), over(lmesh(4, PAST, 150, 100))]                                                # the head past the cache's end
+           E1(cstep=1), E1(depth=1), over(lmesh(4, c.add(mesh_rec(verts=[(0, 9, 0)], edges=[(0, 0)])), 150, 100)), E1(edges=[]), E1(edges=CUBE_E + [(0, 8)]), E1(edges=[(9, 0)]),
+           over(lmesh(4, PAST, 150, 100))]                                                                                    # past the cache
     edge_ok = [M1(f=4096, near=32767, dist=-1, eye=1024, tilt=1023, depth=32767, cstep=255), M1(f=1, near=1)]
     s2, t = plays([(edge_ok[1], 2)], t, 0x73C0, seed=sd); st += s2
     st += [step(tk(t), em(play(0, P, sd, 0x73C2), still=SEED_WHY)), step(tk(t + 50), em(play(0, P, edge_ok[0], 0x73C3), 0, 1, "every line has an end behind the near plane: the backdrop alone"))]; t += 200
     s2, t = refused(ok, [play(0, P, b, 0x7D00 + i) for i, b in enumerate(bad)] + [play(0, P, over(lmesh(4, deep, 150, 100, w=(256, 8193))), 0x7D40)], t,
                     codes=[5] * len(bad) + [12]); st += s2
-    rb = mesh_rec(sq)
-    for i in range(2):
-        r4 = c.add(rb); p4 = over(lmesh(6, r4, 150, 100, a=(0, 200)))
-        st, t = closing(st, t, sd, p4, ((r4, rb[:4]), (r4 + len(rb) // 4 - 1, rb[-4:]))[i], 0x73D0 + 2 * i)              # over the head, over the last point
+    rb, cu = mesh_rec(sq), mesh_rec(verts=CUBE, edges=CUBE_E)
+    m4 = lambda o4: over(lmesh(4, o4, 150, 100, a=(0, 200)))
+    st, t = at_end(st, t, ok, [(rb[:16], m4), (rb[:20], m4), (rb[:36], m4), (cu[:-4], m4)], 0x7D50)                          # the head, a loop's n, its last point, the last edge
+    for i, b in enumerate((rb, cu)): st, t = to_the_end(st, t, sd, b, m4, 4, 0x73D8 + i)
+    parts = {"r": (len(rb), lambda at: rb), "p": (60, lambda at: prog2(track(OA, BD_NEW, lmesh(6, at["r"], 150, 100, a=(0, 200))), fl=OWN))}
+    for i, names in enumerate(("rp", "pr")):
+        at = laid(c, {k: parts[k] for k in names})
+        st, t = closing(st, t, sd, at["p"], ((at["r"], rb[:4]), (at["r"] + len(rb) // 4 - 1, rb[-4:]))[i], 0x73D0 + 2 * i)   # over the head, over the last point
     vec("v7-lines-mesh", [arm(c)] + st, feats=V7_LINES_SETS)
 
     # v7-lines-bolt — §13.8 BOLT: d 1 and 5, br 0 and 3, fl 1 and 2 across a phase, the leader at 0, inside a segment and whole,
@@ -7149,13 +7172,17 @@ def vectors_v7(kf, v5):
     st += [step(tk(t), em(play(0, P, sd, 0x7430), still=SEED_WHY)), step(tk(t + 50), em(play(0, P, zero, 0x7431), 0, 1, "progress 0 draws nothing over the shadow's picture"))]; t += 200
     B1 = lambda **kw: over(lbolt(4, BR(**kw), 150, 0, (150, 199)))
     bad = [B1(d=0), B1(d=6), B1(br=4), B1(fl=0), B1(halo=0x10), B1(halo=0x80), B1(amp=16384), B1(bd=17), B1(bd=-17), B1(z7=1)] + \
-          [B1(tail=bytes(i) + b"\1" + bytes(5 - i)) for i in range(6)] + [over(lbolt(4, PAST - 3, 150, 0, (150, 199))), over(lbolt(4, PAST, 150, 0, (150, 199)))]
+          [B1(tail=bytes(i) + b"\1" + bytes(5 - i)) for i in range(6)] + [over(lbolt(4, PAST, 150, 0, (150, 199)))]
     s2, t = refused(ok, [play(0, P, b, 0x7D80 + i) for i, b in enumerate(bad)] + [play(0, P, over(lbolt(4, BR(), 150, 0, (150, 199), w=(0, 4097))), 0x7DC0)], t,
                     codes=[5] * len(bad) + [12]); st += s2
     rb = bolt_rec(d=3, br=1, halo=4)
-    for i in range(2):
-        r4 = c.add(rb); p4 = over(lbolt(6, r4, 150, 0, (150, 199), w=(500, 4096), seed=0xDDDD))
-        st, t = closing(st, t, sd, p4, ((r4, rb[:4]), (r4 + 3, rb[12:]))[i], 0x7440 + 2 * i)
+    b4 = lambda o4: over(lbolt(4, o4, 150, 0, (150, 199), seed=0xDDDD))
+    st, t = at_end(st, t, ok, [(rb[:12], b4)], 0x7DD0)
+    st, t = to_the_end(st, t, sd, rb, b4, 4, 0x7448)
+    parts = {"r": (len(rb), lambda at: rb), "p": (60, lambda at: prog2(track(OA, BD_NEW, lbolt(6, at["r"], 150, 0, (150, 199), w=(500, 4096), seed=0xDDDD)), fl=OWN))}
+    for i, names in enumerate(("rp", "pr")):
+        at = laid(c, {k: parts[k] for k in names})
+        st, t = closing(st, t, sd, at["p"], ((at["r"], rb[:4]), (at["r"] + 3, rb[12:]))[i], 0x7440 + 2 * i)
     vec("v7-lines-bolt", [arm(c)] + st, feats=V7_LINES_SETS)
 
     # v7-lines-bound — §13.8 in the programs an input fires: Arc (§13.12) over a bound pan — a band of three 24-px rows of six,
@@ -7304,6 +7331,7 @@ def vectors_v7(kf, v5):
             (tone(tl(12, colm(ob(lvl=(8, 8), w=(0, 4096))), seed=0x610A)), 12),                                                 # the bolt column: down by row and out by distance
             (tone(tl(12, colm(ob(r=c.add(bolt_rec(d=4, br=1, fl=1, halo=4, amp=300, bd=12))), cx=0, cy=90), seed=0x610B)), 12),   # cy alone; bd 12: the right lens's channel shifted
             (tone(tl(12, colm(ob(xR=90, to=(150, 120), y=40), cx=9, cy=0), seed=0x610C), area=PL), 12),                         # cx alone; per lens; rows the channel does not reach
+            (tone(tl(14, colm(ob(xR=60), cx=2, cy=60, span=8, lspan=6), seed=0x6111), area=PL), 14),                            # per lens, by distance: each lens's own channel; the key held at 4,095 past some 68 px
             (tone(w2(2), tl(8, colm(ob(lvl=(15, 6))), seed=0x610D), w2(2)), 12)]                                                # WAITs
     st, t = plays(good, tag=0x7580, seed=sd)
     lead = tone(tl(6, colm(ob(lvl=(8, 8), w=(0, 4096)), flags=T_TAKE), seed=0x610E))                                            # the out half: the leader at 8 in its cleared channel
@@ -7313,16 +7341,24 @@ def vectors_v7(kf, v5):
     s2, t = after(lead, strike, t, True, 0x75A2); st += s2
     OF = lambda **kw: c.add(ln(kw.pop("n", 0), kw.pop("kind", L_BOLT), kw.pop("r", r_bolt), 150, 0, a=(140, 199), w=kw.pop("w", (4096, 4096)), **kw))
     ovs = [OF(n=1), OF(ease=EASE_OUT), OF(table=9), OF(pref0=0x80 | 9 << 2), OF(pref1=0x80 | 10 << 2), OF(kind=2), OF(opt=1), OF(opt=0x40), OF(h1=1), OF(anchor=1), OF(res0=1), OF(res1=1),
-           c.add(seg2(TILES, 0, src=r_bolt)), OF(r=c.add(bolt_rec(fl=0))), OF(r=PAST - 3), PAST - 9, PAST, 0xFFFE,                 # verb 9; its record's own rule; a record and a segment past the cache
+           c.add(seg2(TILES, 0, kind=L_BOLT, src=r_bolt, xL=150, lvl0=15, lvl1=15, w0=4096, w1=4096, aux0=140, aux1=199)), OF(r=c.add(bolt_rec(fl=0))), OF(r=PAST), PAST, 0xFFFE,                               # verb 9; its record's own rule; a record and a segment past the cache
            OF(lvl=(15, 16)), OF(lvl=(16, 15)), OF(w=(4096, 4097)), OF(kind=L_MESH, r=r_mesh, w=(8193, 256))]                       # out of range at j n, at j 0
     bad = [tr(o) for o in ovs] + [colm(om()), colm(0xFFFF), colm(ob(dx=1)), colm(ob(dy=1)), colm(ob(), cx=-1), colm(ob(), cy=-1)]
     bads = [play(0, P, tone(tl(8, r_)), 0x7E00 + i) for i, r_ in enumerate(bad)] + [play(0, P, tone(tl(8, colm(ob(xR=150, dxR=1))), area=PL), 0x7E3F)]
     s2, t = refused(ok, bads, t, codes=[5] * len(bads)); st += s2
     s2, t = plays([(tone(tl(8, colm(ob(xR=9, dxR=1)), seed=0x610F)), 8)], t, 0x75B0, seed=sd); st += s2                            # one rect set: xR and dxR not read
-    for i in range(3):
-        r4 = c.add(BO); sg = ln(0, L_BOLT, r4, 150, 0, a=(140, 199), w=(4096, 4096)); o4 = c.add(sg)
-        p4 = tone(tl(8, tr(o4), seed=0x6110 + i))
-        st, t = closing(st, t, sd, p4, ((o4, sg[:4]), (o4 + 9, sg[36:]), (r4 + 3, BO[12:]))[i], 0x75C0 + 2 * i)                    # over the segment's ends, over its record's last word
+    SG = lambda r4: ln(0, L_BOLT, r4, 150, 0, a=(140, 199), w=(4096, 4096))
+    TR = lambda o4: tile_rec(flags=TL | T_OLD, lift0=1, land0=6, span=10, lspan=8, jit=1, lag=2, life=5, lv=0x2F, sb=3000, ov=o4, P=FLK)
+    ends = [(BO, lambda o4: tone(tl(8, c.add(TR(c.add(SG(o4)))), seed=0x6120))), (SG(r_bolt), lambda o4: tone(tl(8, c.add(TR(o4)), seed=0x6121))),
+            (TR(ob()), lambda o4: tone(tl(8, o4, seed=0x6122)))]                                                                # the overlay's record, its segment, the tile record naming it
+    st, t = at_end(st, t, ok, [(b[:-4], p) for b, p in ends], 0x7E50)
+    for i, (b, p) in enumerate(ends): st, t = to_the_end(st, t, sd, b, p, 8, 0x75B8 + i)
+    parts = {"r": (16, lambda at: BO), "s": (40, lambda at: SG(at["r"])), "t": (48, lambda at: TR(at["s"])),
+             "p": (60, lambda at: prog2(track(OA, BD_NONE, tl(8, at["t"], seed=0x6110)), fl=OWN))}
+    for i, names in enumerate(("srtp", "rtps", "rstp", "stpr")):
+        at = laid(c, {k: parts[k] for k in names})
+        w = ((at["s"], SG(at["r"])[:4]), (at["s"] + 9, SG(at["r"])[36:]), (at["r"], BO[:4]), (at["r"] + 3, BO[12:]))[i]         # over the segment's ends, over its record's
+        st, t = closing(st, t, sd, at["p"], w, 0x75C0 + 2 * i)
     vec("v7-tiles-overlay", [arm(c)] + st, feats=V7_LINES_SETS)
 
     # v7-lines-fold-* — §7.2's fold invariant (pairs: every step, a few): MESH, BOLT, Arc's two tracks, the streak, an overlay (a MESH) and
