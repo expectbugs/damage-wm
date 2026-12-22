@@ -1438,7 +1438,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   version-2 program, never over an in-place track; `DamageMsg.FEATURE_LINES`) and, with bit 18, TILES' streak, overlay and bolt
   column (`sim/TilesSim.kt`); the DSL (`Motion.mesh`, `Motion.bolt`, `Motion.Mesh`, `Motion.Bolt`, `Motion.Overlay` in a
   `TileRecord`), its renderer with both bits, the budget's terms equal in the model, the DSL and `make_vectors.py`. No program
-  names it. Its inputs are `v7-lines-*`, `v7-tiles-overlay` and `v7-tl-order-c5t`; the fuzz draws it under `--c5l`.
+  names it. Its vectors (`v7-lines-*`, `v7-tiles-overlay`, `v7-tl-order-c5t`) are filled by the fork's host builds; the fuzz
+  draws it under `--c5l`.
   `LinesSimTest`, `LinesDslTest`, `TilesLinesTest` (against `LinesOracle`, a second reading of the text).
 - **`Trails`** (DamageCaps bit 20, `FIRMWARE.md` §14.2, §14.9, §14.11; the Scroll tier's row, off by default): with
   the row on and the bit reported, a version-2 pan's level-0 tracks take the decay backdrop 0x22, so what a step

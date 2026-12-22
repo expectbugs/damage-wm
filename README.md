@@ -54,8 +54,8 @@ instead of one per region is the whole thesis: the round-trip cost is per messag
   - the phone's radio waits at a link stop ending on the lens's link-down report as well as on the answer.
 
 **Built ahead of the author's devices** ([`REMINDER.md`](REMINDER.md)): the drawing pieces behind the next animations
-(`FIRMWARE.md` §13) — glowing specks, in the PC's model of the glasses' drawing engine and on a branch of the firmware
-fork, and anti-aliased lines, on the fork alone. No effect plays them yet. The code cleanup is finished and changed
+(`FIRMWARE.md` §13) — glowing specks and anti-aliased lines, each in the PC's model of the glasses' drawing engine and
+on a branch of the firmware fork, compared by shared test vectors. No effect plays them yet. The code cleanup is finished and changed
 nothing the glasses show (its record: [`archive/CLEANUP.md`](archive/CLEANUP.md)).
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md), The order from here (ruled 2026-11-29): first
