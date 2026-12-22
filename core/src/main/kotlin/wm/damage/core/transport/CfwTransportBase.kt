@@ -1441,8 +1441,8 @@ abstract class CfwTransportBase(
         setRecord("local input: the hold-back") { it.copy(holdBackAt = if (left) at else nowMs(), holdBackWhy = why) }
         emitNote("keeper", "local input: $why after stage ${minOf(r.stage, buildTop(damageCaps))} was armed at ${hhmm(armed)} — " +
             (if (left) "the next start decides: ${LEFT_ABSENCE_MS / 1000} s or more after the end it was an absence and nothing is held back; " +
-                "before that it" else "the next start") +
-            " arms stage 3 (${heldBackWhat(r.stage, damageCaps)} held back) until a case-in, the first start on a later day, " +
+                "before that it arms stage 3" else "the next start arms stage 3 or lower") +
+            " (${heldBackWhat(r.stage, damageCaps)} held back) until a case-in, the first start on a later day, " +
             "Settings · Local input or probe c1=${r.stage}")
         refreshLocalState()
     }
