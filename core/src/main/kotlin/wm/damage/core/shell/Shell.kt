@@ -2613,8 +2613,9 @@ class Shell(
              *  compared — not offered ([windowListMatches]) until a compose has compared it, and any row or band that draws
              *  otherwise then is another list under the same key ([composeCompare]). */
             var other = false
-            /** Not in front since a compose last compared it (Main, the clock, another list, an adjust level): that compose is its return's
-             *  ([returned]); until then it is not offered, painted or written. Only where text rows are in force ([toFront]). */
+            /** Its screen was left (Main, the clock, another list, an adjust level) since a compose last compared it: that compose is its return's
+             *  ([returned]); until then it is not offered, painted or written. A document in its own place is not away, whatever line of it is
+             *  in view ([docHere]). Only where text rows are in force ([toFront]). */
             var away = false
             /** A long list's rebase in hand ([rebaseStep]). */
             var rebase: Rebase? = null
@@ -2716,8 +2717,12 @@ class Shell(
          *  front stays beside it. */
         fun toFront() {
             if (!windowRowsInForce()) return
-            if (!inFront()) cur.away = true
-            val id = windowFront()?.id ?: return
+            // a staged document with a line in view the glasses may not stage is no list in front, but its screen was not left: the phone's notch
+            // off that line composes nothing, so no compare would ever take the mark away. One parked comes back with the return itself, for the
+            // same reason: at that notch it would be a return no compose follows
+            val here = if (inFront() || stagings().none { it.docShape != null }) null else docHere()?.takeIf { d -> (parked + cur).any { it.view() == d } }
+            if (!inFront()) cur.away = here == null || cur.view() != here
+            val id = windowFront()?.id ?: here ?: return
             val mine = cur.view()
             if (mine == id) {
                 if (!cur.other) mine.title = id.title                       // the title its view has in front, kept to date (not before it was compared)
@@ -2746,8 +2751,8 @@ class Shell(
          *  while its pans are another motion's than the one asked ([mayOffer]). Rows as they are: offered as it stands. */
         private fun returned(ms: ListStaging, rows: List<Int>) {
             cur.away = false
-            listBindReprogramPoll()                                         // pans counted while it was covered are in force from here
             listBind.hold(rows, time.millis())
+            listBindReprogramPoll()                                         // pans counted while it was covered are in force from here (or the staging goes, and the hold with it)
             val pans = ms.motion != motionInForce()
             if (rows.isEmpty() && !pans) return
             surface.offered = null
@@ -2932,8 +2937,9 @@ class Shell(
             val ms = listBind.staging
             val f = (if (ms != null) stagedFront() else windowFront()) ?: return
             if (contentWindow() !== f.w) return
-            // a document's picture lines this compose sent coarse are compared by the fill's compose, which owes nothing
-            if (f.doc != null && docFillOwed) return
+            // a document's picture lines this compose sent coarse are compared by the fill's compose, which owes nothing — and which a notch
+            // before it takes away, so a return ends here: nothing held, its pans still asked
+            if (f.doc != null && docFillOwed) { if (ms != null && cur.away) returned(ms, emptyList()); return }
             val l = layout
             val rr = refusedRows?.takeIf { ms == null && it.second == f.id && it.third == l && it.first.size == f.v.rowCount() }
             val ref: Any = (if (ms != null && ms.layout == l) ms else rr?.first) ?: run { bandSeen = null; return }
@@ -3055,16 +3061,22 @@ class Shell(
             return null
         }
 
+        /** The document the window in front shows, bound or not (a figure's frame in view, too few lines, its window's reason), as its
+         *  staging's key; null with anything else in front. */
+        private fun docHere(): WindowListView? {
+            val w = current?.takeIf { mode == Mode.WINDOW } ?: return null
+            val v = w.view() as? WindowView.DocView ?: return null
+            return WindowListView(w.id, w.levelDepth(), v.model.lines).also { it.title = w.title() }
+        }
+
         /** §7.11 "A document": a document's staging whose window stands in front at the staged level showing a document
          *  of another model, with no list in front (it is unbound: a busy pane's newer capture, another file opened on a
          *  figure) — the staged lines are no longer shown, so the staging goes rather than write on, each piece a frame
          *  may wait behind. The same model keeps it: its own lines, unbound for now (a figure's frame in view). */
         private fun docReplaced(ms: ListStaging): String? {
-            if (ms.docShape == null || mode != Mode.WINDOW) return null
-            val id = stagedFor?.takeIf { it.first === ms }?.second ?: return null
-            val w = current?.takeIf { it.id == id.window && it.levelDepth() == id.level } ?: return null
-            val v = w.view() as? WindowView.DocView ?: return null
-            return if (v.model.lines !== id.model) "${id.words()} shows a document of another model: its staging goes" else null
+            val id = stagedFor?.takeIf { ms.docShape != null && it.first === ms }?.second ?: return null
+            val here = docHere()?.takeIf { it.window == id.window && it.level == id.level } ?: return null
+            return if (here.model !== id.model) "${id.words()} shows a document of another model: its staging goes" else null
         }
 
         /** §8.9 "A document on text rows": why a document's staging gives way to a new one round its top line — its

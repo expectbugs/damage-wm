@@ -36,10 +36,10 @@ class DocumentRowsShellTest {
 
     /** A document of [n] lines of prose at Reader's line and notch, drawn through the shell's cached text; [figures] the
      *  lines it draws as a picture (a figure's strips); [accel] Reader's `Accel` row; [local] and [why] its `DocView`'s
-     *  `local` and `unbound`; [titleNow] its title. */
+     *  `local` and `unbound`; [titleNow] its title, or [paged]: one that names the page of the top line, as Reader's. */
     internal class DocWin(@Volatile var n: Int, private val figures: Set<Int> = emptySet(), @Volatile var accel: Boolean = false,
                           private val step: Int = 5, private val lineH: Int = 30, private val face: FontSpec = FontSpec(Face.SYSTEM, 18),
-                          private val prose: List<String> = ASCII) : DamageWindow("doc", "Book", IconKind.FILES) {
+                          private val prose: List<String> = ASCII, private val paged: Boolean = false) : DamageWindow("doc", "Book", IconKind.FILES) {
         lateinit var tx: TextRasterizer
         /** Its lines' model: a fresh one is another document of the window and level (every way into one makes one). */
         @Volatile var model = DocModel()
@@ -48,7 +48,7 @@ class DocumentRowsShellTest {
         @Volatile var local = true
         @Volatile var why: String? = null
         @Volatile var titleNow = ""
-        override fun title() = titleNow
+        override fun title() = if (paged) "p.${model.topLine / 5}" else titleNow
         override fun view(): WindowView = WindowView.DocView(model, { n }, lineH, { g, i, r -> paint(g, i, r) }, {}, { step }, { accel },
             picture = { it in figures }, local = local, unbound = { why })
         private fun paint(g: Gray8, i: Int, r: Rect) {

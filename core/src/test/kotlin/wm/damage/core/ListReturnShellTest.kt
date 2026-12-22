@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import wm.damage.core.gfx.IconKind
 import wm.damage.core.shell.DamageWindow
@@ -13,6 +14,7 @@ import wm.damage.core.shell.WindowView
 import wm.damage.core.transport.Transport
 import wm.damage.core.transport.effects
 import wm.damage.core.wire.CfwModes
+import wm.damage.core.wire.DamageMsg
 import wm.damage.core.wire.EvenHubMsg
 
 /**
@@ -30,6 +32,14 @@ class ListReturnShellTest {
         override fun summary() = Summary("texty")
         override fun saveState(): JsonObject = JsonObject(emptyMap())
         override fun restoreState(state: JsonObject) {}
+    }
+    /** The stage lane's counts answered one short while [on]: a write whose count never comes. */
+    private class ShortCount(private val inner: Transport) : Transport by inner {
+        @Volatile var on = false
+        override suspend fun telemetry(label: String): DamageMsg.Telemetry? = inner.telemetry(label)?.let { t ->
+            val gen = t.cacheGen
+            if (on && label == "stage check" && gen != null) DamageMsg.Telemetry(t.fields + (17 to gen - 1)) else t
+        }
     }
     private fun rig(vararg wins: TextWin, through: (Transport) -> Transport = { it }) = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = CodeFace(), extra = wins.toList(), through = through, tweak = { it.copy(scrollEffect = "slide") })
         .also { r -> for ((k, w) in wins.withIndex()) w.rows = WindowRowsTest.Rows(w.n, r.ct, true, WindowRowsTest.WORDS[k]) }
@@ -122,24 +132,44 @@ class ListReturnShellTest {
         } finally { r.close() }
     }
 
-    /** What a return held is gone at a park, a drop and a session start, and a held row's write that is lost ends in a list staged whole
-     *  and offered: no state needs a restart. */
+    /** What a return held is gone at a park, a drop and a session start, and a held row's write that is lost, or counted short, ends in a list
+     *  staged whole and offered: no state needs a restart. */
     @Test
     fun theHoldEndsAtAParkADropASessionStartAndALostWrite(): Unit = virtualTest {
         val a = TextWin("ta"); val b = TextWin("tb")
         lateinit var spy: StagePiecesTest.Spy
-        val r = rig(a, b) { t -> StagePiecesTest.Spy(t).also { spy = it } }
-        /** ta in front with row 1 held: its write a pace away, as the row was written just before. */
+        lateinit var count: ShortCount
+        lateinit var late: RowPaceShellTest.Companion.Late
+        val r = rig(a, b) { t -> StagePiecesTest.Spy(ShortCount(t).also { count = it }).also { spy = it } }
+        /** ta in front with row 1 held: the act's own flush is not acknowledged yet, so its write has not begun. */
         suspend fun heldTa(text: String) {
-            openBound(r, "ta"); delay(6_000); r.done("quiet")
+            openBound(r, "ta")
+            change(r, a, "$text-", 1); r.onLoop { r.shell.services.requestRender(a) }; delay(6_000); r.done("row 1 as '$text-'")
+            openBound(r, "tb"); change(r, a, text, 1); late.ms = 600L
             val n = r.onLoop { r.shell.windowListBinding.restageCount }
-            change(r, a, "$text-", 1); r.onLoop { r.shell.services.requestRender(a) }
-            r.until("row 1 written") { r.onLoop { r.shell.windowListBinding.restageCount } > n }; r.done("row 1 written")
-            openBound(r, "tb"); change(r, a, text, 1); front(r, "ta")
-            assertEquals(1 to false, held(r) to offered(r), "$text: held")
+            front(r, "ta")
+            assertEquals(Triple(1, false, n), Triple(held(r), offered(r), r.onLoop { r.shell.windowListBinding.restageCount }), "$text: held, not written yet")
+        }
+        /** ta staged whole in place of [ms], nothing held, and offered. */
+        suspend fun stagedWhole(ms: ListStaging, what: String) {
+            r.until("$what: staged anew", 60_000) { r.onLoop { r.shell.windowListBinding.staging.let { it != null && it !== ms } } }
+            count.on = false; late.ms = 0L
+            var up = 0
+            while (r.onLoop { r.shell.notifications.active } && up++ < 4) {        // a lost write is said, and its notice lies over the list: dismissed as he does, once it takes input
+                val n = r.onLoop { r.shell.notifications.current }
+                r.until("the notice takes input") { r.onLoop { r.shell.notifications.focused || r.shell.notifications.current !== n } }
+                r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+                r.until("the notice gone") { r.onLoop { !r.shell.notifications.animating && r.shell.notifications.current !== n } }
+            }
+            assertEquals("ta", r.onLoop { r.shell.currentWindowId() })
+            r.windowBound("ta after $what"); r.done("ta")
+            assertEquals(0, held(r))
+            r.assertOracle("after $what")
+            lists.notch(r, CfwModes.EV_UPROLL, "over the row, after $what")
         }
         try {
             r.up(); openBound(r, "ta"); openBound(r, "tb")
+            late = RowPaceShellTest.slowAcks(r, 600)
             // a park: another list in front inside the wait; the row back as its record has it, the next return offers at once
             heldTa("park"); front(r, "tb"); assertEquals(0, held(r)); r.windowBound("tb")
             change(r, a, "park-", 1)
@@ -147,23 +177,176 @@ class ListReturnShellTest {
             r.windowBound("ta after the park")
             // a drop: its rows' count changes inside the wait
             heldTa("drop"); r.onLoop { a.rows.shown = 11; r.shell.services.requestRender(a) }
-            r.until("staged anew and on offer", 4_000) { r.onLoop { r.shell.windowListBinding.staging?.total == 11 } && offered(r) }
+            r.until("staged anew and on offer", 30_000) { r.onLoop { r.shell.windowListBinding.staging?.total == 11 } && offered(r) }
             assertEquals(0, held(r))
             // a session start inside the wait
             heldTa("start")
             val clears = r.shell.stageClears
+            late.ms = 0L
             r.shell.stop(); r.shell.start()
             r.until("a new session") { r.shell.stageClears > clears && r.t.state.value.effects }
             r.windowBound("ta after the start"); assertEquals(0, held(r))
             // the held row's write fails: staged whole, offered
             heldTa("lost")
-            val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            var ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
             spy.failNextAtOrPast = ms.start
-            r.until("staged anew", 30_000) { r.onLoop { r.shell.windowListBinding.staging.let { it != null && it !== ms } } }
-            r.windowBound("ta after the lost write"); r.done("ta")
-            assertEquals(0, held(r))
-            r.assertOracle("after the lost write")
-            lists.notch(r, CfwModes.EV_UPROLL, "over the row")
+            stagedWhole(ms, "the lost write")
+            // it lands and its count never comes: the same
+            heldTa("short")
+            ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            val drops = r.notes("liststage").count { "before it was counted" in it }
+            count.on = true
+            stagedWhole(ms, "the short count")
+            assertEquals(drops + 1, r.notes("liststage").count { "before it was counted" in it }, "by the count: ${r.notes("liststage").takeLast(6)}")
+        } finally { r.close() }
+    }
+
+    /** A value kept, looked at and changed again inside five seconds: the second return's write waits for no pace, and the list is on offer
+     *  once it is counted. */
+    @Test
+    fun aRowChangedAgainWithinItsPaceIsWrittenAtOnceAtTheReturn(): Unit = virtualTest {
+        val a = TextWin("ta"); val b = TextWin("tb")
+        val r = rig(a, b)
+        try {
+            r.up(); openBound(r, "ta"); openBound(r, "tb"); delay(6_000); r.done("quiet")
+            RowPaceShellTest.slowAcks(r, 100)
+            val t0 = r.vt.millis()
+            var back = 0L; var at = 0
+            for (text in listOf("one", "two")) {
+                change(r, a, text, 1)
+                at = r.right.size; back = r.vt.millis() - t0
+                front(r, "ta")
+                assertTrue(r.notes("liststage").last { it.startsWith("not offered yet") || it.startsWith("offered") || it.startsWith("back") }.startsWith("not offered yet"), "$text: held")
+                r.until("$text: on offer", 20_000) { offered(r) }
+                if (text == "one") { r.windowBound("ta"); front(r, "tb"); r.windowBound("tb") }
+            }
+            val on = r.vt.millis() - t0
+            val w = RowPaceShellTest.writes(r, "liststage", t0)
+            println("a row changed twice, acks 100 ms late: written at $w (ms, row); the second return at $back ms, on offer at $on ms")
+            assertEquals(listOf(1, 1), w.map { it.second }, "written once a change")
+            assertTrue(back - w[0].first < 4_000, "the case: the second return well inside the row's pace ($back ms, written at ${w[0].first} ms)")
+            assertTrue(w[1].first - w[0].first < 5_000, "written again inside its pace: $w")
+            assertTrue(on - back < 2_000, "on offer ${on - back} ms after the return")
+            r.windowBound("ta again"); r.done("ta again")
+            val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            assertTrue(sets(r, at).first() > r.right.drop(at).indexOfFirst { intoList(r, it, ms) }, "no entry SET before the write")
+            r.assertOracle("after both"); lists.notch(r, CfwModes.EV_UPROLL, "over the row")
+        } finally { r.close() }
+    }
+
+    /** Rows that change by themselves four times a second, the list left and returned to inside their pace: each row on screen is written once
+     *  in the hold, whatever it does meanwhile, and the list is on offer after those writes — the hold has a bound. */
+    @Test
+    fun aListOfLiveRowsReturnedToWithinTheirPaceIsOfferedAfterOneWriteARow(): Unit = virtualTest {
+        val a = TextWin("ta"); val b = TextWin("tb")
+        val live = listOf(1, 2, 3)
+        val r = rig(a, b)
+        try {
+            r.up(); openBound(r, "ta"); openBound(r, "tb"); openBound(r, "ta"); delay(6_000); r.done("quiet")
+            RowPaceShellTest.slowAcks(r, 100)
+            r.scope.launch { var k = 0; while (true) { k++; r.shell.services.runOnShell { for (i in live) a.rows.details[i] = "${(k * 7 + i) % 100}% ${i + 1}.${k % 10} MB/s"; r.shell.services.requestRender(a) }; delay(250) } }
+            val t0 = r.vt.millis()
+            r.until("each live row written", 20_000) { RowPaceShellTest.writes(r, "liststage", t0).map { it.second }.toSet() == live.toSet() }
+            front(r, "tb"); delay(500)
+            val last = RowPaceShellTest.writes(r, "liststage", t0).maxOf { it.first }
+            val back = r.vt.millis()
+            front(r, "ta")
+            r.until("on offer", 20_000) { offered(r) }
+            val took = r.vt.millis() - back
+            val w = RowPaceShellTest.writes(r, "liststage", back)
+            println("three live rows, acks 100 ms late, returned to ${back - t0 - last} ms after the last write: on offer after $took ms, the writes in the hold $w (ms, row)")
+            assertTrue(back - t0 - last < 3_000, "the case: returned inside the rows' pace")
+            assertEquals(live, w.map { it.second }.sorted(), "each live row written once in the hold")
+            assertTrue(took < 3_000, "on offer after $took ms")
+        } finally { r.close() }
+    }
+
+    // ------------------------------------------------------------------ a document with a figure the glasses may not stage
+
+    /** A paged document (its title names the page) whose lines 100..109 are a figure with no pixels, and a list beside it. */
+    private class Paged {
+        val win = DocumentRowsShellTest.DocWin(200, figures = (100 until 110).toSet(), paged = true).also { it.model.topLine = 80 }
+        val list = TextWin("ta")
+        val r = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = CodeFace(), extra = listOf(win, list), tweak = { it.copy(scrollEffect = "slide") })
+            .also { win.tx = it.ct; list.rows = WindowRowsTest.Rows(list.n, it.ct, true, WindowRowsTest.WORDS[0]) }
+        fun top() = r.onLoop { win.model.topLine }
+        fun composes() = r.onLoop { r.shell.contentComposesForTest() }
+        fun bound() = r.onLoop { r.shell.windowBoundForTest().first != null }
+        /** A notch, by whichever holds it, to the top line [to]. */
+        suspend fun notch(eventId: Int, to: Int) { r.fire(eventId); r.until("the top line at $to") { top() == to }; delay(1_500); r.settle("at $to") }
+        /** From 80, bound, down to 95: the figure in view, no list in front, the notches the phone's. */
+        suspend fun toTheFigure() {
+            r.up(); r.open("doc"); r.windowBound("the page before the figure")
+            for (to in listOf(85, 90, 95)) notch(CfwModes.EV_UPROLL, to)
+            assertTrue(!bound(), "the figure in view: the phone's notches")
+        }
+    }
+
+    /** Scrolled onto the figure by the phone, back, and on past it: the page never left the screen and no notch of the phone's composes it, so the
+     *  document is on offer again with the notch that brings text back into view, each time. */
+    @Test
+    fun aDocumentScrolledPastAFigureIsBoundAgainWithoutACompose(): Unit = virtualTest {
+        val p = Paged(); val r = p.r
+        try {
+            p.toTheFigure()
+            val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            var c = p.composes()
+            p.notch(CfwModes.EV_DOWNROLL, 90)
+            r.windowBound("back before the figure")
+            assertEquals(c, p.composes(), "nothing composed it")
+            for (to in listOf(85, 80)) { lists.notch(r, CfwModes.EV_DOWNROLL, "back to $to"); assertEquals(to, p.top()) }
+            for (to in listOf(85, 90, 95)) p.notch(CfwModes.EV_UPROLL, to)
+            c = p.composes()
+            for (to in listOf(100, 105, 110)) { assertTrue(!p.bound(), "before $to"); p.notch(CfwModes.EV_UPROLL, to) }
+            r.windowBound("past the figure")
+            assertEquals(c, p.composes(), "nothing composed it")
+            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the same staging, its window moved: ${r.notes("liststage").takeLast(3)}")
+            lists.notch(r, CfwModes.EV_UPROLL, "a notch past the figure")
+        } finally { r.close() }
+    }
+
+    /** Left and returned to with the figure in view — from Main, and from another window's list, which parked it on another page than it was
+     *  staged on: the return's compose has nothing to compare, and the notch off the figure brings it back on offer. */
+    private suspend fun returnedToAtTheFigure(leave: suspend (Paged) -> Unit) {
+        val p = Paged(); val r = p.r
+        try {
+            p.toTheFigure()
+            val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            leave(p)
+            front(r, "doc"); delay(1_500); r.settle("back at the figure")
+            assertTrue(!p.bound(), "the figure in view")
+            val c = p.composes()
+            p.notch(CfwModes.EV_DOWNROLL, 90)
+            r.windowBound("off the figure")
+            assertEquals(c, p.composes(), "nothing composed it")
+            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "as it was staged: ${r.notes("liststage").takeLast(3)}")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "a notch after it")
+        } finally { r.close() }
+    }
+    @Test
+    fun aDocumentReturnedToAtAFigureFromMainIsBoundOffIt(): Unit = virtualTest { returnedToAtTheFigure { p -> toMain(p.r) } }
+    @Test
+    fun aDocumentReturnedToAtAFigureFromAnotherListIsBoundOffIt(): Unit = virtualTest { returnedToAtTheFigure { p -> openBound(p.r, "ta") } }
+
+    /** A return onto a figure with its pixels: the compose sends it coarse and leaves the compare to the fill's, and a notch before the fill
+     *  takes that compose away. The document is on offer all the same — with the pans asked. */
+    @Test
+    fun aNotchBeforeACoarseReturnsFillLeavesTheDocumentOnOffer(): Unit = virtualTest {
+        val win = DocumentFiguresShellTest.FigWin(200, pics = (20..31).toSet(), picW = 100).also { it.model.topLine = 22 }
+        val list = TextWin("ta")
+        val r = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = CodeFace(), extra = listOf(win, list), tweak = { it.copy(pageStaging = "off", scrollEffect = "slide") })
+            .also { win.tx = it.ct; list.rows = WindowRowsTest.Rows(list.n, it.ct, true, WindowRowsTest.WORDS[0]) }
+        try {
+            r.up()
+            val ms = openBound(r, "doc"); openBound(r, "ta")
+            val c = r.onLoop { r.shell.contentComposesForTest() }
+            // the notch waits in the queue behind the act, ahead of the fill
+            assertTrue(r.onLoop { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); r.shell.services.openWindow("doc", null); r.shell.docFillOwed }, "sent coarse, the fill owed")
+            r.until("the notch") { r.onLoop { win.model.topLine } == 27 }
+            r.windowBound("after the notch")
+            assertEquals(c + 1, r.onLoop { r.shell.contentComposesForTest() }, "the act's compose alone: the fill made none under the slide")
+            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "as it was staged")
+            r.done("bound"); lists.notch(r, CfwModes.EV_UPROLL, "a notch in the figure")
         } finally { r.close() }
     }
 
