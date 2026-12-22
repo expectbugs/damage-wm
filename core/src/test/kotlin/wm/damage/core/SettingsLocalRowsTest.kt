@@ -29,7 +29,7 @@ class SettingsLocalRowsTest {
         assertEquals(listOf("Scroll" to "Depth", "Popups" to "Unfurl"), w(true).rowsForTest("Animations"))
         // the Scroll tier's rows (K1-1; C3 X2T: "(default)" on `Scroll frames` too), then the notice box's (K1-4a: the
         // Popups tier); every row says "(default)" at its default (decisions AM (3), BW (3))
-        assertEquals(listOf("Scroll effect" to "Depth (default)", "Scroll length" to "300 ms (default)", "Scroll frames" to "auto (10 × 45 ms) (default)",
+        assertEquals(listOf("Scroll effect" to "Depth (default)", "Scroll length" to "300 ms (default)", "Scroll frames" to "default (10 × 45 ms)",
             "Trails" to "off (default)"),
             w(true).rowsForTest("Animations", "Scroll"))
         assertEquals(listOf("Popup length" to "300 ms (default)", "Popup frames" to "auto (default)", "Popup · Unfurl" to "on (default)",
@@ -129,28 +129,28 @@ class SettingsLocalRowsTest {
     }
 
     /** C3 DM-1 (D3): the row keeps his choice and says what plays when it is not its own program — the shell's words
-     *  ([SettingsWindow]'s `scrollPlays`): Crush below stage 5 "plays Slide", Flip there "plays its height turn"; nothing
+     *  ([SettingsWindow]'s `scrollPlays`): Crush below stage 5 "as Slide", Flip there "height turn"; nothing
      *  added when the effect plays itself. The words fit the row (lint SYM002 and the row's own width check). */
     @Test
     fun theScrollEffectRowSaysWhatPlays_DM1() {
         var st = ShellSettings().copy(scrollEffect = "crush")
-        var plays = "plays Slide"
+        var plays = "as Slide"
         val w = SettingsWindow(FakeText(), { st }, { st = it }, bindBuild = { true }, scrollPlays = { plays })
-        assertEquals("Scroll effect" to "Crush (plays Slide)", w.rowsForTest("Animations", "Scroll").first())
+        assertEquals("Scroll effect" to "Crush (as Slide)", w.rowsForTest("Animations", "Scroll").first())
         st = st.copy(scrollEffect = "flip"); plays = wm.damage.core.motion.ScrollEffects.playsAt(wm.damage.core.motion.ScrollEffect.FLIP, false).words(wm.damage.core.motion.ScrollEffect.FLIP)
-        assertEquals("Scroll effect" to "Flip (plays its height turn)", w.rowsForTest("Animations", "Scroll").first())
+        assertEquals("Scroll effect" to "Flip (height turn)", w.rowsForTest("Animations", "Scroll").first())
         plays = wm.damage.core.motion.ScrollEffects.playsAt(wm.damage.core.motion.ScrollEffect.FLIP, true).words(wm.damage.core.motion.ScrollEffect.FLIP)
         assertEquals("Scroll effect" to "Flip", w.rowsForTest("Animations", "Scroll").first(), "at stage 5 Flip plays itself")
         st = st.copy(scrollEffect = "crush"); plays = wm.damage.core.motion.ScrollEffects.playsAt(wm.damage.core.motion.ScrollEffect.CRUSH, false).words(wm.damage.core.motion.ScrollEffect.CRUSH)
-        assertEquals("Scroll effect" to "Crush (plays Slide)", w.rowsForTest("Animations", "Scroll").first(), "the words from what plays below stage 5")
+        assertEquals("Scroll effect" to "Crush (as Slide)", w.rowsForTest("Animations", "Scroll").first(), "the words from what plays below stage 5")
         // C3 DM-2a: Matrix below stage 5 plays Depth, said; at stage 5 itself
         st = st.copy(scrollEffect = "matrix"); plays = wm.damage.core.motion.ScrollEffects.playsAt(wm.damage.core.motion.ScrollEffect.MATRIX, false).words(wm.damage.core.motion.ScrollEffect.MATRIX)
-        assertEquals("Scroll effect" to "Matrix (plays Depth)", w.rowsForTest("Animations", "Scroll").first(), "Matrix below stage 5")
+        assertEquals("Scroll effect" to "Matrix (as Depth)", w.rowsForTest("Animations", "Scroll").first(), "Matrix below stage 5")
         plays = wm.damage.core.motion.ScrollEffects.playsAt(wm.damage.core.motion.ScrollEffect.MATRIX, true).words(wm.damage.core.motion.ScrollEffect.MATRIX)
         assertEquals("Scroll effect" to "Matrix", w.rowsForTest("Animations", "Scroll").first(), "at stage 5 Matrix plays itself")
         // C3 DM-2b: Scramble the same
         st = st.copy(scrollEffect = "scramble"); plays = wm.damage.core.motion.ScrollEffects.playsAt(wm.damage.core.motion.ScrollEffect.SCRAMBLE, false).words(wm.damage.core.motion.ScrollEffect.SCRAMBLE)
-        assertEquals("Scroll effect" to "Scramble (plays Depth)", w.rowsForTest("Animations", "Scroll").first(), "Scramble below stage 5")
+        assertEquals("Scroll effect" to "Scramble (as Depth)", w.rowsForTest("Animations", "Scroll").first(), "Scramble below stage 5")
         plays = wm.damage.core.motion.ScrollEffects.playsAt(wm.damage.core.motion.ScrollEffect.SCRAMBLE, true).words(wm.damage.core.motion.ScrollEffect.SCRAMBLE)
         assertEquals("Scroll effect" to "Scramble", w.rowsForTest("Animations", "Scroll").first(), "at stage 5 Scramble plays itself")
     }

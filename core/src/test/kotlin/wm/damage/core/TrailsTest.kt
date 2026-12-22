@@ -393,14 +393,14 @@ class TrailsTest {
         val on = motion(ScrollEffect.DEPTH, true)
         val s5 = m.staging(kib256, region, on, stage5 = true).plays
         val s6 = m.staging(kib256, region, on, stage5 = true, rows = true).plays
-        assertEquals("not on Main's Depth here", ScrollEffects.mainTrailsWords(on, s5), "stage 5, Depth on Main")
+        assertEquals("not on Main", ScrollEffects.mainTrailsWords(on, s5), "stage 5, Depth on Main")
         assertEquals("", ScrollEffects.mainTrailsWords(on, s6), "stage 6: Main's text rows take Trails")
         assertEquals("", ScrollEffects.mainTrailsWords(on.copy(trails = false), s5), "the row off, or no bit 20")
         var st = ShellSettings().copy(scrollTrails = true)
         var where = ScrollEffects.mainTrailsWords(on, s5)
         val w = SettingsWindow(FakeText(), { st }, { st = it }, bindBuild = { true }, trailsWhere = { where })
         fun row() = w.rowsForTest("Animations", "Scroll").first { it.first == "Trails" }.second
-        assertEquals("on (not on Main's Depth here)", row(), "stage 5")
+        assertEquals("on (not on Main)", row(), "stage 5")
         where = ScrollEffects.mainTrailsWords(on, s6)
         assertEquals("on", row(), "stage 6")
         st = st.copy(scrollTrails = false)

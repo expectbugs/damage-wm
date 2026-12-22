@@ -654,7 +654,7 @@ class WindowListShellTest {
             assertTrue(mr.off >= main.start && mr.off + mr.encoded.size <= main.end, "Main's re-make inside Main's span")
             assertTrue(mr.off + mr.encoded.size <= ms1.start || mr.off >= ms1.end, "and outside the window list's records")
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms1 && r.onLoop { r.shell.mainBinding.staging } === main, "no new staging of either")
-            assertEquals(wm.damage.core.motion.ScrollEffect.SLIDE, ms1.motion?.effect, "the window list plays Slide")
+            assertEquals(wm.damage.core.motion.ScrollEffect.SLIDE, ms1.motion?.effect, "the window list as Slide")
             val short0 = r.onLoop { r.shell.localCountsForTest()["localClosedShort"] ?: 0 }
             notch(r, CfwModes.EV_UPROLL, "a notch after the re-makes")
             assertEquals(short0, r.onLoop { r.shell.localCountsForTest()["localClosedShort"] ?: 0 }, "no instance closed short")
@@ -738,13 +738,13 @@ class WindowListShellTest {
             plays("default with Animations at Fall", ScrollEffect.FALL, ScrollEffect.FALL)
             r.shell.updateSettings { it.copy(scrollEffect = "crush") }
             plays("default with Animations at Crush", ScrollEffect.CRUSH, ScrollEffect.SLIDE)
-            assertEquals("default (plays Slide)", r.onLoop { row.current() }, "the row says what a window's list plays for Crush")
-            assertTrue(r.notes("liststage").any { it.startsWith("Scroll effect Crush plays Slide") }, "${r.notes("liststage").takeLast(4)}")
+            assertEquals("default (as Slide)", r.onLoop { row.current() }, "the row says what a window's list plays for Crush")
+            assertTrue(r.notes("liststage").any { it.startsWith("Scroll effect Crush as Slide") }, "${r.notes("liststage").takeLast(4)}")
             // C3 DM-2a: Matrix on a window's list plays Depth (its form plays None, Depth, Slide and Fall), said
             r.shell.updateSettings { it.copy(scrollEffect = "matrix") }
             plays("default with Animations at Matrix", ScrollEffect.MATRIX, ScrollEffect.DEPTH)
-            assertEquals("default (plays Depth)", r.onLoop { row.current() }, "the row says what a window's list plays for Matrix")
-            assertTrue(r.notes("liststage").any { it.startsWith("Scroll effect Matrix plays Depth") }, "${r.notes("liststage").takeLast(4)}")
+            assertEquals("default (as Depth)", r.onLoop { row.current() }, "the row says what a window's list plays for Matrix")
+            assertTrue(r.notes("liststage").any { it.startsWith("Scroll effect Matrix as Depth") }, "${r.notes("liststage").takeLast(4)}")
         } finally { r.close() }
     }
 

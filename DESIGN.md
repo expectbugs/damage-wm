@@ -732,7 +732,7 @@ live-preview machinery from §4.3.
 ⚠ Size changes re-lay out the whole shell ⇒ a keyframe (~1.1 s at stock-formula pricing, ~0.3 s on
 the measured CFW curve, §8.4) — the one setting that cannot preview per notch: staged while
 scrolling, applied on tap (the font rows stage the same way — a face change is a relayout too).
-🔴 **A staged row SAYS so.** Its value carries `(tap applies)` and its hint reads *"scroll picks ·
+🔴 **A staged row SAYS so.** Its value carries `(tap)` and its hint reads *"scroll picks ·
 tap applies · double-tap reverts"*, not the live rows' *"scroll adjusts live · tap keeps"*
 (`HANDOFF.md` §30).
 
@@ -754,11 +754,11 @@ tier's rows on a tap; inside, a row is drawn without the tier's name, the title 
 returns to the tier's row. It is a list level like a category's; no other category is split (asked of him first).
 The rows (`core/…/shell/SettingsWindow.kt`, `ShellSettings.kt`): Scroll — Effect (None · Depth · Slide · Flip · Fall ·
 Crush · Scramble · Matrix, default Depth; below stage 5 Crush plays Slide, Flip its height turn and Scramble and
-Matrix Depth, the row saying so), Length (225 · 300 · 450 · 600 · 800 ms, default 300), Frames (auto default), Trails
+Matrix Depth, the row saying so: "Crush (as Slide)", "Flip (height turn)"), Length (225 · 300 · 450 · 600 · 800 ms, default 300), Frames (auto default, with what plays: "default (19 × 16 ms)"), Trails
 (off default; drawn on a build with DamageCaps bit 20 where the pans are version 2, `FIRMWARE.md` §14.9), and at
 stage 5 each app's own `Scroll effect` row in its category (default · None · Depth · Slide · Fall; "default" follows
 this row and says what it plays on a window's list, and so does this row where Main plays another: "Crush (apps
-Slide)"); Select and Close / Back — Length (450), Frames (10), one on/off
+Slide)"); Select and Close / Back — Length (450), Frames (10; the steps of both halves: "default (10 × 45 ms)", under auto "auto (per effect)"), one on/off
 row per effect (Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT, Depth on); Lock
 Screen — the same with Fade · Build · Matrix · Encode · Glitch · Explode · The Batman · CRT, Fade on; in every tier then
 Melt · Wobble where the glasses report DamageCaps bit 14, Fire where they report bits 14 and 16, Squeeze-pop where

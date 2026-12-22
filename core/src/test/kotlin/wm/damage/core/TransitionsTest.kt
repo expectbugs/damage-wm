@@ -430,12 +430,12 @@ class TransitionsTest {
             "Lock Screen · The Batman", "Lock Screen · CRT"), names)
         val v = rows.toMap()
         // every tier row says "(default)" at its default, as Scroll's rows do (X2T item 7), the scroll rows included
-        assertEquals("450 ms (default)", v["Select length"]); assertEquals("10 (5 × 45 ms a half) (default)", v["Select frames"])
-        assertEquals("auto (10 × 45 ms) (default)", v["Scroll frames"])
+        assertEquals("450 ms (default)", v["Select length"]); assertEquals("default (10 × 45 ms)", v["Select frames"])
+        assertEquals("default (10 × 45 ms)", v["Scroll frames"])
         // C4 K3F (reader a's finding 6): under Auto each effect plays its own fit, so the line names no figure
         val auto = st
         st = st.withTier(Transitions.Tier.SELECT, frames = 0)
-        assertEquals("auto (each effect's own fit)", tiers().toMap()["Select frames"])
+        assertEquals("auto (per effect)", tiers().toMap()["Select frames"])
         st = auto
         assertEquals("on (default)", v["Select · Depth"]); assertEquals("off (default)", v["Select · Warp"])
         assertEquals("on (default)", v["Close / Back · Depth"]); assertEquals("on (default)", v["Lock Screen · Fade"]); assertEquals("off (default)", v["Lock Screen · Encode"])
@@ -452,8 +452,8 @@ class TransitionsTest {
             st = st.withTier(Transitions.Tier.BACK, length = len, frames = f)
             assertEquals("$len ms" + if (len == 450) " (default)" else "", tiers().toMap()["Close / Back length"], "length $len at $f frames")
         }
-        for ((lf, want) in listOf((600 to 4) to "4 (3 × 100 ms a half)", (800 to 6) to "6 (4 × 100 ms a half)", (225 to 16) to "16 (7 × 16 ms a half)",
-                (300 to 28) to "28 (9 × 17 ms a half)", (450 to 10) to "10 (5 × 45 ms a half) (default)")) {
+        for ((lf, want) in listOf((600 to 4) to "4 (6 × 100 ms)", (800 to 6) to "6 (8 × 100 ms)", (225 to 16) to "16 (14 × 16 ms)",
+                (300 to 28) to "28 (18 × 17 ms)", (450 to 10) to "default (10 × 45 ms)")) {
             st = st.withTier(Transitions.Tier.BACK, length = lf.first, frames = lf.second)
             assertEquals(want, tiers().toMap()["Close / Back frames"], "frames ${lf.second} at ${lf.first} ms")
         }

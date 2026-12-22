@@ -3737,7 +3737,7 @@ class Shell(
         listBindPlaysSaid = said
     }
 
-    /** What the `Scroll effect` row adds — "plays Slide" while Crush's fallback plays, "plays its height turn"
+    /** What the `Scroll effect` row adds — "as Slide" while Crush's fallback plays, "height turn"
      *  for Flip's — from the staging made for the rows in force, or before one from the link state; where Main plays it and a
      *  window's own list does not (from ladder stage 5, where one is bound), what those play: "apps Slide" for Crush, "apps Depth" for Flip; "" otherwise.
      *  The value's cell holds 21 letters of the widest face at the largest font size (`ScrollEffectRowFitTest`; measured, PC): "Scramble (apps Depth)" fills it. */

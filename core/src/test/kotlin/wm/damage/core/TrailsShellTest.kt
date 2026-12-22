@@ -107,7 +107,7 @@ class TrailsShellTest {
                 r.until("stage $stage: Matrix staged on Main") { r.onLoop { r.shell.mainBinding.staging?.motion?.effect == ScrollEffect.MATRIX } }
                 assertEquals(stage == 6, r.onLoop { r.shell.mainBinding.staging?.textRows != null }, "stage $stage: Main on text rows only at stage 6")
                 fun row() = r.onLoop { r.shell.settingsWindowForTest().rowsForTest("Animations", "Scroll").first { it.first == "Trails" }.second }
-                val want = if (stage == 6) "on" else "on (not on Main's Depth here)"
+                val want = if (stage == 6) "on" else "on (not on Main)"
                 assertEquals("on", row(), "stage $stage: Matrix's own pans are version 2")
                 r.shell.updateSettings { it.copy(scrollEffect = ScrollEffect.DEPTH.id) }
                 assertEquals(want, row(), "stage $stage: Depth asked, Main's staging still Matrix's")
