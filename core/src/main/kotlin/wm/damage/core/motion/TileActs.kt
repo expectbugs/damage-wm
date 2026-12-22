@@ -49,7 +49,9 @@ object TileActs {
                 // the fragment's in half draws no old speck (§13.3: the fragment takes no OLD), so the flock is spent by
                 // the out half's last step: the last lift + life = n0
                 val life = if (fragment) maxOf(1, part(n0, 5.0 / 9)) else maxOf(1, part(f, 20.0 / 28))
-                val jit = if (fragment) minOf(part(n0, 1.0 / 9), n0 - 1 - life).coerceAtLeast(0) else part(n0, 2.0 / 9)
+                // the dots form's jitter takes a third of the steps at most, so the sweep keeps twice as many: with 3 steps
+                // out the old screen still lifts from left to right
+                val jit = if (fragment) minOf(part(n0, 1.0 / 9), n0 - 1 - life).coerceAtLeast(0) else minOf(part(n0, 2.0 / 9), (n0 - 1) / 3)
                 val span = (if (fragment) n0 - life - jit else n0 - 1 - jit).coerceAtLeast(1)
                 Motion.TileRecord(off4, tw, th, if (out) TilesSim.TAKE or TilesSim.OLD else inHalf or TilesSim.NEW or if (fragment) 0 else TilesSim.OLD,
                     TilesSim.SWEEP, TilesSim.FLOCK, if (fragment && !out) TilesSim.FRAGMENT else TilesSim.DOT,

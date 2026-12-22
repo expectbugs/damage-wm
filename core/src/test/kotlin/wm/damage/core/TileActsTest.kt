@@ -163,6 +163,21 @@ class TileActsTest {
         }
     }
 
+    /** §13.12: Swarm's old screen lifts from left to right, at his default `Frames` 10 (3 steps out) and at 8 as at `Auto`:
+     *  the mean step a tile lifts at is later in the middle third of the screen than in the left, and later in the right than
+     *  in the middle, by a quarter of a step at least — more than the jitter alone leaves between two thirds. */
+    @Test
+    fun swarmLiftsFromLeftToRightAtFewFramesToo() {
+        for (h in heights) for (frames in listOf(10, 8, 0)) {
+            val p = pick(Form(Effect.SWARM), h, at(Dense.SPARSE, h), at(Dense.SPARSE, h, 2), frames = frames)
+            if (frames != 0) assertEquals(3, p.timing.outSteps, "$h / $frames: the out half's steps")
+            val g = TilesSim.grid(p.area, p.tw, p.th)
+            val s = TilesSim.Schedule(TilesSim.walk(rec(build(p).out).bytes, 0, lines = false, perLens = false)!!, g, p.seed)
+            val (left, middle, right) = (0 until 3).map { t -> (0 until g.count).filter { it % g.cols * 3 / g.cols == t }.map { s.lift(it) }.average() }
+            assertTrue(middle - left >= 0.25 && right - middle >= 0.25, "$h / $frames: the mean lift step by thirds $left / $middle / $right")
+        }
+    }
+
     /** Back and leaving the clock: Dust's wind blows from the other side — the same bytes with the sweep's and the wind's
      *  signs turned — and Swarm and Hologram play one form. */
     @Test
