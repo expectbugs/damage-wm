@@ -773,10 +773,10 @@ object EffectsSim {
         else -> null
     }
 
-    /** §8.5 `scale`'s values (12), or null: the table's [pitch] P of 1 or more, and the height w0 + ⌊((w1 − w0)·E + 2048) / 4096⌋
-     *  inside 0..P at every E of [e] (E[0..n]). Decided whether or not the segment's row names a record. */
+    /** §8.5 `scale`'s values (12), or null: the height w0 + ⌊((w1 − w0)·E + 2048) / 4096⌋ inside 0..P, the table's [pitch], at every E
+     *  of [e] (E[0..n]). It refuses a pitch below 1 too: E[0] = 0 and E[n] = 4,096 give w0 and w1 themselves, and one of them is not
+     *  0. Decided whether or not the segment's row names a record. */
     fun scaleRangeWhy(pitch: Int, w0: Int, w1: Int, e: IntArray): String? {
-        if (pitch < 1) return "scale with a table of pitch $pitch: 1 or more"
         val at = e.indices.firstOrNull { MotionSim.eased(w0, w1 - w0, e[it]) !in 0..pitch } ?: return null
         return "scale at height ${MotionSim.eased(w0, w1 - w0, e[at])} at step $at: 0..$pitch, the table's pitch"
     }
@@ -809,7 +809,7 @@ object EffectsSim {
                 if (v != 0) setNib(buf, stride, xx, top + k, lut[v])
             }
         }
-        for (item in rec.items) {
+        rec.items.forEach { item ->
             val lut = lut2(item.level, lvl)
             when (item) {
                 is RowItem.Run -> item.codes.forEachIndexed { k, c ->
@@ -817,7 +817,7 @@ object EffectsSim {
                 }
                 is RowItem.Piece -> ink(item.img.px, item.img.w, item.img.h, x + item.x, item.y, lut)
                 is RowItem.Fill -> for (k in map.indices) if (map[k] - item.y in 0 until item.h)
-                    Rect(x + item.x, top + k, item.w, 1).intersect(area)?.let { fill(buf, stride, it, (item.level * lvl) / 15) }
+                    Rect(x + item.x, top + k, item.w, 1).intersect(area)?.let { row -> fill(buf, stride, row, item.level * lvl / 15) }
             }
         }
     }
@@ -825,10 +825,9 @@ object EffectsSim {
     /** §8.5 the budget term of GLYPHS ROWS: over every row the segment names (the cull not counted) 64 + its items' terms —
      *  RUN 64 + Σ over codes other than 0 and 32 of 16·Lg + 10·g + 64 (over the code's glyph and, with role 1 or 2 and
      *  N ≥ 1, the alphabet's in the RUN's font), PIECE 16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64; with [box]
-     *  (role 1) each such code adds min(max(adv, 0), Wa)·min(h, Ha) + 372, h the record's band height; with [scale] the row
-     *  adds 64 + 4·min(P, Ha), its row map, whatever its heights. */
-    fun rowsCost(r: Rows, wa: Long, ha: Long, box: Boolean = false, scale: Boolean = false): Long = r.rows.sumOf { rec ->
-        if (rec == null) 0L else 64L + (if (scale) 64 + 4 * minOf(r.pitch.toLong(), ha) else 0L) + rec.items.sumOf { item ->
+     *  (role 1) each such code adds min(max(adv, 0), Wa)·min(h, Ha) + 372, h the record's band height. */
+    fun rowsCost(r: Rows, wa: Long, ha: Long, box: Boolean = false): Long = r.rows.sumOf { rec ->
+        if (rec == null) 0L else 64L + rec.items.sumOf { item ->
             when (item) {
                 is RowItem.Run -> 64L + item.codes.indices.filter { item.codes[it] != 0 && item.codes[it] != 32 }.sumOf { k ->
                     val font = r.glyphs[item.font]!!
@@ -841,6 +840,10 @@ object EffectsSim {
             }
         }
     }
+
+    /** §8.5: what `scale` adds to its segment's term, whatever its heights: the row map, 64 + 4·min(P, Ha), where the one row names a
+     *  record, else nothing. */
+    fun scaleCost(r: Rows, ha: Long): Long = if (r.rows[0] == null) 0L else 64 + 4 * minOf(r.pitch.toLong(), ha)
 
     // ------------------------------------------------------------------------------------------- helpers
     /** cfw_texture_make_lut (§2's v1 LUT): level bits 0–3, bit 5 inverse. */

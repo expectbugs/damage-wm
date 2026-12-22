@@ -916,7 +916,7 @@ object Motion {
             // §8.2/§7.2: the table and the role come from the builder (a parameter there could not be checked); aux0 may
             usesOnly("GLYPHS ROWS", prefs, Field.SRC, Field.H1, Field.W0, Field.W1, Field.AUX1)
             add(Segment(GLYPHS, n, ease, ROWS, table.off4, x, if (perLens) xR ?: x else 0, y, dx, if (perLens) dxR ?: dx else 0, dy,
-                lvl0, lvl1, (if (mixTag) 0x80 else 0) or (if (box) ROWS_BOX else 0) or (if (scale != null) ROWS_SCALE else 0), prefs, null, h0 = seed, h1 = noise,
+                lvl0, lvl1, (if (mixTag) 0x80 else 0) or (if (scale != null) ROWS_SCALE else 0) or (if (box) ROWS_BOX else 0), prefs, null, h0 = seed, h1 = noise,
                 anchor = scale?.anchor ?: 0, w0 = scale?.from ?: 0, w1 = scale?.to ?: 0, aux0 = first and 0xFFFF, aux1 = m or (role shl 8), rows = table))
         }
 
@@ -1305,8 +1305,8 @@ object Motion {
         val stride = Geometry.PANEL_W / 2
         // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16/17 build does, §13's TILES and LINES as a bit-18/19 one and §8.5's scale as a bit-25 one (no refusal by
         // capability; the phone's offer gate decides), so a waiting track (§12.8) is drawn here, not refused 12
-        val model = MotionSim(scaled = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true }, decay = { true },
-            fall = { true }, tiles = { true }, lines = { true }, rowScale = { true })
+        val model = MotionSim(scaled = { true }, rowScale = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true }, decay = { true },
+            fall = { true }, tiles = { true }, lines = { true })
         // the program's own records (the program, its easing tables, its GLYPHS tables) go into a copy of [cache], so the
         // model walks exactly what this program writes; [cache] holds the rest (image records, fonts, glyphs)
         val withProg = cache.copyOf()
@@ -1583,7 +1583,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         val map = if (s.opt and Motion.ROWS_SCALE != 0) 64 + 4 * minOf(tb.pitch.toLong(), ha) else 0L
         return (0 until (s.aux1 and ROWS_M)).sumOf { i ->
             val r = tb.named(s.aux0.toShort().toInt(), i) ?: return@sumOf 0L
-            map + 64 + r.items.sumOf { item ->
+            64L + r.items.sumOf { item ->
                 when (item) {
                     is Motion.Run -> 64L + item.glyphs.filter { it.first != 0 && it.first != 32 }.sumOf { (c, adv) ->
                         val gs = (listOf(c) + (alpha?.drawn ?: emptyList())).map { item.font.glyph(it)!! }
@@ -1593,7 +1593,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                     is Motion.Piece -> 16L * item.record.tokenBytes() + 10L * item.record.w * item.record.h + 64
                     is Motion.FillItem -> minOf(item.w.toLong(), wa) * minOf(item.h.toLong(), ha) + 64
                 }
-            }
+            } + map
         }
     }
 

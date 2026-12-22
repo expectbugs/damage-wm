@@ -529,10 +529,11 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             // §13.8 (bit 19): kinds 0 MESH and 1 BOLT, opt bit 7 only
             LINES -> (s.kind == LinesSim.MESH || s.kind == LinesSim.BOLT) && s.opt and 0x7F == 0
             // §8.4 (C4): kind 2 ROWS on a bit-12 build only ("on a build without bit 12 kind 2 is 5, as on C3"); opt bit 7,
-            // and on kind 2 bit 3 `box` (§8.5: "on kinds 0 and 1 it stays 5"; its role is decided after substitution) and,
-            // on a bit-25 build, bit 0 `scale` (its role too: box asks 1 and scale 0, so the two together are 5)
+            // and on kind 2 bit 3 `box` (§8.5: "on kinds 0 and 1 it stays 5"; its role is decided after substitution); on a
+            // bit-25 build also bit 0 `scale`, beside none of bits 1–6
             GLYPHS -> (s.kind == GLYPH_CELLS || s.kind == GLYPH_RAIN) && s.opt and 0x7F == 0 ||
-                s.kind == GLYPH_ROWS && rows() && s.opt and (0x7F and (EffectsSim.ROWS_BOX or (if (rowScale()) EffectsSim.ROWS_SCALE else 0)).inv()) == 0
+                s.kind == GLYPH_ROWS && rows() && s.opt and (0x7F and EffectsSim.ROWS_BOX.inv()) == 0 ||
+                s.kind == GLYPH_ROWS && rows() && rowScale() && s.opt and 0x7F == EffectsSim.ROWS_SCALE
             else -> s.opt == 0                                 // FILL and WAIT use no opt bit
         }
     }
@@ -930,7 +931,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         // §13.9 (ruled: the track's 1,024 is §7.12's, counted once)
         TILES -> TilesSim.cost(s.tile!!, a, wa, ha)
         LINES -> s.lines!!.cost(LinesSim.VISIT)
-        else -> if (s.kind == GLYPH_ROWS) EffectsSim.rowsCost(s.rows!!, wa, ha, s.opt and EffectsSim.ROWS_BOX != 0, s.opt and EffectsSim.ROWS_SCALE != 0) else s.cells?.let { l ->
+        else -> if (s.kind == GLYPH_ROWS) EffectsSim.rowsCost(s.rows!!, wa, ha, s.opt and EffectsSim.ROWS_BOX != 0) +
+            (if (s.opt and EffectsSim.ROWS_SCALE != 0) EffectsSim.scaleCost(s.rows!!, ha) else 0L) else s.cells?.let { l ->
             // CELLS: per cell its box (clipped by Wa, Ha) + 16·Lg + 10·g + 64 over the glyphs its old, new and the
             // alphabet's codes name in its font — codes 0 and 32 name no glyph for this sum
             l.cells.sumOf { cell ->
