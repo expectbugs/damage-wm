@@ -36695,5 +36695,1265 @@
   ],
   "note": "a held row that may go is asked for only when its pace ends",
   "from": "SEC-1 F1"
+ },
+ {
+  "id": "R1-bit",
+  "file": "wire/DamageMsg.kt",
+  "edits": [
+   [
+    "FEATURE_ROWS_SCALE = 1 shl 25",
+    "FEATURE_ROWS_SCALE = 1 shl 26"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the phone's constant names another bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-sim-bit",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "FEATURE_ROWS_SCALE = 1 shl 25",
+    "FEATURE_ROWS_SCALE = 1 shl 26"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the model reads another bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-build-any",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "(damageContract ?: 0) >= 2 && features() and Fw.FEATURE_ROWS_SCALE != 0",
+    "(damageContract ?: 0) >= 2"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): taken on every contract-2 build",
+  "from": "R1"
+ },
+ {
+  "id": "R1-left",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild, ::rowScaleBuild)",
+    "var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the left lens's context without the bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-right",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild, ::rowScaleBuild)",
+    "var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the right lens's context without the bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-left-restart",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild, ::rowScaleBuild)\n        else",
+    "left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild)\n        else"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a restarted left lens without the bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-right-restart",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "{ right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild, ::rowScaleBuild);",
+    "{ right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild);"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a restarted right lens without the bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-ctx",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "fall, tiles, lines, rowScale)",
+    "fall, tiles, lines)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the context does not hand the bit on",
+  "from": "R1"
+ },
+ {
+  "id": "R1-gate",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "rows() && rowScale() && s.opt",
+    "rows() && s.opt"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): opt bit 0 without bit 25",
+  "from": "R1"
+ },
+ {
+  "id": "R1-kind-without-12",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.kind == GLYPH_ROWS && rows() && rowScale()",
+    "s.kind == GLYPH_ROWS && rowScale()"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the kind without bit 12",
+  "from": "R1"
+ },
+ {
+  "id": "R1-beside-bits",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.opt and 0x7F == EffectsSim.ROWS_SCALE",
+    "s.opt and EffectsSim.ROWS_SCALE != 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): beside opt bits 1-6",
+  "from": "R1"
+ },
+ {
+  "id": "R1-beside-tag",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.opt and 0x7F == EffectsSim.ROWS_SCALE",
+    "s.opt == EffectsSim.ROWS_SCALE"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): refused beside opt bit 7",
+  "from": "R1"
+ },
+ {
+  "id": "R1-any-kind",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.kind == GLYPH_ROWS && rows() && rowScale()",
+    "rowScale()"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): on kinds 0 and 1",
+  "from": "R1"
+ },
+ {
+  "id": "R1-anchor-refused",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "            s.v2 && s.verb == GLYPHS && s.kind == GLYPH_ROWS -> true ",
+    "            false -> true "
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): an anchor of 1 or 2 refused by the older rule",
+  "from": "R1"
+ },
+ {
+  "id": "R1-plain-w0",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.w1 == 0 && s.anchor == 0",
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w1 == 0 && s.anchor == 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): w0 without the option",
+  "from": "R1"
+ },
+ {
+  "id": "R1-plain-w1",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.w1 == 0 && s.anchor == 0",
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.anchor == 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): w1 without the option",
+  "from": "R1"
+ },
+ {
+  "id": "R1-plain-anchor",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.w1 == 0 && s.anchor == 0",
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.w1 == 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the anchor without the option",
+  "from": "R1"
+ },
+ {
+  "id": "R1-fields-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "else EffectsSim.scaleFieldsWhy(s.aux1 and ROWS_M, role, s.anchor, s.w0, s.w1) == null",
+    "else true"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the option's fields not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-role",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        role != ROLE_PLAIN -> \"scale with role $role: it is role 0's only\"\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): role 1 or 2",
+  "from": "R1"
+ },
+ {
+  "id": "R1-m",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        m != 1 -> \"scale with $m rows: it draws one\"\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): m of 2",
+  "from": "R1"
+ },
+ {
+  "id": "R1-anchor-3",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "anchor !in MotionSim.ANCHOR_TOP..MotionSim.ANCHOR_BOTTOM ->",
+    "anchor and 3 == 3 ->"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the anchor byte's bits 2-7",
+  "from": "R1"
+ },
+ {
+  "id": "R1-anchor-mask",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "anchor !in MotionSim.ANCHOR_TOP..MotionSim.ANCHOR_BOTTOM ->",
+    "anchor > 3 ->"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): an anchor of 3",
+  "from": "R1"
+ },
+ {
+  "id": "R1-both-0",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        w0 == 0 && w1 == 0 -> \"scale from height 0 to 0\"\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): both heights 0",
+  "from": "R1"
+ },
+ {
+  "id": "R1-either-0",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        w0 == 0 && w1 == 0 -> \"",
+    "        w0 == 0 || w1 == 0 -> \""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): one height 0 refused",
+  "from": "R1"
+ },
+ {
+  "id": "R1-values-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "EffectsSim.scaleRangeWhy(s.rows!!.pitch, s.w0, s.w1, s.e) != null",
+    "false"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the heights not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-below",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "!in 0..pitch } ?: return null",
+    "> pitch } ?: return null"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a height below 0 between the ends",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-past",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "!in 0..pitch } ?: return null",
+    "!in 0..pitch + 1 } ?: return null"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): one row past the pitch",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-short",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "!in 0..pitch } ?: return null",
+    "!in 0 until pitch } ?: return null"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the whole pitch refused",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-ends",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "e.indices.firstOrNull { MotionSim.eased(w0",
+    "listOf(0, e.size - 1).firstOrNull { MotionSim.eased(w0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): only the two ends decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-start",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "e.indices.firstOrNull { MotionSim.eased(w0",
+    "(1 until e.size).firstOrNull { MotionSim.eased(w0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): t = 0 not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-last",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "e.indices.firstOrNull { MotionSim.eased(w0",
+    "(0 until e.size - 1).firstOrNull { MotionSim.eased(w0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): t = n not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-named-only",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.kind == GLYPH_ROWS && s.opt and EffectsSim.ROWS_SCALE != 0 && EffectsSim.scaleRangeWhy",
+    "if (s.kind == GLYPH_ROWS && s.rows!!.rows[0] != null && s.opt and EffectsSim.ROWS_SCALE != 0 && EffectsSim.scaleRangeWhy"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): not decided for a row that names nothing",
+  "from": "R1"
+ },
+ {
+  "id": "R1-level-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "                    GLYPHS -> {\n                        s.e = easeE(s.ease, s.steps, s.tableE)\n                        if (s.e.any {",
+    "                    GLYPHS -> {\n                        s.e = easeE(s.ease, s.steps, s.tableE)\n                        if (s.kind != GLYPH_ROWS && s.e.any {"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a text row's level not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-heights-before-areas",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "val prog = walk(cache, prog4, p, op, armed) ?: return -REF_RECORD\n",
+    "val prog = walk(cache, prog4, p, op, armed) ?: return -REF_RECORD\n        if (prog.tracks.any { t -> t.segs.any { s -> s.verb == GLYPHS && s.kind == GLYPH_ROWS && s.opt and EffectsSim.ROWS_SCALE != 0 && s.steps > 0 && EffectsSim.scaleRangeWhy(s.rows!!.pitch, s.w0, s.w1, easeE(s.ease, s.steps, s.tableE)) != null } }) return -REF_VALUE\n"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOrderAndTheParameters_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the heights decided with the table, before the areas (2 before 12)",
+  "from": "R1"
+ },
+ {
+  "id": "R1-unscaled",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.opt and EffectsSim.ROWS_SCALE != 0) EffectsSim.rowScaled(",
+    "if (false) EffectsSim.rowScaled("
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theThreeAnchorsAndWhatIsWritten_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): drawn at its whole pitch",
+  "from": "R1"
+ },
+ {
+  "id": "R1-height-still",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "eased(s.w0, s.w1 - s.w0, v.e), s.anchor)",
+    "s.w0, s.anchor)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the height does not move",
+  "from": "R1"
+ },
+ {
+  "id": "R1-height-back",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "eased(s.w0, s.w1 - s.w0, v.e), s.anchor)",
+    "eased(s.w1, s.w0 - s.w1, v.e), s.anchor)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the heights the wrong way round",
+  "from": "R1"
+ },
+ {
+  "id": "R1-anchor-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "eased(s.w0, s.w1 - s.w0, v.e), s.anchor)",
+    "eased(s.w0, s.w1 - s.w0, v.e), 0)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theThreeAnchorsAndWhatIsWritten_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): held at the top always",
+  "from": "R1"
+ },
+ {
+  "id": "R1-map-floor",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "MotionSim.scaledRow(first + it, r.pitch, h) })",
+    "(first + it) * r.pitch / h })"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theRowMapAtEveryPitchAndHeight_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the row at a drawn row's start, not its middle",
+  "from": "R1"
+ },
+ {
+  "id": "R1-map-from-area",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "MotionSim.scaledRow(first + it, r.pitch, h) })",
+    "MotionSim.scaledRow(it, r.pitch, h) })"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the map counted from the area's edge",
+  "from": "R1"
+ },
+ {
+  "id": "R1-place-from-area",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "r, rec, x, top + first, lvl,",
+    "r, rec, x, top, lvl,"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the rows drawn from the unclipped top",
+  "from": "R1"
+ },
+ {
+  "id": "R1-clip-top",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val first = maxOf(0, area.y - top);",
+    "val first = 0;"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): rows above the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-clip-bottom",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val end = minOf(h, area.bottom - top)",
+    "val end = h"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): rows below the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-no-row-left",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        if (first >= end) return\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a row outside the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-clip-left",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val xa = maxOf(area.x, x0); val xb = minOf(area.right, x0 + w)\n            for (k in map",
+    "val xa = x0; val xb = minOf(area.right, x0 + w)\n            for (k in map"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): columns left of the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-clip-right",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val xa = maxOf(area.x, x0); val xb = minOf(area.right, x0 + w)\n            for (k in map",
+    "val xa = maxOf(area.x, x0); val xb = x0 + w\n            for (k in map"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): columns right of the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-source-0",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "                if (v != 0) setNib(buf, stride, xx, top + k, lut[v])",
+    "                setNib(buf, stride, xx, top + k, lut[v])"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theThreeAnchorsAndWhatIsWritten_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a source 0 drawn",
+  "from": "R1"
+ },
+ {
+  "id": "R1-ink-above",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (map[k] - y0 in 0 until h) for",
+    "if (map[k] - y0 < h) for"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): box rows above an item read from it",
+  "from": "R1"
+ },
+ {
+  "id": "R1-ink-below",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (map[k] - y0 in 0 until h) for",
+    "if (map[k] - y0 >= 0) for"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): box rows below an item read from it",
+  "from": "R1"
+ },
+ {
+  "id": "R1-codes",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (c != 0 && c != 32) r.glyphs[item.font]!![c]!!.let",
+    "if (c > 32) r.glyphs[item.font]!![65]!!.let"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): another code's glyph",
+  "from": "R1"
+ },
+ {
+  "id": "R1-pens",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "ink(it.px, it.w, it.h, x + item.pens[k], item.y, lut)",
+    "ink(it.px, it.w, it.h, x + item.x + k * 6, item.y, lut)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): an even pen",
+  "from": "R1"
+ },
+ {
+  "id": "R1-piece-place",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "ink(item.img.px, item.img.w, item.img.h, x + item.x, item.y, lut)",
+    "ink(item.img.px, item.img.w, item.img.h, x + item.x, 0, lut)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a PIECE at the row's origin",
+  "from": "R1"
+ },
+ {
+  "id": "R1-level-one-stage",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        rec.items.forEach { item ->\n            val lut = lut2(item.level, lvl)",
+    "        rec.items.forEach { item ->\n            val lut = lut2(15, item.level * lvl / 15)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): one product in place of two",
+  "from": "R1"
+ },
+ {
+  "id": "R1-record-order",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        rec.items.forEach { item ->\n",
+    "        rec.items.asReversed().forEach { item ->\n"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): later items under earlier ones",
+  "from": "R1"
+ },
+ {
+  "id": "R1-fill-0",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (map[k] - item.y in 0 until item.h)",
+    "if (item.level * lvl / 15 != 0 && map[k] - item.y in 0 until item.h)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theThreeAnchorsAndWhatIsWritten_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a FILL at level 0 not written",
+  "from": "R1"
+ },
+ {
+  "id": "R1-fill-rows",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (map[k] - item.y in 0 until item.h)",
+    "if (map[k] - item.y in 0..item.h)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a FILL one row longer",
+  "from": "R1"
+ },
+ {
+  "id": "R1-fill-level",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "fill(buf, stride, row, item.level * lvl / 15)",
+    "fill(buf, stride, row, item.level)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a FILL's level without lvl(t)",
+  "from": "R1"
+ },
+ {
+  "id": "R1-cost-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "(if (s.opt and EffectsSim.ROWS_SCALE != 0) EffectsSim.scaleCost(s.rows!!, ha) else 0L)",
+    "0L"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theBudgetTermAtTheCapAndOneOver_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the map's term left out",
+  "from": "R1"
+ },
+ {
+  "id": "R1-cost-area",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "64 + 4 * minOf(r.pitch.toLong(), ha)\n",
+    "64 + 4 * r.pitch.toLong()\n"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theBudgetTermAtTheCapAndOneOver_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the pitch past the area's height",
+  "from": "R1"
+ },
+ {
+  "id": "R1-cost-setup",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "64 + 4 * minOf(r.pitch.toLong(), ha)\n",
+    "4 * minOf(r.pitch.toLong(), ha)\n"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theBudgetTermAtTheCapAndOneOver_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the map's 64",
+  "from": "R1"
+ },
+ {
+  "id": "R1-cost-nothing",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (r.rows[0] == null) 0L else 64 + 4",
+    "if (false) 0L else 64 + 4"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theBudgetTermAtTheCapAndOneOver_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a row that names nothing",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-fields",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "            if (scale != null) EffectsSim.scaleFieldsWhy(m, role, scale.anchor, scale.from, scale.to)?.let { throw LintError(\"ROWS' $it (§8.5, 5)\") }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesInTheWalksWords_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL builds what the walk refuses",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-range",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "                if (r.opt and Motion.ROWS_SCALE != 0) EffectsSim.scaleRangeWhy(rt.pitch, r.w0, r.w1, e)?.let",
+    "                if (false) EffectsSim.scaleRangeWhy(rt.pitch, r.w0, r.w1, e)?.let"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesInTheWalksWords_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL builds heights the values refuse",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-bit",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "(if (scale != null) ROWS_SCALE else 0) or ",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theSegmentsBytes_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the option's bit not sent",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-heights",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "w0 = scale?.from ?: 0, w1 = scale?.to ?: 0",
+    "w0 = scale?.to ?: 0, w1 = scale?.from ?: 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theSegmentsBytes_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the heights the wrong way round",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-anchor",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "anchor = scale?.anchor ?: 0, w0",
+    "anchor = 0, w0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theSegmentsBytes_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the anchor not sent",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-cost",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "if (s.opt and Motion.ROWS_SCALE != 0) 64 + 4 * minOf(tb.pitch.toLong(), ha) else 0L",
+    "0L"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theTermByHand_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL's C without the map",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-cost-area",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "64 + 4 * minOf(tb.pitch.toLong(), ha) else 0L",
+    "64 + 4 * tb.pitch.toLong() else 0L"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theTermByHand_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL's pitch past the area's height",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-cost-nothing",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "?: return@sumOf 0L\n            64L + r.items",
+    "?: return@sumOf map\n            64L + r.items"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theTermByHand_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL charges a row that names nothing",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-model",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "scaled = { true }, rowScale = { true }, effects",
+    "scaled = { true }, effects"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "stepOnModelDrawsTheHeight_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL's own model without the option",
+  "from": "R1"
  }
 ]
