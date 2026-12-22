@@ -1446,8 +1446,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   takes its row map as a parameter, `scaleFieldsWhy` (5) and `scaleRangeWhy` (12), which the DSL's refusals use too,
   `scaleCost`; `DamageMsg.FEATURE_ROWS_SCALE`. The DSL: `rows(scale = Motion.RowScale(from, to, anchor))`; a height takes no
   parameter there. The term is equal in the model, the DSL and `make_vectors.py`. No program names it: Crush on text rows
-  (§8.9) is not built, and `ListStaging.paintRows`, the phone's own END painter, draws the unscaled row. Its inputs are
-  `v7-rows-scale*`; the fuzz draws it under `--c5r`. `RowScaleSimTest`, `RowScaleDslTest` (against `RowScaleOracle`, a second
+  (§8.9) is not built, and `ListStaging.paintRows`, the phone's own END painter, draws the unscaled row. Its vectors
+  (`v7-rows-scale*`) are filled by the fork's host build; the fuzz draws it under `--c5r`. `RowScaleSimTest`, `RowScaleDslTest` (against `RowScaleOracle`, a second
   reading of the text).
 - **`Trails`** (DamageCaps bit 20, `FIRMWARE.md` §14.2, §14.9, §14.11; the Scroll tier's row, off by default): with
   the row on and the bit reported, a version-2 pan's level-0 tracks take the decay backdrop 0x22, so what a step

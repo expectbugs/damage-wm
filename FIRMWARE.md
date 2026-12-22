@@ -2969,10 +2969,9 @@ same pixels, fewer operations) and **Global Pulse** (mode 26 sub 9: the panel's 
 beat, by the stock's own brightness call). §8.1 and §8.2 are drafts and are not in C4.
 
 Two additions for the next image are written here beside what they extend: **`scale`**, a ROWS option that draws one row
-squeezed in height (§8.5; DamageCaps bit 25; **modeled on the phone**, not built on the fork), through which Crush plays on
-text rows (§8.9), and **BEATS**, a Pulse schedule with a time and a depth for each beat (§8.6; bit 26; **contract, not
-built**). §8.7–§8.12 hold
-their lines.
+squeezed in height (§8.5; DamageCaps bit 25; **modeled on the phone**, its vectors filled by the fork's build; not on the
+glasses), through which Crush plays on text rows (§8.9), and **BEATS**, a Pulse schedule with a time and a depth for
+each beat (§8.6; bit 26; **contract, not built**). §8.7–§8.12 hold their lines.
 
 ### 8.1 v2 firmware-owned chrome — *drafted, not in C4*
 
@@ -3150,9 +3149,9 @@ glyph) high from the glyph's run y (`ScrollEffects.kt` 687–692); ROWS' is the 
 arriving letters sit under the same boxes (its masks: old and new code 32, fill 0, `ScrollEffects.kt` 691–692, 707),
 which role 2 does not draw.
 
-**`scale`** (segment opt bit 0; DamageCaps bit 25; modeled on the phone, not built on the fork). The segment's one row is drawn squeezed in
-height. The scale is vertical only and never above 1; the row's columns, pens and levels do not change. The row table
-and the row record do not change either.
+**`scale`** (segment opt bit 0; DamageCaps bit 25; modeled on the phone, its vectors filled by the fork's build; not on the
+glasses). The segment's one row is drawn squeezed in height. The scale is vertical only and never above 1; the row's
+columns, pens and levels do not change. The row table and the row record do not change either.
 - **Where it may stand:** on a build with bits 12 and 25, a ROWS segment (kind 2) with role 0 and m = 1, in
   any program ROWS may stand in. Of the other opt
   bits only bit 7 may be set beside it, and it changes nothing (role 0 reads no seed).
@@ -3469,7 +3468,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
 | the budget term, the designed pans (two rows tracks and the band, k rows above and below) | 0.33–1.06 M u, 4–13 % of the 8,000,000-u cap at 288–480 (I, with Lg 40–80 B and 8×16 glyphs); the term is 1,984–2,624 u a glyph against the 1,740 u (27.19 µs) a kind-0 cell measured — an upper bound, as §7.12 requires |
 | a Pulse post | the display task ≥ 1,000 µs busy (V) plus seven panel commands: ≈ 1.1 ms (I); ≤ 32 posts a second, ≤ 3.5 % of the display task at three swells a second (I); one post between two list steps adds ≈ 1.1 ms to that step, inside 352's Global margin of 2.3–4.5 ms (I); at 416 on the fit base Global's margin is 0.1 ms (`C4-spec.md` §1.1), so a post there folds a step — a stated cost (the length holds, frames give), no mechanism |
 | image | ROWS +3–6 KB, Pulse +0.5–1 KB (I), against 244,136 B of headroom on C3 (V, `TX-spec.md` §5.1) |
-| the next image's two additions (not built on the fork; I) | `scale`: 0.5–1 KB of code, no context byte, no cache byte beyond the pans. BEATS: 0.3–0.6 KB of code and, with its beat words in the context, 1,024 B a lens (§8.6) |
+| the next image's two additions (I) | `scale`: 0.5–1 KB of code, no context byte, no cache byte beyond the pans. BEATS: 0.3–0.6 KB of code and, with its beat words in the context, 1,024 B a lens (§8.6) |
 | context a lens | ROWS +0–64 B (the walk's slots are kind 0's), Pulse ≈ 32 B (I), on 14,716 B (V) |
 | stacks | ROWS' paint at kind 0's depth with a frame no larger than kind 0's (`verify.py` step 7 pins it; telemetry 41 ≥ 132 on glass) — C4's own; the bound for ROWS' path on a later image is §14.13's; Pulse's call from the engine thread inside its 2 KiB stack's walked worst (step 7) |
 
@@ -3726,7 +3725,8 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   level at its base until then): no stretch begins inside a swell, and none starts its first swell less than 342 ticks
   after the last swell the phone started. Count 0 is sub 9's, sent where PULSE's is.
 - **MotionSim** models ROWS, the roles, the two-stage LUT and Pulse's levels from this text; the mirrors and the truth
-  oracle draw ROWS from it as every other verb. `scale` and BEATS, when built, are modeled the same way.
+  oracle draw ROWS from it as every other verb. `scale` is modeled the same way; BEATS will be, when
+  it is built.
 
 ### 8.10 Conformance vectors: the v6 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
@@ -3784,8 +3784,9 @@ key holds telemetry). A PULSE as a boot's first engine message makes the flags a
 `engnull` 1 or 2 it is refused 11 and changes no schedule (with 2 the flags it made are kept), and the next PULSE
 makes what is missing — a host pin, as a PLAY's (`host/test_damage_ext.py` 246–253); no vector key sees the thread.
 
-**The next image's files.** `scale`'s five, `v7-rows-scale*`, are written by `make_vectors.py` and wait for the fork's
-runner; BEATS' are contract, not written; the ship acts are not recorded. Each carries `[0x61ffdff]` alone, the word of the first build that
+**The next image's files.** `scale`'s five, `v7-rows-scale*`, are filled by the fork's build with features `0x61ffdff`, and
+its later build answers alike (measured on the PC's host harness, not on the glasses); BEATS' are contract, not written;
+the ship acts are not recorded. Each carries `[0x61ffdff]` alone, the word of the first build that
 holds its piece, but for the two refusal-only files, which list the words of the builds without the bit and are not run
 on a build with it. Later words join these lists, and the new word joins the earlier files', in a pass of its own, every
 expectation coming back byte-identical. They need no new harness op or key (`brightness` and `B` serve).
@@ -3800,7 +3801,7 @@ expectation coming back byte-identical. They need no new harness op or key (`bri
 | `v7-rows-scale-pic` | a scaled row beside the picture of the same row's box DRAWn with the same h0, h1 and anchor, at heights of 1 and more (§6.6): equal CRCs at every step, a `same` pair as `v6-rows-pic`'s |
 | `v7-rows-scale-order` | each refusal of §8.5's list, one a step, with its status; a row that names nothing with H above P (12) |
 | `v7-rows-scale-c5f` | refusal only: opt bit 0 with fields a bit-25 build takes, on the builds without the bit (5) |
-| `v7-rows-scale-budget` | the map's term with a sum of exactly 8,000,000 taken and one unit over refused (12) |
+| `v7-rows-scale-budget` | the map's term: four programs of exactly 8,000,000 taken, each beside one refused (12) — one unit over with P below the area's height, and with P above it; 128 over, the taken row at its whole pitch with the option on (the whole term); 1,808 over, the taken row past a plain table's end on a RING table instead (the term and that row's items) |
 | ship acts of Crush on text rows | a window's Crush at 352 and 480, down and up, with a wrap; inputs recorded from the shell |
 
 `v6-rows-fail`'s step with opt bit 0 has w0 = w1 = 0 and keeps its answer, 5, on a build with `scale` (§8.5's sixth
@@ -5357,8 +5358,9 @@ telemetry field, reason or ladder stage for §14.
   steps: a batch of exactly 153,718 B accepted, one byte more refused).
 - **v3 set (C1, 2026-11-15 → 17):** §5.10, with the counts at the build's end and the two fuzz sets.
 - **v4 set (C2):** §6.10. **v5 set (C3, contract 2026-11-19):** §7.13. **v6 set (C4, contract 2026-11-30):** §8.10.
-  **v7 set:** §12.13, §13.13, §14.11, and §8.10 for `scale` (inputs waiting for the fork's runner). **v8 set (BEATS; contract, not
-  built):** §8.10. Both harnesses have modelled **the framebuffer
+  **v7 set:** §12.13, §13.13, §14.11, and §8.10 for `scale` (filled by the fork's build with features
+  `0x61ffdff`; its later build answers alike). **v8 set (BEATS; contract, not built):** §8.10. Both harnesses have
+  modelled **the framebuffer
   beside the panel** since C1 (the host's `HOST_FB`, the simulator's `fb`); from C3 the in-place verbs read it, so its
   rules are the contract's: it starts at 153,600 zero bytes as the panel does, the copy hook writes it (the shadow,
   outside a job's owned rects, then the steps), a full refresh copies it to the panel and a partial one its hinted rows,

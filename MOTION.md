@@ -381,9 +381,9 @@ together; every movement and transition smooth and quick.
   selection back to normal size … Obviously scrolling the other way would be the same thing but in reverse." Whether
   the old selection is crushed flat or to a sliver: "so trivial I'd say go with whatever is easiest in the code" —
   so the two phases run one after the other and the squash goes to the scaled draw's smallest height (one pixel row),
-  then back to a row. On text rows (`FIRMWARE.md` §8.5's `scale`; contract, not built) the lowest height is 0, which
-  draws nothing. Drawn from pictures it needs the DRAW's source window of the effects build (`FIRMWARE.md` §7.5); on
-  Main alone today's firmware could draw it with a swap at the last step.
+  then back to a row. On text rows (`FIRMWARE.md` §8.5's `scale`, modeled on the phone; the pan that names it
+  is not built) the lowest height is 0, which draws nothing. Drawn from pictures it needs the DRAW's source window of
+  the effects build (`FIRMWARE.md` §7.5); on Main alone today's firmware could draw it with a swap at the last step.
 - **Scroll effects are styles of the same one-row move** (his words): Glitch is "the same as slide, but
   intentionally (and stylishly) glitchy"; Scramble is "a whole screen effect, where the rows and lines and stuff all
   stay in place but the letters change in random order to the new ones"; Matrix is "the random falling rain letter

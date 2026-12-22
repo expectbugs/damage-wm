@@ -7590,8 +7590,9 @@ def vectors_v7(kf, v5):
     vec("v7-rows-scale-c5f", [arm(c)] + st, feats=V7_NOSCALE_SETS)
 
     # v7-rows-scale-budget — §8.5 "the segment's row, when it names a record, adds 64 + 4·min(P, Ha) once, whatever the heights":
-    # programs of exactly 8,000,000 (taken) beside one over (12) — a FILL one pixel wider, with P below the area's height and above
-    # it; the same row at its whole pitch without the option and with it; a scaled row past a plain table's end (nothing) and wrapped.
+    # programs of exactly 8,000,000 (taken), each beside one refused (12) — one unit over, a FILL one pixel wider, with P below the
+    # area's height and above it; 128 over, the same row at its whole pitch without the option and with it (the whole term); 1,808
+    # over, a scaled row past a plain table's end (nothing) and wrapped (the term and the row's items).
     c = Cache2(); fnt, _ = rs_font(c, 861)
     full = rect(0, 0, 640, 480)
     G4 = c.add(rec_(0, 14, run_(fnt, 2, 0, rs_text("AB"))))
