@@ -116,8 +116,9 @@ object TilesSim {
         if (s.steps != 0 || s.ease != 0 || s.table != 0 || s.raw[30].toInt() != 0 || s.raw[31].toInt() != 0) return no("the overlay's steps, ease, table and prefs are 0")
         if (s.opt and 0x7F != 0 || s.h1 != 0 || s.anchor != 0 || s.raw[21].toInt() != 0 || s.raw[29].toInt() != 0) return no("the overlay's opt bits, h1, anchor and reserved bytes")
         if (!perLens) { s.xR = s.xL; s.dxR = s.dxL }
-        LinesSim.refusal(cache, s.src * 4, s.kind)?.let { return no("the overlay's record: $it") }
-        s.lines = LinesSim.walk(cache, s.src * 4, s.kind)
+        val (r, why) = LinesSim.read(cache, s.src * 4, s.kind)
+        if (why != null) return no("the overlay's record: $why")
+        s.lines = r
         return s to null
     }
 

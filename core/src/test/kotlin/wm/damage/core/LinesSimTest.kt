@@ -128,7 +128,7 @@ class LinesSimTest {
         assertEquals(2, why(prog2(0, track(AREA, BD_NONE, l)), bolt()), "and without OWN")
         assertEquals(0, why(prog2(0, track(AREA, 3, l)), bolt()), "a level backdrop")
         assertEquals(2, why(prog2(0, track(AREA, 3, l), track(Rect(90, 100, 20, 20), BD_NONE, l)), bolt()), "none, not inside the first track")
-        assertEquals(0, why(prog2(0, track(AREA, BD_NONE.let { 3 }, l), track(Rect(110, 104, 20, 20), BD_NONE, l)), bolt()), "none, inside a LINES track with a level backdrop")
+        assertEquals(0, why(prog2(0, track(AREA, 3, l), track(Rect(110, 104, 20, 20), BD_NONE, l)), bolt()), "none, inside a LINES track with a level backdrop")
         val still = seg2(SHRINK, 3, lvl0 = 15, lvl1 = 8); val moving = seg2(SHRINK, 3, lvl0 = 15, lvl1 = 15, w0 = 96, w1 = 40)
         val beside = Rect(300, 100, 60, 40); val inside = Rect(110, 104, 40, 20)
         for ((what, ip) in listOf("a still in-place track" to still, "a moving one" to moving)) {
@@ -184,6 +184,24 @@ class LinesSimTest {
         run("level 0", r(2), seg(0, n = 2, xL = 48, y = 20, lvl0 = 0, lvl1 = 0), 2)
     }
 
+    /** §13.8: `vb` leaves the first lines of CONTOURS' order — loop by loop, at each point its front line, its back line, its
+     *  connector — wherever the stop falls in it. */
+    @Test
+    fun vbStopsAContourMeshInTheTextsOrder_13_8() {
+        for (vb in 1..36) {
+            val r = mesh(listOf(-40, -14, -8, -18, -12, 12, -36, 16), listOf(10, -15, 38, -10, 30, 16, 6, 11), f = 1000, near = 100, dist = 1000, eye = 3, tilt = 40, depth = 24, cstep = 1, vb = vb)
+            assertEquals(12, run("vb $vb", r, seg(0, n = 6, xL = 48, y = 24, a0 = 40, a1 = 200), 6).cuts, "vb $vb: every step cut on both lenses")
+        }
+    }
+
+    /** §13.8: `vb` leaves the first of a bolt's lines, its channel's and then its branches' in the order 1..br, wherever the
+     *  stop falls. */
+    @Test
+    fun vbStopsABoltsBranchesInTheirOrder_13_8() {
+        for (vb in 4..7) assertEquals(12, run("vb $vb", bolt(d = 4, br = 3, fl = 1, halo = 0, amp = 100, bd = 2, vb = vb), seg(1, n = 6, xL = 48, y = 0, a0 = 44, a1 = 47, h0 = 0x7F83), 6).cuts,
+            "vb $vb: every step cut on both lenses")
+    }
+
     // ------------------------------------------------------------------------------------------------------------- MESH
     /** §13.8 MESH at every step on both lenses: CONTOURS (cstep 0, 1, 4 and past n; depth 0 and more) and EDGES, over a turn
      *  each way, tilted, scales 0 to 8,192, eye 0 and more, a point behind the near plane, a moving anchor, per lens. */
@@ -201,7 +219,7 @@ class LinesSimTest {
             Case("flown past: scale 256 to 8,192", mesh(sq, f = 500, dist = 500, near = 100, depth = 10, cstep = 2, eye = 3, vb = 900), seg(0, n = 8, xL = 48, y = 24, a0 = 512, a1 = 900, w0 = 256, w1 = 8192)),
             Case("scale 0: one point", cube(f = 200, dist = 200), seg(0, n = 2, xL = 48, y = 24, w0 = 0, w1 = 0)),
             Case("a negative angle and a table", cube(f = 220, dist = 150, near = 20, eye = 8), seg(0, n = 6, xL = 48, y = 24, a0 = -5000, a1 = 3, ease = 2)),
-            // R 26: f 4,096 with a scale of 8,192 — 16·f·Xe reaches 9.7e10 — over a Zc near 2^20
+            // f 4,096 with a scale of 8,192 — 16·f·Xe reaches 9.7e10 — over a Zc near 2^20
             Case("the largest numerators", edges(listOf(-32_768, -32_768, 32_767, 32_767, 32_767, 32_767, -32_768, 900, 32_767, 32_767, -900, 32_767), listOf(0, 1, 2, 3), f = 4096, near = 1, dist = 0, eye = 1024),
                 seg(0, n = 3, xL = 48, y = 24, a0 = 0, a1 = 9, w0 = 8192, w1 = 8192)),
             // the projected point past the clamp: a line from inside the area to ±2^24

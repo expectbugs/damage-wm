@@ -1786,7 +1786,7 @@ FEATURES_C5T = 0x17FDFF                    # §13.10 (ruled): 0x13fdff with bit 
 V7_TILES_SETS = [FEATURES_C5T]             # a v7 input that holds TILES (§13.3): the build with bit 18 (verb 9 is 5 without it)
 FEATURES_C5L = 0x1FFDFF                    # §13.10: 0x17fdff with bit 19 (LINES) — the set a build with both bits reports
 V7_LINES_SETS = [FEATURES_C5L]             # a v7 input that holds LINES (§13.8), or TILES with its streak, overlay or bolt column
-V7_NOLINES_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5, FEATURES_C5T]   # `-c5t`: the four on the builds without bit 19 (5)
+V7_NOLINES_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5, FEATURES_C5T]   # `-c5t`: the verbs refused on the builds without bit 19 (5)
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
                                            # sets of the builds without bit 14 (a v7 input carries the refusal with 0x12)
 TAP, DOUBLE, LONG, UP, DOWN, PRESS, RELEASE = 0, 1, 3, 4, 5, 0xD, 0xE    # §6.1 stock's event ids (4 UPROLL, 5 DOWNROLL)
@@ -5948,7 +5948,7 @@ def vectors_v7(kf, v5):
     ([0xdff, 0x3dff, 0xfdff]). §14's backdrop decay (0x22, bit 20) adds `v7-decay`, its fold pair and `v7-decay-budget`, which
     list the builds with bit 20 ([0x11fdff, 0x13fdff]), and `v7-decay-order`, refusals every build answers 5 (the v7 sets). §13's
     TILES (bit 18) adds `v7-tiles-*` and `v7-tl-*` ([0x17fdff]); LINES (bit 19) `v7-lines-*` and `v7-tiles-overlay` ([0x1ffdff]) and
-    `v7-tl-order-c5t`, the four refused on the builds without the bit. Every
+    `v7-tl-order-c5t`, the verbs refused on the builds without the bit. Every
     input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a`
     every step, `-b` folded). `v5` is vectors_v5's output (`v7-shrink-path` replays v5-shrink's inputs).
     AK1aF: every vector carries an "intent" key — one entry for each engine message (modes 26 and 27): its step and op,
@@ -7018,7 +7018,7 @@ def vectors_v7(kf, v5):
 
     # ---------------------------------------------------------------------------------------------------------------
     # §13.8 (bit 19), LINES, verb 10 — the line, MESH and BOLT — and TILES' pieces that need the bit: the streak, the overlay
-    # and the bolt column. Each lists the build with both bits alone (0x1ffdff) but `v7-tl-order-c5t`, the four refused (5) on
+    # and the bolt column. Each lists the build with both bits alone (0x1ffdff) but `v7-tl-order-c5t`, the verbs refused (5) on
     # the builds without bit 19. A LINES track here paints the shadow's picture (backdrop `new`) and its lines over it at every
     # step; lines run past each side of the clip and of the panel, ends lie at sixteenths and at the clamp (±2^24).
     WHOLE = rect(0, 0, 640, 480)
@@ -7385,6 +7385,23 @@ def vectors_v7(kf, v5):
         return build
     for what in ("mesh", "bolt", "arc", "streak", "overlay", "column"):
         pair(f"v7-lines-fold-{what}", f_line(what), 10, (3, 7, 9), feats=V7_LINES_SETS)
+
+    # v7-lines-readings — five programs, each for a rule of §13.8 (and §13.9's values) that the files above answer alike when it is
+    # read otherwise: the order of CONTOURS' lines, seen where `vb` stops them (loop by loop: a point's front line, its back line,
+    # its connector); the order of BOLT's branches, `vb` stopping inside the second of three; a midpoint's `>> 1` of a negative odd
+    # sum (a channel along x 0: the floor, not the quotient); the offset axis from this step's start, not the first step's (the
+    # start crosses |dx| = |dy| at its fourth step: x, then y); the scale checked at every step (a table past 8,192 at its middle
+    # alone, both ends inside: 12).
+    c, ok, sd, over = ln_cache()
+    TWO = [[(-60, -40), (10, -46), (-4, 30), (-52, 38)], [(20, -40), (70, -30), (58, 36), (16, 28)]]
+    CO = lambda vb: c.add(mesh_rec(TWO, f=1000, near=100, dist=1000, eye=3, tilt=40, depth=24, cstep=1, vb=vb))
+    good = [(over(lmesh(6, CO(44), 150, 100, a=(40, 200))), 6),
+            (over(lbolt(6, c.add(bolt_rec(d=4, br=3, amp=160, bd=2, vb=21)), 150, 0, (140, 199), seed=0x7F83)), 6),
+            (over(lbolt(6, c.add(bolt_rec(d=4, br=1, amp=201, vb=900)), 0, 0, (0, 199), seed=0x5A2C)), 6),
+            (over(lbolt(6, c.add(bolt_rec(d=4, br=1, fl=2, halo=3, amp=160, vb=900)), 150, 10, (160, 120), dx=-120, dy=90, seed=0x5A01)), 6)]
+    st, t = plays(good, tag=0x7600, seed=sd)
+    s2, t = refused(ok, [play(0, P, over(lmesh(4, CO(900), 150, 100, w=(0, 8000), ease=TABLE, table=c.add(easing([2000, 5000, 4500, 4096])))), 0x7E78)], t, codes=[12]); st += s2
+    vec("v7-lines-readings", [arm(c)] + st, feats=V7_LINES_SETS)
 
     # v7-tl-order-c5t — §13.10 on the builds without bit 19: verb 10 (a MESH, a BOLT) and TILES with a streak, an overlay and the bolt
     # column, each well formed, refused (5).

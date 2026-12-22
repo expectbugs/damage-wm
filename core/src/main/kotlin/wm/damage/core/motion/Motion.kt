@@ -191,8 +191,8 @@ object Motion {
      *  step and ease and with τ its clock: the anchor (x + off(dx), y + off(dy)) relative to TILES' area ([xR], [dxR] the right
      *  lens's on a per-lens track), the level eased [lvl0] → [lvl1], and what [Overlay.mesh] or [Overlay.bolt] says. */
     class Overlay private constructor(val off4: Int, val rec: LinesRecord, val x: Int, val y: Int, val dx: Int, val dy: Int, val xR: Int?, val dxR: Int?,
-                                      val lvl0: Int, val lvl1: Int, val w0: Int, val w1: Int, val a0: Int, val a1: Int, seed: Int, mixTag: Boolean) {
-        /** The segment as written: verb 10; the steps, the ease, the table and the prefs 0 (it has none of its own). */
+                                      val lvl0: Int, val lvl1: Int, val w0: Int, val w1: Int, val a0: Int, val a1: Int, seed: Int) {
+        /** The segment as written: verb 10; the steps, the ease, the table, opt and the prefs 0 (it has none of its own). */
         val bytes: ByteArray = ByteArray(TilesSim.OVERLAY_BYTES).also { b ->
             if (off4 !in 0 until TilesSim.OV_NONE) throw LintError("§13.8: an overlay segment at off4 $off4 is outside the field (0xFFFF: none)")
             linesFields(w0, w1, a0, a1, seed)
@@ -201,18 +201,18 @@ object Motion {
             b[0] = LINES.toByte(); b[3] = rec.kind.toByte(); put16(b, 4, rec.off4)
             put16(b, 6, x and 0xFFFF); put16(b, 8, (xR ?: x) and 0xFFFF); put16(b, 10, y and 0xFFFF)
             put16(b, 12, dx and 0xFFFF); put16(b, 14, (dxR ?: dx) and 0xFFFF); put16(b, 16, dy and 0xFFFF)
-            b[18] = lvl0.toByte(); b[19] = lvl1.toByte(); b[20] = if (mixTag) 0x80.toByte() else 0
+            b[18] = lvl0.toByte(); b[19] = lvl1.toByte()
             put16(b, 24, seed); put16(b, 32, w0); put16(b, 34, w1); put16(b, 36, a0 and 0xFFFF); put16(b, 38, a1 and 0xFFFF)
         }
         companion object {
             /** [TrackBuilder.mesh]'s fields, over TILES' steps. */
             fun mesh(off4: Int, rec: Mesh, x: Int, y: Int, dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null, scale0: Int = 256, scale1: Int = 256,
                      angle0: Int = 0, angle1: Int = 0, lvl0: Int = 15, lvl1: Int = 15) =
-                Overlay(off4, rec, x, y, dx, dy, xR, dxR, lvl0, lvl1, scale0, scale1, angle0, angle1, 0, false)
+                Overlay(off4, rec, x, y, dx, dy, xR, dxR, lvl0, lvl1, scale0, scale1, angle0, angle1, 0)
             /** [TrackBuilder.bolt]'s fields, over TILES' steps. */
             fun bolt(off4: Int, rec: Bolt, x: Int, y: Int, toX: Int, toY: Int, dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null,
-                     progress0: Int = 4096, progress1: Int = 4096, lvl0: Int = 15, lvl1: Int = 15, seed: Int = 0, mixTag: Boolean = false) =
-                Overlay(off4, rec, x, y, dx, dy, xR, dxR, lvl0, lvl1, progress0, progress1, toX, toY, seed, mixTag)
+                     progress0: Int = 4096, progress1: Int = 4096, lvl0: Int = 15, lvl1: Int = 15, seed: Int = 0) =
+                Overlay(off4, rec, x, y, dx, dy, xR, dxR, lvl0, lvl1, progress0, progress1, toX, toY, seed)
         }
     }
 

@@ -1277,7 +1277,7 @@ class ConformanceVectorTest {
                 listOf("random", "sweep", "radial").flatMap { f -> listOf("v7-tiles-fold-$f-a", "v7-tiles-fold-$f-b") } +
                 listOf("flock", "drift", "radial", "twinkle").flatMap { f -> listOf("v7-tiles-specks-fold-$f-a", "v7-tiles-specks-fold-$f-b") })
                 .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" } +
-            (listOf("table", "wu", "mesh", "bolt", "bound", "order", "budget", "streak").map { "v7-lines-$it" } + "v7-tiles-overlay" +
+            (listOf("table", "wu", "mesh", "bolt", "bound", "order", "budget", "streak", "readings").map { "v7-lines-$it" } + "v7-tiles-overlay" +
                 listOf("mesh", "bolt", "arc", "streak", "overlay", "column").flatMap { f -> listOf("v7-lines-fold-$f-a", "v7-lines-fold-$f-b") })
                 .associateWith { "LINES and TILES' streak, overlay and bolt column are refused 5 on a build without bit 19 (§13.10)" }
         /** The files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
