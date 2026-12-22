@@ -256,6 +256,25 @@ class MainBindTest {
         assertNull(b.nextOwed(40_000L), "a row not held waits for the re-make")
     }
 
+    /** A held row waits for no pace — its list is off offer already — and for its last write's count as every row does. */
+    @Test
+    fun aHeldRowIsDueAtOnceOnceItsLastWriteIsCounted() {
+        val o = Owed(stage5 = true); val b = o.b
+        o.written(o.tor, 10_000L, counted = true); o.written(o.mus, 10_000L, counted = true)
+        o.change(o.tor, "iso 100%", 10_100L); o.change(o.mus, "Low Tide · q 10/12", 10_200L)
+        assertNull(b.nextOwed(10_300L), "not held: a pace after their own writes")
+        assertEquals(4_700L, b.dueInMs(10_300L))
+        b.hold(listOf(o.mus), 10_300L)
+        assertEquals(o.mus, b.nextOwed(10_300L), "held: at once, the other still waits")
+        assertEquals(0L, b.dueInMs(10_300L))
+        o.written(o.mus, 10_400L, counted = false)
+        o.change(o.mus, "Low Tide", 10_500L); b.hold(listOf(o.mus), 10_500L)
+        assertNull(b.nextOwed(10_600L), "its last write is not counted yet")
+        assertEquals(4_400L, b.dueInMs(10_600L), "the count's own pump asks for it; the next wake is Torrents'")
+        b.patchCounted(b.patches.single { it.row == o.mus })
+        assertEquals(o.mus, b.nextOwed(10_600L))
+    }
+
     /** Below ladder stage 5 Main's list goes as it did: a row waits for the pace after the last write of any row. */
     @Test
     fun belowStage5ARowWaitsForThePaceAfterTheLastWriteOfAny() {

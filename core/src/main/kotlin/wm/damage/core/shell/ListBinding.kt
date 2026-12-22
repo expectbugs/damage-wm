@@ -33,8 +33,9 @@ import wm.damage.core.local.BoundList
  *   read at the top of every pump's flush section, and the idle step that writes never runs in a pump that flushes).
  * - The rows a return holds ([held], a window's list on text rows): what its first compose found drawing otherwise than their records; the
  *   list is not offered until each was written, or painted again and found alike. Each is owed from there, so a later pump writes it;
- *   a write that is lost or counted short ends the staging, which is then staged whole. Made anew at every return.
- * - The re-staging's pace ([RESTAGE_PACE_MS] from a row's own last write, the stalest due row first; [VERIFY_PACE_MS]). No wait of its own: the
+ *   a write that is lost or counted short ends the staging, which is then staged whole. Made anew at every return, and by a return alone: a
+ *   row that changes again after its write is owed, not held — so a return writes each held row once at most, and the hold ends.
+ * - The re-staging's pace ([RESTAGE_PACE_MS] from a row's own last write, none for a held row, the stalest due row first; [VERIFY_PACE_MS]). No wait of its own: the
  *   idle pump decides on each pass and asks the loop back when the next row is due; writes only while the list's window is in front (never
  *   behind the clock), no burst is open (P9) and nothing else is in flight (the stage lane's own rule).
  */
@@ -285,11 +286,12 @@ internal class ListBinding(
         else owed.indices.filter { owed[it] && (reprogram == null || it in held) && patches.none { p -> p.row == it } }
 
     /** The owed row to write at [nowMs], or null: a row is written again no sooner than [RESTAGE_PACE_MS] after its own last write
-     *  (`FIRMWARE.md` §6.7 P9), the row owed longest first; [dueInMs] says when the next one is. */
-    fun nextOwed(nowMs: Long): Int? = writable().filter { nowMs >= paceFrom(it) + RESTAGE_PACE_MS }.minByOrNull { owedSinceMs[it] }
+     *  (`FIRMWARE.md` §6.7 P9), a held one at once (its list is off offer already, which the pace is there to spare), the row owed longest
+     *  first; [dueInMs] says when the next one is. */
+    fun nextOwed(nowMs: Long): Int? = writable().filter { it in held || nowMs >= paceFrom(it) + RESTAGE_PACE_MS }.minByOrNull { owedSinceMs[it] }
 
     /** How long until [nextOwed] has a row: the earliest of the rows owed; null with none. */
-    fun dueInMs(nowMs: Long): Long? = writable().minOfOrNull { (paceFrom(it) + RESTAGE_PACE_MS - nowMs).coerceAtLeast(0L) }
+    fun dueInMs(nowMs: Long): Long? = writable().minOfOrNull { if (it in held) 0L else (paceFrom(it) + RESTAGE_PACE_MS - nowMs).coerceAtLeast(0L) }
     fun verifyInMs(nowMs: Long): Long? = if (staging == null) null else (verifyAtMs - nowMs).coerceAtLeast(0L)
 
     /** The staging's period in force changed — the same list (mark, items, programs) with its entries at
@@ -379,7 +381,7 @@ internal class ListBinding(
     fun sameWhileWithdrawn(row: Int) { same(row); if (withdrawnFor == row) withdrawnFor = null }
 
     companion object {
-        /** A row is written again no sooner than this after its own last write (`FIRMWARE.md` §6.7 P9): a row that changes by
+        /** A row that is not held is written again no sooner than this after its own last write (`FIRMWARE.md` §6.7 P9): a row that changes by
          *  itself would else keep its list withdrawn. The trial reads the bytes. */
         const val RESTAGE_PACE_MS = 5_000L
         /** No write yet: long past, and far enough from the type's end to add a pace to. */

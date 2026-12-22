@@ -36,11 +36,6 @@ class RowPaceShellTest {
     private fun rig(win: TextWin, effect: String = "slide") = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = CodeFace(), extra = listOf(win), tweak = { it.copy(scrollEffect = effect) })
         .also { win.rows = WindowRowsTest.Rows(win.n, it.ct, thin = true) }
 
-    /** Every re-stage the journal's notes of [kind] tell since [t0], each (ms after it, row): a note is written as its write is booked. */
-    private fun writes(r: WindowListShellTest.Rig, kind: String, t0: Long): List<Pair<Long, Int>> = Files.readAllLines(r.journal)
-        .filter { "\"ev\":\"note\",\"kind\":\"$kind\"" in it && "re-staged —" in it }
-        .map { it.substringAfter("\"t\":").substringBefore(',').toLong() - t0 to it.substringAfter("\"detail\":\"row ").substringBefore(' ').toInt() }.filter { it.first >= 0 }
-
     /** Three rows of a window's list change at once: written one straight after another, none waiting for another's pace; the same three
      *  changed again go again 5 s after their own writes. */
     @Test
@@ -120,11 +115,20 @@ class RowPaceShellTest {
     }
 
     companion object {
+        /** Every re-stage the journal's notes of [kind] tell since [t0], each (ms after it, row): a note is written as its write is booked. */
+        internal fun writes(r: WindowListShellTest.Rig, kind: String, t0: Long): List<Pair<Long, Int>> = Files.readAllLines(r.journal)
+            .filter { "\"ev\":\"note\",\"kind\":\"$kind\"" in it && "re-staged —" in it }
+            .map { it.substringAfter("\"t\":").substringBefore(',').toLong() - t0 to it.substringAfter("\"detail\":\"row ").substringBefore(' ').toInt() }.filter { it.first >= 0 }
+
+        /** How late the acknowledgements of [slowAcks] come from now on. */
+        internal class Late(@Volatile var ms: Long)
         /** From here every image's acknowledgement reaches the shell [ms] late, in order: a slow link. */
-        internal fun slowAcks(r: WindowListShellTest.Rig, ms: Long) {
+        internal fun slowAcks(r: WindowListShellTest.Rig, ms: Long): Late {
+            val by = Late(ms)
             val late = kotlinx.coroutines.channels.Channel<Triple<Long, wm.damage.core.transport.Arm, ByteArray>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-            r.t.onNotify = { a, p -> if (StartRig.sid(p) == wm.damage.core.wire.EvenHubMsg.SID) { late.trySend(Triple(r.vt.millis() + ms, a, p)); null } else p }
+            r.t.onNotify = { a, p -> if (StartRig.sid(p) == wm.damage.core.wire.EvenHubMsg.SID) { late.trySend(Triple(r.vt.millis() + by.ms, a, p)); null } else p }
             r.scope.launch { for ((due, a, p) in late) { val w = due - r.vt.millis(); if (w > 0) delay(w); r.t.deliver(a, p) } }
+            return by
         }
     }
 }
