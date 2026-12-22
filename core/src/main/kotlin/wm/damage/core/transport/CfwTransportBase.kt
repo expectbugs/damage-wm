@@ -1416,11 +1416,12 @@ abstract class CfwTransportBase(
 
     /** Evidence of a lens restart at [at] (phone clock): RIGHT's reset placed at now − uptime ([noteUptime]) or, with
      *  [left], LEFT's reboot-like link end ([leaseLinkEnded]). It holds stage 4 back when the stored stage is 4, stage 4 was
-     *  armed in an earlier session (or this one) before it, and no case-in came between that arming and the restart — set
-     *  here, where it is seen, and kept in the record, so a restart of the phone's process between it and the next start
-     *  loses nothing. LEFT's end only may be a restart: the next start decides ([bindStageAtStart]). One already in force is
-     *  kept as it is (its set time decides its lift), except that RIGHT's reset, which is certain, takes the place of an
-     *  end of LEFT no start has weighed yet, so that no absence lifts it. */
+     *  armed in an earlier session (or this one) before it, and no case-in came between the last arming, of whatever rung, and
+     *  the restart (a case-in excuses nothing once an arming followed it) — set here, where it is seen, and kept in the
+     *  record, so a restart of the phone's process between it and the next start loses nothing. LEFT's end only may be a
+     *  restart: the next start decides ([bindStageAtStart]). One already in force is kept as it is (its set time decides its
+     *  lift), except that RIGHT's reset, which is certain, takes the place of an end of LEFT no start has weighed yet, so
+     *  that no absence lifts it. */
     private fun bindEvidence(at: Long, what: String, left: Boolean = false) {
         val r = record
         if (r.stage < BIND_STAGE) return
@@ -1428,7 +1429,9 @@ abstract class CfwTransportBase(
         val armed = r.bindArmedAt ?: return
         // the arming's own write may land a little after its record (C1's rule reads its window the same way)
         if (at < armed - CAPABILITY_REASK_MS) return
-        if (r.caseInAt != null && r.caseInAt >= armed && r.caseInAt <= at) {
+        // the last arming of any rung, not stage 4's alone: a fault that ends every start before BIND would else be excused by
+        // one case-in each time and never held back. A new process has armed nothing yet and reads the stored time
+        if (r.caseInAt != null && r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at) {
             emitNote("keeper", "local input: $what at ${hhmm(at)}, after a case-in at ${hhmm(r.caseInAt)} — nothing held back")
             return
         }

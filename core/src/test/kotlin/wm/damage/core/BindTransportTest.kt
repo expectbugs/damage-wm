@@ -928,11 +928,12 @@ class BindTransportTest {
     }
 
     /** §6.8, the same where one end is both: a start that got as far as ENGINE (stage 3 is what it armed) and lost LEFT
-     *  before BIND holds back once and keeps the stored 7. With a case-in after the last BIND arming (the day's first start)
-     *  the end is excused by it and holds nothing back: the stored 7 is armed again, not lowered by stages 1–3's rule. */
+     *  before BIND holds back once and keeps the stored 7 — with a case-in before that start as without one, since the arming
+     *  followed it. A case-in after ENGINE's rung excuses the end: the stored 7 is armed again, not lowered by stages 1–3's
+     *  rule. */
     @Test
     fun anEndOfLeftInMidArmingCostsOneStageOnly_6_8(): Unit = runBlocking {
-        for (caseIn in listOf(false, true)) {
+        for (caseIn in listOf("none", "before the start", "after ENGINE's rung")) {
             notes.clear(); Files.deleteIfExists(recordFile)
             var clock = day0
             val sim = c4()
@@ -940,28 +941,87 @@ class BindTransportTest {
             t.devProbe("c1", "7")
             t.start(full)
             assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
-            if (caseIn) {
-                clock += 3_600_000L
-                sim.pushCase(inCase = 1)
-                waitUntil(10_000, message = { "the case-in is kept: ${stored()}" }) { stored().caseInAt == clock }
-            }
+            if (caseIn == "before the start") { clock += 3_600_000L; caseInKept(sim, clock) }
             assertTrue(t.restartSession("test: the next session")); clock += 60_000L
-            val ended = java.util.concurrent.atomic.AtomicBoolean()
-            t.onWrite = { _, p ->
-                if (StartRig.damageOp(p) == DamageMsg.OP_FLAGS_SET && controlArg(p) and DamageMsg.FLAG_ENGINE != 0) {
-                    if (ended.compareAndSet(false, true)) scope.launch { t.endLink(leftTimeout) }
-                    null
-                } else p
+            startEndsAt(t, DamageMsg.FLAG_ENGINE, leftTimeout) {
+                if (caseIn == "after ENGINE's rung") { clock += 1_000L; caseInKept(sim, clock) }
             }
-            assertTrue(runCatching { t.start(full) }.isFailure, "LEFT's link ended inside the start")
             assertEquals(3, t.ladder.armed, "ENGINE's rung was the last one armed")
-            t.onWrite = null
             clock += 15_000L
             t.start(full)
+            val excused = caseIn == "after ENGINE's rung"
             assertEquals(7, stored().stage, "case-in $caseIn: the stored stage stays 7: ${said()}")
-            assertEquals(if (caseIn) 0xfc else 0x2c, t.state.value.flagsInForce, "case-in $caseIn: held back to stage 3, or excused: ${said()}")
-            if (caseIn) { saw("keeper", "after a case-in at 15:00 — nothing held back"); assertNull(stored().holdBackAt) }
+            assertEquals(if (excused) 0xfc else 0x2c, t.state.value.flagsInForce, "case-in $caseIn: held back to stage 3, or excused: ${said()}")
+            assertEquals(!excused, stored().holdBackAt != null, "case-in $caseIn: a hold-back in the record: ${said()}")
+            if (excused) saw("keeper", "after a case-in at 14:01 — nothing held back")
             t.stop()
+        }
+    }
+
+    /** §6.8: one case-in does not excuse a fault that ends every start before BIND. LEFT alone restarts at ZWRITE's rung of
+     *  each start after a case-in: the second start is held back to 3, the next arm 2 and 1, and the fifth, with nothing of
+     *  the ladder armed, completes; the stored 7 stays. The same where that case-in had just lifted an earlier hold-back. */
+    @Test
+    fun aFaultBeforeBindAfterACaseInStepsTheArmedStageDown_6_8(): Unit = runBlocking {
+        for (lifts in listOf(false, true)) {
+            notes.clear(); Files.deleteIfExists(recordFile)
+            var clock = day0
+            val sim = c4()
+            val t = rig(sim) { clock }
+            t.devProbe("c1", "7")
+            startKnownFresh(t) { clock += pastTheLapse }
+            assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+            if (lifts) {
+                leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+                assertEquals(0x2c, t.state.value.flagsInForce, "held back to stage 3: ${said()}")
+            }
+            clock += 3_600_000L; caseInKept(sim, clock)
+            assertTrue(t.restartSession("test: the next session")); clock += 60_000L
+            for ((i, armed) in listOf(3, 3, 2, 1).withIndex()) {
+                startEndsAt(t, DamageMsg.FLAG_ZWRITE, leftTimeout)
+                assertEquals(armed, t.ladder.armed, "lifts $lifts, start ${i + 1}: the stage its last rung left: ${said()}")
+                assertEquals(7, stored().stage, "lifts $lifts, start ${i + 1}: the stored stage stays 7: ${said()}")
+                clock += 15_000L
+            }
+            t.start(full)
+            assertEquals(0x04, t.state.value.flagsInForce, "lifts $lifts: the fifth start arms nothing of the ladder: ${said()}")
+            assertEquals(7, stored().stage, "lifts $lifts: the stored stage stays 7: ${said()}")
+            assertEquals(if (lifts) 1 else 0, count("keeper", "local input re-armed: "), "the case-in lifted the earlier hold-back only: ${said()}")
+            assertEquals(0, count("keeper", "after a case-in"), "it excused no end: ${said()}")
+            t.stop()
+        }
+    }
+
+    /** §6.8, the same for RIGHT: its reset at ENGINE's rung of the first start after a case-in is held back, so the rung it
+     *  followed leaves what is armed (stage 2) and the stored 7 stays. */
+    @Test
+    fun rightsResetInMidArmingAfterACaseInKeepsTheStoredStage_6_8(): Unit = runBlocking {
+        var clock = day0
+        val sim = c4()
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "7")
+        startKnownFresh(t) { clock += pastTheLapse }
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+        clock += 3_600_000L; caseInKept(sim, clock)
+        assertTrue(t.restartSession("test: the next session")); clock += 60_000L
+        startEndsAt(t, DamageMsg.FLAG_ENGINE, "RIGHT disconnected: supervision timeout") { sim.uptimeOffsetMs = clock }
+        clock += 15_000L
+        t.start(full)
+        assertEquals(7, stored().stage, "the stored stage stays 7: ${said()}")
+        assertNotNull(stored().holdBackAt, "held back: ${said()}")
+        assertEquals(0x24, t.state.value.flagsInForce, "stage 2 armed: ${said()}")
+        t.stop()
+    }
+
+    /** §6.8: a new process has armed nothing yet, so it reads a case-in against the stored arming: an end of LEFT before its
+     *  first arming is held back with a case-in older than that one, and excused by a later one. */
+    @Test
+    fun aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8() {
+        for (later in listOf(false, true)) {
+            val armed = day0 - 3_600_000L
+            Files.writeString(recordFile, LadderRecord(stage = 7, bindArmedAt = armed, caseInAt = if (later) armed + 1 else armed - 1).encode())
+            rig(c4()) { day0 }.endLink(leftTimeout)
+            assertEquals(if (later) null else day0, stored().holdBackAt, "a case-in after the stored arming: $later")
         }
     }
 
@@ -1033,6 +1093,26 @@ class BindTransportTest {
         assertTrue(t.restartSession("test: the session ends"))
         pass()
         t.start(full)
+    }
+
+    /** A start whose link ends with [reason] at its first FLAGS_SET with [flag], recorded as armed and never sent on; [first]
+     *  runs between the two. */
+    private suspend fun startEndsAt(t: StartRig, flag: Int, reason: String, first: suspend () -> Unit = {}) {
+        val ended = java.util.concurrent.atomic.AtomicBoolean()
+        t.onWrite = { _, p ->
+            if (StartRig.damageOp(p) == DamageMsg.OP_FLAGS_SET && controlArg(p) and flag != 0) {
+                if (ended.compareAndSet(false, true)) scope.launch { first(); t.endLink(reason) }
+                null
+            } else p
+        }
+        assertTrue(runCatching { t.start(full) }.isFailure, "the link ended inside the start: ${said()}")
+        t.onWrite = null
+    }
+
+    /** The glasses go into the case at [at], the test clock's time now, and the record has it. */
+    private suspend fun caseInKept(sim: GlassFirmwareSim, at: Long) {
+        sim.pushCase(inCase = 1)
+        waitUntil(10_000, message = { "the case-in is kept: ${stored()}" }) { stored().caseInAt == at }
     }
 
     /** LEFT alone restarts 10 s after the last arming, and the next start comes 20 s after that; [pass] moves the clock
