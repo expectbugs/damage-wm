@@ -15514,8 +15514,8 @@
   "file": "sim/GlassFirmwareSim.kt",
   "edits": [
    [
-    "if (present && sub != MotionSim.SUB_PULSE && (sub",
-    "if (present && (sub"
+    "if (present && sub != MotionSim.SUB_PULSE && sub != MotionSim.SUB_BEATS",
+    "if (present && sub != MotionSim.SUB_BEATS"
    ]
   ],
   "tests": [
@@ -19491,8 +19491,8 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        pulseGate(image)                   // build C4",
-    "        // build C4"
+    "        pulseGate(image)",
+    "        // not called"
    ]
   ],
   "tests": [
@@ -39019,5 +39019,494 @@
   ],
   "note": "Pulse says (idle) and no line says why",
   "from": "SEC-2 F1"
+ },
+ {
+  "id": "PUL2b1-no-bit26",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "private fun beatsBuild() = pulseBuild() && features() and Fw.FEATURE_BEATS != 0",
+    "private fun beatsBuild() = pulseBuild()"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedInTheContractsOrder_8_6"
+  ],
+  "note": "§8.6: without bit 26 sub 10 is an unknown sub",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-no-bit13",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "private fun beatsBuild() = pulseBuild() && features()",
+    "private fun beatsBuild() = features()"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedInTheContractsOrder_8_6"
+  ],
+  "note": "§8.7: bit 26 needs bit 13",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-length-of-count-0",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "beats != null && sub == 10 -> 12 + 4 * beats",
+    "beats != null && sub == 10 -> 12 + 4 * maxOf(1, beats)"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedPastEachLimitAndTakenAtIt_8_6"
+  ],
+  "note": "§8.6: 12 B with count 0 passes the length test and is refused 12",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-flag7-unchecked",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "else if (c.damageFlags and Fw.FLAG_PULSE == 0) { REF_UNARMED }",
+    "else if (false) { REF_UNARMED }"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedInTheContractsOrder_8_6"
+  ],
+  "note": "§8.6: flag bit 7 clear refuses a BEATS (15)",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-values-unchecked",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "if (!PulseSim.beatsOk(t0, src[9].toInt(), attack, decay, starts, depths)) REF_VALUE",
+    "if (starts.isEmpty()) REF_VALUE"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedPastEachLimitAndTakenAtIt_8_6"
+  ],
+  "note": "§8.6: the values (12)",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-start-two-bytes",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "and 0xFFFFFF }",
+    "and 0xFFFF }"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedPastEachLimitAndTakenAtIt_8_6",
+   "theModelAgreesWithASecondReadingAtEveryWake_8_6"
+  ],
+  "note": "§8.6: a start is 24 bits of its word",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-depth-unsigned",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "IntArray(beats) { src[15 + 4 * it].toInt() }",
+    "IntArray(beats) { src[15 + 4 * it].toInt() and 0xFF }"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "BeatsSimTest.theTimelineWorkedByHand_8_6"
+  ],
+  "note": "§8.6: a depth is an s8 in the word's top byte",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-presents",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "&& sub != MotionSim.SUB_BEATS && (sub",
+    "&& (sub"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "theStaleMarkTheBatchAndTheThread_8_6"
+  ],
+  "note": "§8.6: a BEATS asks for no present",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-marks-stale",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "{ it == MotionSim.SUB_PULSE || it == MotionSim.SUB_BEATS }",
+    "{ it == MotionSim.SUB_PULSE }"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "theStaleMarkTheBatchAndTheThread_8_6"
+  ],
+  "note": "§8.6: an accepted top-level BEATS leaves the stale mark as it was",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-no-thread",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "e.pulse.writeBeats(tick, t0, attack, decay, starts, depths); e.threadExists = true; 0 }",
+    "e.pulse.writeBeats(tick, t0, attack, decay, starts, depths); 0 }"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "theStaleMarkTheBatchAndTheThread_8_6"
+  ],
+  "note": "§8.6: a BEATS as the boot's first engine message makes the thread",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-byte9-unchecked",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "zero == 0 && decay >= 1 &&",
+    "decay >= 1 &&"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedPastEachLimitAndTakenAtIt_8_6"
+  ],
+  "note": "§8.6: the byte at 9 is 0",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-one-depth-checked",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "depths.all { it != 0",
+    "depths.take(1).all { it != 0"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedPastEachLimitAndTakenAtIt_8_6"
+  ],
+  "note": "§8.6: every depth, not the first alone",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-gap-no-least",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    ">= maxOf(GAP_MIN, swell) }",
+    ">= swell }"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedPastEachLimitAndTakenAtIt_8_6"
+  ],
+  "note": "§8.6: at most three beats a second (342 ticks)",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-gap-no-swell",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    ">= maxOf(GAP_MIN, swell) }",
+    ">= GAP_MIN }"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedPastEachLimitAndTakenAtIt_8_6"
+  ],
+  "note": "§8.6: a swell ends by the time the next begins",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-end-strict",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "t0 + starts.last() + swell <= END_MAX",
+    "t0 + starts.last() + swell < END_MAX"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "aBeatsIsRefusedPastEachLimitAndTakenAtIt_8_6"
+  ],
+  "note": "§8.6: an end at 90,000 is taken",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-beat-after-its-start",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "starts.indexOfLast { it <= u }",
+    "starts.indexOfLast { it < u }"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "theModelAgreesWithASecondReadingAtEveryWake_8_6"
+  ],
+  "note": "§8.6: k is the greatest with start_k ≤ u",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-depth-of-the-first",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "val depth = depths[k]",
+    "val depth = depths[0]"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "BeatsSimTest.theTimelineWorkedByHand_8_6"
+  ],
+  "note": "§8.6: beat k has depth_k",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-due-off-grid",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "(t0 + ceilGrid(starts[k + 1].toLong())) and MotionSim.U32",
+    "(t0 + starts[k + 1].toLong()) and MotionSim.U32"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "BeatsSimTest.theTimelineWorkedByHand_8_6"
+  ],
+  "note": "§8.6: between swells the first grid point at or after the next start",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-end-at-the-last-start",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "if (u < starts.last() + attack + decay) {",
+    "if (u < starts.last()) {"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "BeatsSimTest.theTimelineWorkedByHand_8_6"
+  ],
+  "note": "§8.6: the end is past the last swell",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-replace-keeps-swell",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "this.attack = attack; this.decay = decay; this.starts = starts",
+    "if (this.starts.isEmpty()) { this.attack = attack; this.decay = decay }; this.starts = starts"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "eachFormReplacesTheOtherWhole_8_6"
+  ],
+  "note": "§8.6: either form replaces the schedule whole",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-pulse-starts-rounded",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "(it * period / 256).toInt()",
+    "(it * (period / 256)).toInt()"
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "theModelAgreesWithASecondReadingAtEveryWake_8_6"
+  ],
+  "note": "§8.6: a PULSE's beat k starts at ⌊k·period / 256⌋",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-enc-gap-unlinted",
+  "file": "wire/CfwModes.kt",
+  "edits": [
+   [
+    "if (b.start < least) throw LintError(",
+    "if (false) throw LintError("
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "BeatsSimTest.theEncoderWritesSection86sBytesAndLintsItsValues_8_6"
+  ],
+  "note": "§8.6: the encoder lints every beat's start",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-enc-end-unlinted",
+  "file": "wire/CfwModes.kt",
+  "edits": [
+   [
+    "if (ends > 90_000) throw LintError(",
+    "if (false) throw LintError("
+   ]
+  ],
+  "tests": [
+   "*BeatsSimTest"
+  ],
+  "expect": [
+   "BeatsSimTest.theEncoderWritesSection86sBytesAndLintsItsValues_8_6"
+  ],
+  "note": "§8.6: the encoder lints the end bound",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-gate-no-beats",
+  "file": "wire/CfwModes.kt",
+  "edits": [
+   [
+    "(sub == MOTION_PULSE || sub == MOTION_BEATS)",
+    "sub == MOTION_PULSE"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest"
+  ],
+  "expect": [
+   "noBeatsReachesTheWireWithoutBit26OrBelowStage7_8_9",
+   "aBeatsInAFlushArrivesOrIsDroppedAsAPulse_8_9"
+  ],
+  "note": "§8.9: the gate and the tail's drop read both forms",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-gate-no-bit26",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "(!beats || hasBeats(caps)) && st.flagsInForce",
+    "st.flagsInForce"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest"
+  ],
+  "expect": [
+   "noBeatsReachesTheWireWithoutBit26OrBelowStage7_8_9",
+   "aBeatsInAFlushArrivesOrIsDroppedAsAPulse_8_9"
+  ],
+  "note": "§8.9: no BEATS without DamageCaps bit 26",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-gate-bit26-for-pulse",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "(!beats || hasBeats(caps)) && st.flagsInForce",
+    "hasBeats(caps) && st.flagsInForce"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest"
+  ],
+  "expect": [
+   "noBeatsReachesTheWireWithoutBit26OrBelowStage7_8_9"
+  ],
+  "note": "§8.9: a PULSE needs no bit 26",
+  "from": "PUL-2b1"
+ },
+ {
+  "id": "PUL2b1-link-no-bit26",
+  "file": "transport/Transport.kt",
+  "edits": [
+   [
+    "get() = pulse && damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_BEATS != 0",
+    "get() = pulse"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest"
+  ],
+  "expect": [
+   "noBeatsReachesTheWireWithoutBit26OrBelowStage7_8_9"
+  ],
+  "note": "§8.9: LinkState.beats asks for bit 26",
+  "from": "PUL-2b1"
  }
 ]
