@@ -14,12 +14,15 @@ simulator or the vectors.
 extension: DamageCaps, telemetry, flags, the presented notify, cache-keep, the self-test), §4 (Phase 2), §5 (C1), §6
 (C2) and §7 (C3) are built on both sides (the fork's C and the simulator, compared by §9's vectors); each section's
 header names its build's record in `HANDOFF.md`. §8.3–§8.12 are C4's contract (text rows and Global Pulse, written
-2026-11-30, built on both sides), and hold two additions for the next image, contract and not built: ROWS' `scale`
-(§8.5) and BEATS (§8.6); §8.1 and §8.2 are drafts, not in C4. §12–§14 (placed between §8 and §9) are the contract for
-the animations' three engine
+2026-11-30, built on both sides), and hold two additions for the next image: ROWS' `scale` (§8.5) and BEATS (§8.6);
+§8.1 and §8.2 are drafts, not in C4. §12–§14 (placed between §8 and §9) are the contract for the animations' three engine
 families, written 2026-12-01: §12, reshaping, fire and shards, and §14's decay (bit 20) are built on both sides,
 flashed on both lenses with C4's on 2026-12-20 (features `0x13fdff`); §13, specks and lines (TILES and LINES), is built on
-both sides and not flashed; the rest of §14, the row effects, is not built. What the glasses run and which stage is armed: `REMINDER.md`. The boot count stays withdrawn (§11).
+both sides and not flashed; the rest of §14, the row effects, is `flap`, sparkle, sparks and drum (bits 21–24). These
+four and the next image's two additions are built on the fork's side alone, on the PC (`scale` and BEATS at its commit
+`a685b2c`, the four at `2004706`), and have not been flashed; Damage's model, encoders and phone do not hold them yet,
+which is all that a section's "not built" says of them. What the glasses run and which stage is armed: `REMINDER.md`.
+The boot count stays withdrawn (§11).
 **Only the RIGHT lens can send** (`CLAIMS.md`): every reply and notify is
 RIGHT's; the left lens's state is inferred from the same writes. CACHE_KEEP stays unarmed (the atlas skip is the
 phone's bounded one, §3). A section marked *draft* may change until its phase's test stop passes; after that it
@@ -41,9 +44,9 @@ changes only with a contract-version bump.
   bit 11 the effects build, §7.9 — a C3 build reports `0xdff`, bit 9 still out; bit 12 text rows and bit 13 Pulse, §8.7
   — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze, 16 BURN and 17 the fall, §12.10, and bit 20 decay,
   §14.9: C4 with these five reports `0x13fdff` (flashed 2026-12-20); bits 18 TILES and 19 LINES, §13.10, built on branches of the fork
-  after it and modeled on the phone, `0x1ffdff` with both; contract, not built: bits 25 ROWS' `scale` and 26 BEATS, §8.7 —
-  `0x61ffdff` with these two on that word — and bits 21 `flap`, 22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
-  every one reports `0x7fffdff`). A response without
+  after it and modeled on the phone, `0x1ffdff` with both; built on the fork's side alone and not flashed (Status,
+  above): bits 25 ROWS' `scale` and 26 BEATS, §8.7 — `0x61ffdff` with these two on that word — and bits 21 `flap`,
+  22 sparkle, 23 sparks and 24 drum, §14.9 — a build with every one reports `0x7fffdff`). A response without
   field 110 is upstream g2flash. Nothing is ever gated on a token that could be dropped for space
   (the `img576` lesson): the field is a few bytes and has its own number.
 - Contract versions are integers. A bump means an existing op changed shape or meaning; adding an
@@ -3068,7 +3071,8 @@ is never drawn**. A RUN's glyphs and a PIECE's pixels go through it; a FILL writ
 lvl(t) = 15 a row's pixels are those of the same row painted into a picture (`CachedText.blitImage` writes ⌊s·L / 15⌋
 for every s ≠ 0; no surface paints inverse text or icons) and DRAWn at level 15; at any lvl(t) they
 are that picture DRAWn at lvl(t) (DRAW writes ⌊p·v / 15⌋) — over a level-0 backdrop, which every list track has or lies
-inside (§8.9). The vector `v6-rows-pic` pins it (§8.10); until then it is I.
+inside (§8.9). The vector `v6-rows-pic` holds it (§8.10): its picture and its rows answer alike at every step, in the
+fork's C and in the model (M, on the PC; not read on the glasses).
 
 **The roles** (Scramble). Role 0 draws every code. With role 1 or 2 each glyph has a **place** (i, j): i the row's
 index in the segment (r_i − aux0, 0..m − 1: the band's index within the segment, never the table index q_i, so another
@@ -3416,8 +3420,9 @@ reads differ or the first is odd, the wake posts nothing and changes nothing, an
 wake need not copy the words it does not use.
 
 *(Informative: inside a lens, the fork's to choose.)* The beats may lie in one table of 256 words in the context: +1,024
-B a lens, the largest free block then about 50 KiB at stage 7 (modeled, not measured). Sub 9 may fill the same table
-(start_k = ⌊k·period / 256⌋, one depth), so that a wake has one evaluation; its posts stay those of this section.
+B a lens, the largest free block then about 50 KiB at stage 7 (modeled, not measured). The fork's table added 1,020 B,
+the context then 22,048 B a lens (measured, its PC build at `a685b2c`; not read on the glasses). Sub 9 may fill the same
+table (start_k = ⌊k·period / 256⌋, one depth), so that a wake has one evaluation; its posts stay those of this section.
 
 ### 8.7 Flags, telemetry, capabilities, the ladder
 
@@ -3468,7 +3473,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
 | the budget term, the designed pans (two rows tracks and the band, k rows above and below) | 0.33–1.06 M u, 4–13 % of the 8,000,000-u cap at 288–480 (I, with Lg 40–80 B and 8×16 glyphs); the term is 1,984–2,624 u a glyph against the 1,740 u (27.19 µs) a kind-0 cell measured — an upper bound, as §7.12 requires |
 | a Pulse post | the display task ≥ 1,000 µs busy (V) plus seven panel commands: ≈ 1.1 ms (I); ≤ 32 posts a second, ≤ 3.5 % of the display task at three swells a second (I); one post between two list steps adds ≈ 1.1 ms to that step, inside 352's Global margin of 2.3–4.5 ms (I); at 416 on the fit base Global's margin is 0.1 ms (`C4-spec.md` §1.1), so a post there folds a step — a stated cost (the length holds, frames give), no mechanism |
 | image | ROWS +3–6 KB, Pulse +0.5–1 KB (I), against 244,136 B of headroom on C3 (V, `TX-spec.md` §5.1) |
-| the next image's two additions (contract, not built; I) | `scale`: 0.5–1 KB of code, no context byte, no cache byte beyond the pans. BEATS: 0.3–0.6 KB of code and, with its beat words in the context, 1,024 B a lens (§8.6) |
+| the next image's two additions (built on the fork's side alone, not flashed; I but where measured: the fork's PC build at `a685b2c`, not read on the glasses) | `scale`: 0.5–1 KB of code, no context byte, no cache byte beyond the pans. BEATS: 0.3–0.6 KB of code and, with its beat words in the context, 1,024 B a lens (§8.6); 1,020 B measured. The code of the two together: 2,528 B measured (0.8–1.6 KB modeled), 200,648 B of room left |
 | context a lens | ROWS +0–64 B (the walk's slots are kind 0's), Pulse ≈ 32 B (I), on 14,716 B (V) |
 | stacks | ROWS' paint at kind 0's depth with a frame no larger than kind 0's (`verify.py` step 7 pins it; telemetry 41 ≥ 132 on glass) — C4's own; the bound for ROWS' path on a later image is §14.13's; Pulse's call from the engine thread inside its 2 KiB stack's walked worst (step 7) |
 
@@ -5016,7 +5021,9 @@ old glyph alone flips through its half of the noise and its last bottom half at 
 n without `flap`** (role 2's new codes whole, role 1 nothing, no tile), so a bound list's step T is its rest picture.
 **The paint:** the half draws are `damage_glyph_draw` with a narrower row clip (its 56-B frame); the tiles and the hinge
 a leaf beside `damage_rows_box` (40 B); the flip decision beside `damage_rows_phase` (24 B) — sizes to aim at, inside
-§14.13's bound on ROWS' path.
+§14.13's bound on ROWS' path. The leaf for the tiles and the hinge is 68 B against the 40 B aimed at, and the flip
+decision 48 B, with a 16-B leaf under it, against 24 B (measured, the fork's PC build at `2004706`; not read on the
+glasses).
 
 ### 14.5 Shimmer: sparkle noise (ROWS opt bit 4)
 
@@ -5035,7 +5042,8 @@ the RUN's two-stage LUT at lvl(t), §8.5; lut[0] = 0 leaves the pixel). Dots are
 in the record and pen order; with `box` (role 1, t < h) after the level-0 box. Every other step is §8.5's.
 
 **At rest:** the dots are drawn only in noise steps, all before s + N ≤ n: **step n is ROWS' step n without sparkle.**
-With N = 0 nothing changes. **The paint:** one `noinline` leaf for a place's dots (a byte read and write a pixel), ≤ 40 B.
+With N = 0 nothing changes. **The paint:** one `noinline` leaf for a place's dots (a byte read and write a pixel), ≤ 40 B
+as the size to aim at; it is 104 B (measured, the fork's PC build at `2004706`; not read on the glasses; §14.13).
 
 ### 14.6 The Dust scroll: sparks (ROWS opt bit 5)
 
@@ -5056,7 +5064,8 @@ RUN's two-stage LUT at lvl(t)); the square [x, x + z) × [y, y + z) clipped to t
 **The cull with sparks:** a row is skipped when its band **grown by R rows above and R + z rows below** does not meet the
 area's rows, with R = ((|dy|·11·(life − 1)) >> 5) + 1 (a spark's farthest drift, rounded out) — so the cull still drops
 nothing that would be drawn. **At rest:** b + life ≤ n, so **no spark is drawn at step n**: step n is ROWS' step n
-without sparks. **The paint:** one `noinline` leaf for a spark, ≤ 40 B.
+without sparks. **The paint:** one `noinline` leaf for a spark, ≤ 40 B as the size to aim at; it is 84 B (measured, the
+fork's PC build at `2004706`; not read on the glasses; §14.13).
 
 ### 14.7 Drum: the row map and the drum record (ROWS opt bit 6)
 
@@ -5090,7 +5099,8 @@ DM = 0: **ROWS' own pixels**, so steps 0 and n — a bound list's step T — are
 record and the pan's progress, `scale` the rows of the pitch's box by the segment's two heights. Drum's squeeze too is
 vertical, never above 1, and reads no other row; Flip stays on pictures (§8.12). **The paint:** the row-mapped writer
 (`scale`'s, the map its parameter) is a `noinline` sibling of `damage_glyph_draw` (decoding every source
-row, writing the kept ones as runs), its frame ≤ 56 B; the entry, the amount and the map's parameters a leaf ≤ 24 B.
+row, writing the kept ones as runs), its frame ≤ 56 B; the entry, the amount and the map's parameters a leaf ≤ 24 B —
+sizes to aim at; that leaf is 36 B (measured, the fork's PC build at `2004706`; not read on the glasses; §14.13).
 
 ### 14.8 The walk's refusals in order, the budget's terms, the largest accepted case
 
@@ -5254,19 +5264,29 @@ with its reason.
 
 ### 14.13 The engine's room
 
-| piece | code (I) | context a lens | cache | paint frame |
+Where no build is named, a measured figure below is from the fork's PC build at `2004706`. Nothing here is read on the
+glasses, and none of `2fa8f60`, `a685b2c` and `2004706` has been flashed.
+
+| piece | code (modeled, I; measured, M) | context a lens | cache | paint frame (to aim at, I; measured, M) |
 |---|---|---|---|---|
 | decay | 0.3–0.6 KB | 0 (`eng_bytetab`, call-scoped) | 0 | a `noinline` leaf of `damage_motion_paint` beside the level fill, no deeper than the path through `damage_effects_paint` it sits beside |
-| `flap` | 1–1.5 KB | 0 | 0 | the half draws in `damage_glyph_draw` (56 B), the tiles beside `damage_rows_box` (40 B), the decision beside `damage_rows_phase` (24 B, M: `-fstack-usage`, `ANIM-AFXR.md`) |
-| sparkle | 0.4–0.8 KB | 0 | 0 | a leaf ≤ 40 B |
-| sparks | 0.5–1 KB | 0 | 0 | a leaf ≤ 40 B |
-| drum | 1.5–2 KB | 0 | the drum record, 40 + 4n ≤ 172 B, with a list's resident records | the row-mapped writer ≤ 56 B, the entry's leaf ≤ 24 B |
-| **§14** | **≈ 3.7–5.9 KB** (modeled; the decay's part is built) of the 203,176 B left at the fork's `2fa8f60` (measured, PC build; §12's and §13's code already taken off) | **0** (15,876 B with §12, measured on the PC; about 20,692 B with §13's TILES and ≤ 21,028 B with LINES, modeled; unchanged by §14) | ≤ 172 B a list height | **ROWS' whole path on the display task's stack ≤ 1,000 B** (counted as below); the display task's worst stays the stock copy's 1,916 of 2,048 B (`-fstack-usage` and `tools/verify.py` step 7 decide on the candidate) |
+| `flap` | 1–1.5 KB; 1,260 B measured | 0 | 0 | the half draws in `damage_glyph_draw` (56 B), the tiles beside `damage_rows_box` (40 B; the leaf for the tiles and the hinge 68 B measured), the decision beside `damage_rows_phase` (24 B, M: `-fstack-usage`, `ANIM-AFXR.md`; the decision 48 B measured, with a 16-B leaf under it) |
+| sparkle | 0.4–0.8 KB; 1,004 B measured | 0 | 0 | a leaf ≤ 40 B; 104 B measured |
+| sparks | 0.5–1 KB; 940 B measured | 0 | 0 | a leaf ≤ 40 B; 84 B measured |
+| drum | 1.5–2 KB; 1,044 B measured | 0 | the drum record, 40 + 4n ≤ 172 B, with a list's resident records | the row-mapped writer ≤ 56 B, the entry's leaf ≤ 24 B; that leaf 36 B measured |
+| **§14** | **≈ 3.7–5.9 KB** modeled, the decay's part with it; **4,248 B** measured for bits 21–24 (the decay's part was built before them). **196,400 B of room left** below 0x007F0000, the engine's block 179,628 B (measured; 203,176 B left at `2fa8f60`, 200,648 B at `a685b2c`; §12's and §13's code already taken off) | **0** (15,876 B with §12, measured on the PC at the build with §12 alone; about 20,692 B with §13's TILES and ≤ 21,028 B with LINES, modeled; 22,048 B with BEATS, §8.6, measured at `a685b2c`, and the same with bits 21–24 at `2004706`) | ≤ 172 B a list height | **ROWS' whole path on the display task's stack ≤ 1,000 B** (counted as below; 936 B measured); the display task's worst stays the stock copy's 1,916 of 2,048 B (measured; `-fstack-usage` and `tools/verify.py` step 7 decide on the candidate) |
 
 **The stack bound:** ROWS' whole path on the display task's stack is at most 1,000 B, counted over the path's five
-frames: 176 + 248 + 120 + 224 + 56 = 824 B, measured at the fork's `2fa8f60` (PC build); the last three are §14.1's
-400 B, from the effects' paint down. The frame figures of §14.4–§14.7 and of the table above are sizes to aim at (I),
-not limits.
+frames: the engine's present, the motion paint, the effects' paint, the rows' paint and the deepest leaf below it.
+Measured on the fork's PC builds:
+- `2fa8f60`: 176 + 248 + 120 + 224 + 56 = 824 B; the last three are §14.1's 400 B, from the effects' paint down;
+- `a685b2c`, with BEATS and `scale`: 176 + 248 + 120 + 272 + 56 = 872 B; the rows' paint grew by 48 B for `scale`;
+- `2004706`, with bits 21–24: 176 + 248 + 120 + 288 + 104 = 936 B; the deepest leaf is sparkle's dots
+  (`damage_rows_dots`). 64 B are left under the bound.
+
+The frame figures of §14.4–§14.7 and of the table above are sizes to aim at (I), not limits. Five measured frames are
+above theirs (`flap`'s leaf for the tiles and the hinge, its flip decision, sparkle's dots, sparks' and the drum's
+entry) and stand: the path is what is bounded.
 
 Inside `ANIM-B1-spec.md` §1's ceiling for P7–P9 (≈ 2.8–4.1 KB of it here) and `ANIM-B2-spec.md` §5's for the ROWS bits
 (+1–2 KB; its +16 B of frame is a size to aim at too). The heap's fields 8 and 28 are read before the sitting (D28).
