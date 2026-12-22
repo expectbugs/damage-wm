@@ -523,11 +523,12 @@ class MusicHostsTest {
         val log = dir.resolve("pc").resolve("oplog.jsonl")
         fun lines() = Files.readAllLines(log).map { kotlinx.serialization.json.Json.parseToJsonElement(it) as JsonObject }
         fun action(l: JsonObject) = ((l["op"] as JsonObject)["action"] as JsonPrimitive).content
-        await("the queue in the record") { lines().any { action(it) == MusicCore.A_QUEUE } }
-        val base = lines().size
-        fun since() = lines().drop(base)
-        // FLK (2026-12-07): the wait for the i-th `now` line says the count it gave up on — one red in ten whole suites on
-        // K4's head gave up at "now 12" without saying whether the 12th line never landed or a 13th came with it
+        // a new queue is two ops, the queue and then its place, and a line can be read before the next op is written: the
+        // count starts past both, or the place's own `now` lands among the track changes' and is counted with them
+        val start = listOf(MusicCore.A_QUEUE, MusicCore.A_NOW)
+        await("the queue and its place in the record") { lines().map(::action) == start }
+        fun since() = lines().drop(start.size)
+        // the wait for the i-th `now` line says the count it gave up on: too few and too many have different causes
         fun nows() = since().count { action(it) == MusicCore.A_NOW }
         fun awaitNow(i: Int) {
             val end = System.currentTimeMillis() + 10_000
@@ -549,7 +550,7 @@ class MusicHostsTest {
         val q = MusicCore.queueOf(rec())!!
         assertEquals(QueueEngine.KEEP_PLAYED + 1 + (400 - 151), q.entries.size)
         // the record's own counts, for the report: an op-log line's bytes per kind
-        val bytes = Files.readAllLines(log).drop(base).groupBy { action(kotlinx.serialization.json.Json.parseToJsonElement(it) as JsonObject) }
+        val bytes = Files.readAllLines(log).drop(start.size).groupBy { action(kotlinx.serialization.json.Json.parseToJsonElement(it) as JsonObject) }
             .mapValues { (_, v) -> v.sumOf { it.toByteArray().size } / v.size }
         println("S1-4 trim: op-log bytes per line by action $bytes; the queue after the trim ${q.entries.size} entries")
     }
