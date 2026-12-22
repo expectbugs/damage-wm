@@ -381,8 +381,9 @@ together; every movement and transition smooth and quick.
   selection back to normal size … Obviously scrolling the other way would be the same thing but in reverse." Whether
   the old selection is crushed flat or to a sliver: "so trivial I'd say go with whatever is easiest in the code" —
   so the two phases run one after the other and the squash goes to the scaled draw's smallest height (one pixel row),
-  then back to a row. It needs the DRAW's source window of the effects build (`FIRMWARE.md` §7.5); on Main alone
-  today's firmware could draw it with a swap at the last step.
+  then back to a row. On text rows (`FIRMWARE.md` §8.5's `scale`; contract, not built) the lowest height is 0, which
+  draws nothing. Drawn from pictures it needs the DRAW's source window of the effects build (`FIRMWARE.md` §7.5); on
+  Main alone today's firmware could draw it with a swap at the last step.
 - **Scroll effects are styles of the same one-row move** (his words): Glitch is "the same as slide, but
   intentionally (and stylishly) glitchy"; Scramble is "a whole screen effect, where the rows and lines and stuff all
   stay in place but the letters change in random order to the new ones"; Matrix is "the random falling rain letter
@@ -446,7 +447,10 @@ Scramble Depth, the row saying so (`FIRMWARE.md` §7.11). Main's list also plays
 with it (`FIRMWARE.md` §6.9, §7.11); Glitch is not built as a scroll effect. At ladder stage 6 (C4) the glasses draw the
 rows of Main's list and of every window's list from text records: None, Depth, Slide, Fall, Scramble and Matrix play on
 every list there (an app's row offers Scramble and Matrix), and Crush and Flip keep Main's stage-5 pictures and on a
-window's list play Slide and Depth (`FIRMWARE.md` §8.9). Phosphor trails: the Scroll tier's `Trails` row (off), drawn
+window's list play Slide and Depth (`FIRMWARE.md` §8.9). Where the glasses report DamageCaps bit 25 (contract, not
+built) Crush plays on text rows on Main's list and on every window's list, in one form, and an app's `Scroll effect` row
+offers it; without the bit it plays as said here and a stored Crush's row says that Slide plays. Flip is as said here
+either way. Phosphor trails: the Scroll tier's `Trails` row (off), drawn
 on a build with DamageCaps bit 20 wherever a pan is a version-2 program — every window's list at stage 5, Main's Crush,
 Flip, Matrix and Scramble there, every list on text rows at stage 6 — its level-0 tracks the decay (10, 1), each pixel once a step (Matrix: the decay on its whole-list track, its rows
 and the band's rows inside it none, the columns the band reaches past it a decay track of their own); Main's version-1 pans play as they are, and the row says so ("not on
