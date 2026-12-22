@@ -5544,7 +5544,9 @@ def vectors_v6_rows(kf):
 
     # -------------------------------------------------------------------------------------------------------------------
     # v6-rows-fail — §8.4's refusals, one a step: each malformed field of the table, a record or its items (5, at the
-    # walk), each segment field (5), n − N = 0 (12) and a RETARGET of a ROWS instance (12, verb ≥ PIECES).
+    # walk), each segment field (5), n − N = 0 (12) and a RETARGET of a ROWS instance (12, verb ≥ PIECES). At its end, from
+    # records written then: an alphabet's glyph taller than the band, which no RUN names (5 with role 1; taken with role 0,
+    # whose walk does not read the alphabet), and n − N = 1 (taken) at every step.
     c = Cache2(); fnt, gl, _ = font(c, 671)
     al = c.add(alphabet(range(65, 71)))
     pic = c.add(image2(6, 8, pattern(6, 8, 672)))
@@ -5597,6 +5599,15 @@ def vectors_v6_rows(kf):
     st += [step(tk(t), msg(play(0, P, ok, 0x79A0))), step(tk(t + P), wake()),
            step(tk(t + P + 5), msg(retarget(0))),                           # a RETARGET of a ROWS instance: 12
            step(tk(t + 2 * P), wake())]
+    t += 20 * P
+    held = len(c.entries)                                                   # what the steps above were sent stays as it was
+    low = c.add(tab_([c.add(rec_(0, 9, run_(fnt, 2, 0, text("B"))))], alpha=al))   # code 66 (8 rows) in 9; the alphabet's 67 has 13
+    inkA = c.add(prog2(track(rect(20, 20, 300, 60), 1, rws(4, low, 1, role=1, noise=1, x=24, y=22)), bad=True))
+    ink0 = c.add(prog2(track(rect(20, 20, 300, 60), 1, rws(4, low, 1, x=24, y=22))))
+    nN1 = c.add(prog2(track(rect(20, 20, 300, 60), 1, rws(4, ok_tab, 2, role=2, noise=3, x=24, y=22))))
+    st += [step(tk(t), msg(cache_write2(*c.entries[held:]))), step(tk(t + 10), msg(play(3, P, inkA, 0x79A1))),   # 5
+           step(tk(t + 20), msg(play(3, P, ink0, 0x79A2))), step(tk(t + 20 + P), wake())]                          # taken
+    st += play_to_end(3, nN1, 0x79A3, t + 20 * P, 4)                                                               # taken
     vec("v6-rows-fail", st)
 
     # -------------------------------------------------------------------------------------------------------------------
@@ -5762,7 +5773,10 @@ def vectors_v6_rows(kf):
     # v6-pulse-play — its first engine message is a PULSE (§8.10's host pin); a two-beat schedule (400 ticks a beat, attack
     # 64, decay 128) woken on and off the grid, a late wake that skips grid points, the post rule's E, the end's restore;
     # a PULSE in a batch with a fill; a dip at brightness 100 through its end (its levels, then 100 once) and one at 2
-    # that posts nothing; W with a schedule beside a drawing instance.
+    # that posts nothing; W with a schedule beside a drawing instance; a swell at brightness 90 that asks for more than
+    # 100 (100 posted once, then down to 90), the same at 100 (nothing posted); a dip at a stock byte of 1 (the floor's 2,
+    # then 1); the limits played: 256 beats with t0 -65,536, woken in the 192nd, in the last and at the end, and two beats
+    # of the longest period with t0 65,536. The lease is renewed before each of those two, and T0 stays above tick 0.
     c = Cache2(); fnt, gl, _ = font(c, 801)
     tb = c.add(tab_([c.add(rec_(0, 14, run_(fnt, 2, 0, text(w_)))) for w_ in ("FACE", "BEAD")]))
     pd = c.add(prog2(track(rect(20, 20, 200, 40), 1, rws(6, tb, 2, x=24, y=22, dy=4))))
@@ -5776,10 +5790,21 @@ def vectors_v6_rows(kf):
     st += wakes(5032, 5064, 5128)
     st += [step(tk(6000), {"brightness": 50}), step(tk(6000), msg(pulse(0, 102_400, 3, 15, 100, 200)), msg(play(0, P, pd, 0x7C00)))]
     st += wakes(*[6000 + P * k for k in range(1, 8)], 6300, 6420, 6900, 7300)
+    st += [step(tk(8000), {"brightness": 90}), step(tk(8000), msg(pulse(0, 102_400, 1, 25, 64, 128)))]
+    st += wakes(8032, 8064, 8096, 8160, 8224)
+    st += [step(tk(9000), {"brightness": 100}), step(tk(9000), msg(pulse(0, 102_400, 1, 25, 64, 128)))]
+    st += wakes(9032, 9064, 9224)
+    st += [step(tk(10_000), {"brightness": 1}), step(tk(10_000), msg(pulse(0, 102_400, 1, -25, 64, 128)))]
+    st += wakes(10_032, 10_064, 10_224)
+    st += [step(tk(70_000), {"brightness": 50}, {"lease": "acquire"}), step(tk(70_000), msg(pulse(-65_536, 87_807, 256, 25, 32, 192)))]
+    st += wakes(*[70_000 + d for d in (0, 128, 160, 21_952, 21_984, 22_176)])
+    st += [step(tk(100_000), {"lease": "acquire"}), step(tk(100_000), msg(pulse(65_536, 1_048_576, 2, 25, 32, 192)))]
+    st += wakes(*[100_000 + d for d in (65_568, 65_792, 69_664, 69_888)])
     vec("v6-pulse-play", st)
 
     # v6-pulse-replace — a PULSE that replaces a schedule mid-swell; count 0 mid-swell (the restore at the next wake); a
-    # brightness change mid-swell, followed by the next wakes.
+    # brightness change mid-swell, followed by the next wakes; a stock byte that becomes the posted level, so that the end's
+    # wake posts nothing and the mark clears without a post: the byte changed again, the next wake posts nothing.
     st = [arm_p(1000), step(tk(2000), msg(pulse(0, 102_400, 3, 10, 64, 128)))]
     st += wakes(2032, 2064)
     st += [step(tk(2070), msg(pulse(0, 128_000, 2, -15, 32, 64)))]
@@ -5790,11 +5815,14 @@ def vectors_v6_rows(kf):
     st += wakes(3064)
     st += [step(tk(3070), {"brightness": 80})]
     st += wakes(3096, 3160, 3200, 3432, 3600)
+    st += [step(tk(5000), {"brightness": 50}), step(tk(5000), msg(pulse(0, 102_400, 1, 20, 64, 128)))] + wakes(5064)
+    st += [step(tk(5070), {"brightness": 60})] + wakes(5200) + [step(tk(5300), {"brightness": 70})] + wakes(5300)
     vec("v6-pulse-replace", st)
 
     # v6-pulse-release — §8.6 "every release point clears the schedule": a lapse noticed by a message, FB_RELEASE, a fresh
     # acquire (after a lapse no message noticed), mode 11 — each ends it, and the wake after it posts the restore once with
-    # the flags clear; a renewal and a page rebuild's live keyframe mid-schedule end nothing. Each case: a PULSE at T0
+    # the flags clear; the lapse noticed by a PULSE (refused 3: neither schedule plays); a renewal and a page rebuild's live
+    # keyframe mid-schedule end nothing. Each case: a PULSE at T0
     # (attack 64, decay 192, depth 25), a wake in its swell, the act, then wakes where a schedule that plays on posts
     # another level and one that ended posts b.
     def case(T0, act, w=(32,), after=(64, 96)):
@@ -5810,12 +5838,14 @@ def vectors_v6_rows(kf):
     st += case(96_900, step(tk(97_050), msg(fill(rect(0, 0, 8, 8), 3))), (32, 64), (160, 192))                    # the lapse (7,000 + 90,000) noticed by a message: ends
     st += [arm_p(100_000)]
     st += case(189_900, step(tk(190_050), {"lease": "acquire"}), (32, 64), (160, 192))                           # a fresh acquire after an unnoticed lapse: ends
+    st += [arm_p(200_000)]
+    st += case(289_900, step(tk(290_050), msg(pulse(0, 102_400, 10, -25, 64, 192))), (32, 64), (160, 192))          # the lapse noticed by a PULSE: 3, ends
     vec("v6-pulse-release", st)
 
     # v6-pulse-fail — length short and long (1); ENGINE clear and PULSE clear (15); each value at its limit (taken) and
     # one past (12), depth 0 among them and the end bound at 90,000 and 90,001; count 0 with every other field out of
-    # range (taken); sub 9 in a self-test step (8); a FLAGS_SET of bit 7 without the lease (status 3); a disarm
-    # mid-schedule (it plays on).
+    # range (taken); sub 9 in a self-test step (8); a FLAGS_SET of bit 7 without the lease (status 3); two refused PULSEs
+    # mid-swell, one by its depth (12) and one by its length (1), then a disarm: the schedule plays on through all three.
     ok_ = pulse(0, 102_400, 1, 5, 10, 10)
     st = [arm_p(1000), step(tk(2000), msg(bad(ok_[:15]))), step(tk(2010), msg(bad(ok_ + b"\0")))]
     st += [step(tk(2100), flags((FULL5 & ~ENGINE) | PF)), step(tk(2110), msg(ok_)),
@@ -5833,6 +5863,7 @@ def vectors_v6_rows(kf):
     st += [step(tk(2700), msg(bytes([16, 0]))), step(tk(2700), msg(bytes([16, 1]) + ok_)), step(tk(2700), msg(bytes([16, 2])))]
     st += [step(tk(2800), {"lease": "release"}), step(tk(2810), flags(PF)), arm_p(2900)]
     st += [step(tk(3000), msg(pulse(0, 102_400, 3, 10, 64, 128)))] + wakes(3032)
+    st += [step(tk(3034), msg(pulse(0, 102_400, 3, -26, 64, 128))), step(tk(3036), msg(bad(pulse(0, 102_400, 3, -10, 64, 128) + b"\0")))]
     st += [step(tk(3040), flags(FULL5))] + wakes(3064, 3096, 3432, 3800, 4000)                 # disarmed: it plays on
     vec("v6-pulse-fail", st)
 
