@@ -3165,9 +3165,10 @@ and the row record do not change either.
   row o (0 ≤ o < H), at panel row Y_H + o, shows box row ρ(o) = ⌊(2o + 1)·P / (2H)⌋** (§6.6's map; it fits u32). So the
   row's items are drawn in record order and by the rules above, and a pixel an item has on box row ρ(o) is written at
   panel row Y_H + o instead, in its own column, clipped to the track's area: a RUN's glyphs and a PIECE's pixels through
-  the two-stage LUT, a FILL's as ⌊L·lvl(t) / 15⌋, a source 0 never drawn. A box row that no o names is not drawn at that
-  step, and ink outside the box (above its row 0 or below its row P − 1) is never drawn. **With H = 0 the step draws
-  nothing.** With H = P the pixels are those of the same segment without opt bit 0, for a row whose ink lies in its box.
+  the two-stage LUT (a source 0 never drawn), a FILL's as ⌊L·lvl(t) / 15⌋, written at 0 too. A box row that no o names
+  is not drawn at that step, and ink outside the box (above its row 0 or below its row P − 1) is never drawn. **With H
+  = 0 the step draws nothing.** With H = P the pixels are those of the same segment without opt bit 0, for a row whose
+  ink lies in its box.
 - **The cull** compares [Y_H, Y_H + H), in place of the band, with the area's rows, before any other work.
 - **No state:** every step is a function of the record, the table, the segment's fields and t; a folded or a repeated
   step draws what that t draws.
@@ -3682,7 +3683,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
      to c − 1; a notch up: c + 1 to c + kB), since ROWS draws no source 0 and nothing would cover it.
   3. The band, level-0 backdrop: row c's band form with `scale` from the band table's pitch to 0 over n1, anchored to
      the edge that faces F (a notch down 0 top, a notch up 2 bottom).
-  4. The band, backdrop none: the entering row's band form, slid in from E's side over n1.
+  4. The band, backdrop none: the entering row's band form, slid in from E's side by the band table's pitch over n1.
   5. F, backdrop none: row c's row form, out of sight over n1, then with `scale` from 0 to the row table's pitch over
      n2, anchored to the band's edge (a notch down 2 bottom, a notch up 0 top).
 
@@ -3690,10 +3691,10 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   draws nothing** (from pictures it is one pixel row, §6.6's least). With `Trails` the level-0 tracks take the decay and
   tracks 4 and 5 stay none (§14.9). Crush's pan counts in a staging's pan-slot size only where the bit is reported, so a
   staging without it is unchanged, byte for byte. The fit prices a scaled row at the glyph rate of §8.8 (I) until the
-  first image with `scale` has read field 34 and field 9. **In Settings**, where the bit is reported, an app's `Scroll
-  effect` row offers Crush and the Global row names no other effect as the apps'. **Without the bit** Main keeps its
-  pictures for Crush and a window's list plays Slide for it; a stored Crush stays stored, and the row says that Slide
-  plays.
+  first image with `scale` has read field 34 and field 9. **In Settings**, where text rows are in force (the
+  condition at the head of this section) and the bit is reported, an app's `Scroll effect` row offers Crush and the
+  Global row names no other effect as the apps'. **Elsewhere** Main keeps its pictures for Crush and a window's list
+  plays Slide for it; a stored Crush stays stored, and the row says that Slide plays.
 - **Flip** stays on pictures (`TX-spec.md` §0.5): ROWS has no horizontal scale. Main keeps its pictures for Flip and a
   window's list plays Depth for it, said.
 - **PULSE** is sent only with bit 13, stage 7 in force and flag 7 armed, never while Global Brightness is `auto` (the
@@ -3716,11 +3717,13 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   where the bit is reported and the Global row `Pulse follows` is `Each beat`. That row stands under `Pulse`, whose five
   values stay and are read as the greatest depth; its values are `Each beat` (the default) and `Loudness`. With
   `Loudness`, or without the bit, PULSE is sent, each stretch's one depth then following the song's loudness; without
-  the bit the default reads "Each beat (plays Loudness)". One BEATS carries one stretch of at most 4 s. **Its entries**
-  are the stretch's beats whose own depth shows at least one panel step at the stock brightness; a beat less than 342
-  ticks after the entry before it is left out. **Its first entry** is the beat PULSE's rules above name, with t0 naming
-  that beat's start and start_0 = 0: no stretch begins inside a swell, and none starts its first swell less than 342
-  ticks after the last swell the phone started. Count 0 is sub 9's, sent where PULSE's is.
+  the bit the default reads "Each beat (plays Loudness)". The row's words are as given here (or the nearest words that
+  fit the row). One BEATS carries one stretch of at most 4 s. **Its entries** are the stretch's beats whose own depth
+  shows at least one panel step at the stock brightness; a beat less than 342 ticks after the entry before it is left
+  out. **Its first entry** is the beat PULSE's rules above name, with t0 naming that beat's start and start_0 = 0;
+  where that beat is a rest (it shows no panel step), the first entry is the next beat ahead that plays (t0 ≥ 0, the
+  level at its base until then): no stretch begins inside a swell, and none starts its first swell less than 342 ticks
+  after the last swell the phone started. Count 0 is sub 9's, sent where PULSE's is.
 - **MotionSim** models ROWS, the roles, the two-stage LUT and Pulse's levels from this text; the mirrors and the truth
   oracle draw ROWS from it as every other verb. `scale` and BEATS, when built, are modeled the same way.
 
@@ -3789,10 +3792,10 @@ expectation coming back byte-identical. They need no new harness op or key (`bri
 | `v8-beats-replace` | a BEATS over a PULSE and a PULSE over a BEATS, each mid-swell; a BEATS over a BEATS; sub 9's count 0 over a BEATS; the stock byte changed mid-swell |
 | `v8-beats-release` | each release point of §5.6 mid-swell; a disarm, a renewal and a live keyframe, which end nothing |
 | `v8-beats-fail` | length 11, one byte short, one long, and a count that does not match the length (1); 12 B with count 0, and count 257 in its 1,040 B (12); count 256 (taken); every other value at its limit (taken) and one past it (12): t0, the byte at 9, decay 0, a gap of 342 and of 341, a gap of attack + decay above 342 and one tick less, the last word's depth 0, 25 and 26, the end at 90,000 and 90,001; a first start of 1 (taken); flag bit 7 clear (15) |
-| `v8-beats-none` | refusal only: sub 10 on the builds without bit 26 (1) |
-| `v7-rows-scale` | every anchor; P even and odd; H at 0, at 1, at P and rising; an ease that overshoots with every H inside 0..P; RUN, PIECE and FILL; ink outside the box; a row partly outside the area; RING and plain tables; a per-lens track; every step, and steps folded |
+| `v8-beats-none` | refusal only: sub 10 on the builds without bit 26 (1); sub 10 in a 3-byte message there (12, as every unknown sub, R1.8; a build with bit 26 answers its length, 1) |
+| `v7-rows-scale` | every anchor; P even and odd; H at 0, at 1, at P and rising; an ease that overshoots with every H inside 0..P; RUN, PIECE and FILL, a level-0 FILL among them; ink outside the box; a row partly outside the area; a WAIT before a segment with w0 = 0, and its hold after the segment's end (Crush's fifth track); RING and plain tables; a per-lens track; every step, and steps folded |
 | `v7-rows-scale-pic` | a scaled row beside the picture of the same row's box DRAWn with the same h0, h1 and anchor, at heights of 1 and more (§6.6): equal CRCs at every step, a `same` pair as `v6-rows-pic`'s |
-| `v7-rows-scale-order` | each refusal of §8.5's list, one a step, with its status |
+| `v7-rows-scale-order` | each refusal of §8.5's list, one a step, with its status; a row that names nothing with H above P (12) |
 | `v7-rows-scale-c5f` | refusal only: opt bit 0 with fields a bit-25 build takes, on the builds without the bit (5) |
 | `v7-rows-scale-budget` | the map's term with a sum of exactly 8,000,000 taken and one unit over refused (12) |
 | ship acts of Crush on text rows | a window's Crush at 352 and 480, down and up, with a wrap; inputs recorded from the shell |
@@ -4852,8 +4855,9 @@ changes, so its magic changes with it: an image of the earlier layout may run on
 others' buffers, so it would keep C3's 864 B and §12's 1,280 B inside §13's 2,400 B (2,736 B with the bolt's nodes):
 2,144 B a lens less, 18,548 B with TILES and 18,884 B with both (modeled). It is the way back if the heap's fields 8 and
 28, read before the sitting (D28), ask for those bytes. Inside `ANIM-B2-spec.md` §5's ceilings for
-the paint path (≤ 1,400 B), the engine thread (0) and the region for the act and the resident blocks (≤ 7 KiB); the code
-passes its +20 KB (read as 20,480 B): 20,800 B, 320 B over (measured, PC build); the context passes its +3 KB a lens
+the paint path (≤ 1,400 B), the engine thread (0) and the region for the act and the resident blocks (≤ 7 KiB). Its
++20 KB for the code (read as 20,480 B) was a planning figure, not a limit: the code is 20,800 B (measured, PC build),
+320 B above it, and what binds is the image's room (§14.13). The context passes its +3 KB a lens
 (read as 3,072 B): +4,816 B with TILES, 1,744 B over, and +5,152 B with both, 2,080 B
 over (modeled). **The stack with both bits** (measured on the PC, `-fstack-usage` on the fork's build, by both reviews):
 the deepest path is 1,380 B of the 1,400 allowed, with `damage_tiles`' frame at 336 B and `damage_mesh`'s at 296 B, each
@@ -5005,7 +5009,8 @@ old glyph alone flips through its half of the noise and its last bottom half at 
 **At rest:** a place's steps before s and after s + N are drawn as without `flap` (with this s); **step n is ROWS' step
 n without `flap`** (role 2's new codes whole, role 1 nothing, no tile), so a bound list's step T is its rest picture.
 **The paint:** the half draws are `damage_glyph_draw` with a narrower row clip (its 56-B frame); the tiles and the hinge
-a leaf beside `damage_rows_box` (40 B); the flip decision beside `damage_rows_phase` (24 B) — inside §14.13's frame rule.
+a leaf beside `damage_rows_box` (40 B); the flip decision beside `damage_rows_phase` (24 B) — sizes to aim at, inside
+§14.13's bound on ROWS' path.
 
 ### 14.5 Shimmer: sparkle noise (ROWS opt bit 4)
 
@@ -5201,10 +5206,10 @@ Main's bound pan at 352, P 16, T 19, Depth or Slide on text rows (§8.9's three 
 ### 14.11 Vectors: §14's part of the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
 Every §14 vector carries the feature sets of the builds it can run on (for bits 21–24 `0x7fffdff` alone, the word of
-the first build that holds them; the decay's carry `0x11fdff` and `0x13fdff` today, and the second word's vectors come
-with the image that offers it); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose
-expectations come
-back byte-identical: nothing of §14 is reachable without its bits. Two inputs are named so that this holds:
+the first build that holds them, but for the refusals of a build without a bit, which go in refusal-only files that
+list those builds' words, as §8.10's; the decay's carry `0x11fdff` and `0x13fdff` today, and the second word's vectors
+come with the image that offers it); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's,
+whose expectations come back byte-identical: nothing of §14 is reachable without its bits. Two inputs are named so that this holds:
 `make_vectors.py` 2987's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`'s
 step with a segment opt bit, which sends bit 0 alone with w0 = w1 = 0, a form every build refuses 5 (§8.5; its ROWS
 segments send none of bits 2, 4, 5 and 6). Each vector below is played at every step; the decay's as a `"pair"` too.
@@ -5219,7 +5224,7 @@ segments send none of bits 2, 4, 5 and 6). Each vector below is played at every 
 | `v7-rows-sparkle` | k 1 and 8, z 1 and 4, ℓ0 0 and 15; dots at the box's edges clipped; over a lit glyph (max); with `box`; adv ≤ 0 (no dots); a code 32 in a row, and a place whose other row has code 32 (no dots from the row with the space); N 0; the alphabet's off4 0xFFFF and outside the cache (taken); step n equal to the pair without sparkle |
 | `v7-rows-sparks` | ρ 0, 128 and 255; life 1 and n − 1; dx and dy at −128, 0 and 127; z 1 and 4; a spark across the area's edge; a row culled only when its grown band misses the area, and one kept by it; RING and plain tables; opt bit 7 with a tag; no spark at step n; n − life = 0 (12) |
 | `v7-rows-drum` | SQ 0, 128 and 255 (H' = hb, about half, 1); sh 0 and 7; δ before the first entry, past the last, on one and between; A at its points and between, an overshoot ease (e clamped); DM 0 and 255; a FILL and a PIECE in a drummed row; one yc on the three tracks of a pan (three area tops, one centre); rows culled by the drawn band; steps 0 and n equal to the plain pan; per lens |
-| `v7-rows-order` | one refusal per check in §14.8's order, each on a build with and without its bit: 0x22 in a version-1 record, in an OWN program, with f 0, the reserved byte with another backdrop; each opt bit without its bit and on kinds 0 and 1; two of bits 0, 2, 4, 5, 6; each bit with the wrong role; each field's reserved bits; k 0 and 9; life 0; the drum record's every malformation and past the cache; a cache write over the drum record closing the instance |
+| `v7-rows-order` | one refusal per check in §14.8's order, each on a build with and without its bit (those without it in refusal-only files, as above): 0x22 in a version-1 record, in an OWN program, with f 0, the reserved byte with another backdrop; each opt bit without its bit and on kinds 0 and 1; two of bits 0, 2, 4, 5, 6; each bit with the wrong role; each field's reserved bits; k 0 and 9; life 0; the drum record's every malformation and past the cache; a cache write over the drum record closing the instance |
 | `v7-rows-budget` | each new term (0x22, `flap`, sparkle, sparks, drum) with a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (as `v7-budget`) |
 | `v7-rows-acts` | §14.10's five on Main's bound pan at 352 and 480, fired across a notch and both RING wraps, COMMIT and DISCARD; each Scroll effect with trails; the rest picture at T equal to the plain pan's |
 
@@ -5250,10 +5255,15 @@ with its reason.
 | sparkle | 0.4–0.8 KB | 0 | 0 | a leaf ≤ 40 B |
 | sparks | 0.5–1 KB | 0 | 0 | a leaf ≤ 40 B |
 | drum | 1.5–2 KB | 0 | the drum record, 40 + 4n ≤ 172 B, with a list's resident records | the row-mapped writer ≤ 56 B, the entry's leaf ≤ 24 B |
-| **§14** | **≈ 3.7–5.9 KB** (modeled; the decay's part is built) of the 203,176 B left at the fork's `2fa8f60` (measured, PC build; §12's and §13's code already taken off) | **0** (15,876 B with §12, measured on the PC; about 20,692 B with §13's TILES and ≤ 21,028 B with LINES, modeled; unchanged by §14) | ≤ 172 B a list height | **ROWS' whole path on the display task's stack ≤ 1,000 B** (824 B measured at the fork's `2fa8f60`, PC build); the display task's worst stays the stock copy's 1,916 of 2,048 B (`-fstack-usage` and `tools/verify.py` step 7 decide on the candidate) |
+| **§14** | **≈ 3.7–5.9 KB** (modeled; the decay's part is built) of the 203,176 B left at the fork's `2fa8f60` (measured, PC build; §12's and §13's code already taken off) | **0** (15,876 B with §12, measured on the PC; about 20,692 B with §13's TILES and ≤ 21,028 B with LINES, modeled; unchanged by §14) | ≤ 172 B a list height | **ROWS' whole path on the display task's stack ≤ 1,000 B** (counted as below); the display task's worst stays the stock copy's 1,916 of 2,048 B (`-fstack-usage` and `tools/verify.py` step 7 decide on the candidate) |
+
+**The stack bound:** ROWS' whole path on the display task's stack is at most 1,000 B, counted over the path's five
+frames: 176 + 248 + 120 + 224 + 56 = 824 B, measured at the fork's `2fa8f60` (PC build); the last three are §14.1's
+400 B, from the effects' paint down. The frame figures of §14.4–§14.7 and of the table above are sizes to aim at (I),
+not limits.
 
 Inside `ANIM-B1-spec.md` §1's ceiling for P7–P9 (≈ 2.8–4.1 KB of it here) and `ANIM-B2-spec.md` §5's for the ROWS bits
-(+1–2 KB, +16 B of frame). The heap's fields 8 and 28 are read before the sitting (D28).
+(+1–2 KB; its +16 B of frame is a size to aim at too). The heap's fields 8 and 28 are read before the sitting (D28).
 
 ### 14.14 Not built
 
@@ -5338,7 +5348,9 @@ telemetry field, reason or ladder stage for §14.
   a well-formed mode 15 with the lease held is never in a vector, the PC's host has no font) and `v1-batchmax` (3
   steps: a batch of exactly 153,718 B accepted, one byte more refused).
 - **v3 set (C1, 2026-11-15 → 17):** §5.10, with the counts at the build's end and the two fuzz sets.
-- **v4 set (C2):** §6.10. **v5 set (C3, contract 2026-11-19):** §7.13. **v6 set (C4, contract 2026-11-30):** §8.10. Both harnesses have modelled **the framebuffer
+- **v4 set (C2):** §6.10. **v5 set (C3, contract 2026-11-19):** §7.13. **v6 set (C4, contract 2026-11-30):** §8.10.
+  **v7 set:** §12.13, §13.13, §14.11, and §8.10 for `scale` (contract, not built). **v8 set (BEATS; contract, not
+  built):** §8.10. Both harnesses have modelled **the framebuffer
   beside the panel** since C1 (the host's `HOST_FB`, the simulator's `fb`); from C3 the in-place verbs read it, so its
   rules are the contract's: it starts at 153,600 zero bytes as the panel does, the copy hook writes it (the shadow,
   outside a job's owned rects, then the steps), a full refresh copies it to the panel and a partial one its hinted rows,
@@ -5696,3 +5708,9 @@ phone's keeper applies the hold-back rule before re-arming.
   the bolt and runs its own level; one old and one new speck a tile; the bolt column after bd; the path parameters, a
   LINES track over an in-place track, the streak's and GLOW's terms; Drum's centre a panel row; no sparkle at a space; N
   and life from n; the values in §7.2's order; the open points ruled (§12.16, §13.16 and §14.14 list what is not built).
+- 2026-12-21 — two additions for the next image, the contract only, not built: §8.5 gains `scale` (ROWS opt bit 0, bit
+  25: one row squeezed in height) and §8.6 BEATS (mode 26 sub 10, bit 26: a Pulse schedule with a time and a depth for
+  each beat), their lines in §0 and §8.7–§8.12; §8.9: Crush plays on text rows through `scale`, Flip stays on pictures.
+  §14.8 holds one order of refusals for `scale` and §14's four bits, whose vectors list `0x7fffdff` (§14.11). §14.13: one
+  bound on ROWS' whole stack path, 1,000 B, in place of a limit a frame. §13.15 and §14.13: the measured figures of the
+  build with TILES and LINES (PC build). §9 points to the v7 and v8 sets.
