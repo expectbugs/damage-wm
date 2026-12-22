@@ -1692,17 +1692,18 @@ that `tools/journal_report.py` counts by cause):
   reboot-like link end** (not one the phone made) **less than 60 s before that start, and no `case` note with `in case 1` came between the last arming
   of ANY rung and the reset: a case-in excuses nothing once an arming followed it.** It is lifted at the first start after a `case` note with `in case 1` received after the hold-back was
   set (the evening case-in), or failing that at the first start on a later calendar day (04:00 local), or by the
-  Settings row `Local input · re-arm` on the glasses or `probe c1=4` by hand (the same act at a stored stage 4; at a stored 5 the row keeps the stage, §7.9). A reset that follows a case-in holds nothing back; a flash
+  Settings row `Local input · re-arm` on the glasses or `probe c1=4` by hand (the same act at a stored stage 4; at a stored 5 the row keeps the stage, §7.9). A reset that follows a case-in, with no arming between, holds nothing back; a flash
   restarts the glasses outside the case and holds stage 4 back for that day (or until the row). It arms
   stage 3 and leaves the stored stage as it is; stages 1–3 keep §5.8's rule. The overnight charge does not restart the
   glasses (708 h of unbroken uptime across five nights, M): the day's first start re-arms stage 4 with no hand action.
 - **Under the hold-back a further restart lowers the stage ARMED, never the stored one.** By §5.8's window (within 120 s
   after an arming that left stage 1–3): RIGHT's reset, or an end of LEFT's link under 60 s before the start, takes one
   from what the last arming left — six restarts of LEFT, each 10 s after its arming, arm 3, 2, 1, 0, 0, 0 with a stored
-  7 — said as §5.8's hold-back is, with the stored stage named. The end of LEFT that SET the hold-back arms 3; RIGHT's
-  reset in the middle of an arming both sets it and takes the rung it followed. The lowered stage is the phone's memory
-  only, and belongs to this one hold-back: what lifts the hold-back ends it, and a restart of the phone's process begins
-  at 3 again. A restart weighed at the very start that would lift the hold-back is weighed first: that session arms the
+  7 — said as §5.8's hold-back is, with the stored stage named. Under one hold-back the stage never goes up: RIGHT's reset
+  first seen by the arming's own read of its first start, while the last arming is still the one from before it, leaves 3.
+  The end of LEFT that SET the hold-back arms 3; RIGHT's reset in the middle of an arming both sets it and takes the rung
+  it followed. The lowered stage is the phone's memory only, and belongs to this one hold-back: what lifts the hold-back
+  ends it, and a restart of the phone's process begins at 3 again. A restart weighed at the very start that would lift the hold-back is weighed first: that session arms the
   lower stage, the next start lifts. A further end of LEFT that lowers nothing (an absence, or later than the 120 s) is
   one `keeper` note at its start: the seconds, which of the two it was, the stage armed now, the stage stored.
 - **What still lowers a STORED 4–7** on a build with bit 10: RIGHT's reset within 120 s of an arming that left stage 1–3
