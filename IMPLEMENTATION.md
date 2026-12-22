@@ -1443,7 +1443,7 @@ where the session reports their bits (`FIRMWARE.md` §12.11, §13.11; Shatter's 
   `MotionSim`: the tile record's walk, the grid, each lens's mask — cleared at every release point and at boot — the
   schedule, the tile pass and the specks with §13.2's sine table; verb 9 on bit 18 alone, OWN only, in place; `DamageMsg.FEATURE_TILES`) and the DSL
   (`Motion.tiles`, `Motion.TileRecord`). Its streak, overlay and bolt column need bit 19 (the next entry; 5 without). Swarm, Dust and Hologram (the transitions, above) name TILES, only where the session reports bit 18; the engine's
-  inputs (`v7-tiles-*`, `v7-tl-order`, `v7-tl-budget`) are filled by the fork's bit-18 host build and committed; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesSpecksTest`, `TilesDslTest`.
+  inputs (`v7-tiles-*`, `v7-tl-order`, `v7-tl-budget`) and the three transitions' acts (`v7-tl-acts-*`, thirteen files) are filled by the fork's bit-18 host build and committed; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesSpecksTest`, `TilesDslTest`.
 - **§13's LINES, modeled** (DamageCaps bit 19, `FIRMWARE.md` §13.2, §13.5, §13.7, §13.8): the model (`sim/LinesSim.kt`: the
   anti-aliased line with its visit budget, MESH and BOLT, their records' walk and values; verb 10 on bit 19 alone, in any
   version-2 program, never over an in-place track; `DamageMsg.FEATURE_LINES`) and, with bit 18, TILES' streak, overlay and bolt

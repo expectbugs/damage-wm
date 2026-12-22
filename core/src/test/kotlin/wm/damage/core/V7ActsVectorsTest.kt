@@ -30,8 +30,8 @@ import wm.damage.core.motion.Transitions
  * are the TILES transitions' in the same form, at 0x17fdff alone: Swarm, Dust and Hologram, and Dust's Back at 352; their
  * records, steps and `sb` are the pick's over the two pictures ([V7Acts.tileActs]).
  *
- * `DAMAGE_V7_ACTS=DIR` writes them all into DIR (never `firmware/vectors/`); otherwise the committed `v7-acts-*` files must
- * be exactly these inputs, and the committed `v7-tl-acts-*` files those [TILES_COMMITTED] names.
+ * `DAMAGE_V7_ACTS=DIR` writes them all into DIR (never `firmware/vectors/`); otherwise the committed `v7-acts-*` and
+ * `v7-tl-acts-*` files must be exactly these inputs.
  */
 class V7ActsVectorsTest {
     @Test
@@ -62,8 +62,8 @@ class V7ActsVectorsTest {
         val repo = d?.resolve("firmware/vectors") ?: fail("no firmware/vectors above ${System.getProperty("user.dir")}")
         val committed = Files.list(repo).use { s -> s.filter { f -> listOf("v7-acts-", "v7-tl-acts-").any { f.fileName.toString().startsWith(it) } }.toList() }
             .associate { it.fileName.toString().removeSuffix(".json") to Json.parseToJsonElement(Files.readString(it)).jsonObject }
-        if (committed.isEmpty()) fail("no v7-acts input in $repo: the writer's ${vecs.size} are committed there (DAMAGE_V7_ACTS writes them)")
-        val mine = vecs + tiles.filter { v -> TILES_COMMITTED.any { v["name"]!!.jsonPrimitive.content.startsWith("v7-tl-acts-$it-") } }
+        if (committed.isEmpty()) fail("no v7-acts input in $repo: the writer's ${vecs.size + tiles.size} are committed there (DAMAGE_V7_ACTS writes them)")
+        val mine = vecs + tiles
         assertEquals(mine.map { it["name"]!!.jsonPrimitive.content }.toSet(), committed.keys, "the committed inputs are the writer's")
         for (v in mine) {
             val name = v["name"]!!.jsonPrimitive.content
@@ -77,8 +77,6 @@ class V7ActsVectorsTest {
 
     companion object {
         val EFFECTS = listOf(Transitions.Effect.MELT, Transitions.Effect.WOBBLE, Transitions.Effect.FIRE, Transitions.Effect.SQUEEZEPOP, Transitions.Effect.SHATTER)
-        /** The TILES effects, by id, whose `v7-tl-acts` files the fork has filled: those are under `firmware/vectors/`. */
-        val TILES_COMMITTED: Set<String> = emptySet()
     }
 }
 
