@@ -6534,7 +6534,7 @@
   "file": "shell/ShellTransitions.kt",
   "edits": [
    [
-    "    if (effect.glyphs && (!b.withinShare || maxOf(b.outCost, b.inCost) * 100 > wm.damage.core.motion.Motion.BUDGET_CAP * transitionShareForTest))",
+    "    if ((effect.glyphs || effect.tiles) && (!b.withinShare || maxOf(b.outCost, b.inCost) * 100 > wm.damage.core.motion.Motion.BUDGET_CAP * transitionShareForTest))",
     "    if (false)"
    ]
   ],
@@ -6544,7 +6544,7 @@
   "expect": [
    "eachPreconditionLeavesEncodeAndMatrixOutAndSaysWhy_DMT"
   ],
-  "note": "C3-DM-T: a half past the share played (lane row `pre-share`) [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "C3-DM-T: a half past the share played (lane row `pre-share`) [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "C3-DM-T"
  },
  {
@@ -16341,8 +16341,8 @@
   "file": "shell/ShellTransitions.kt",
   "edits": [
    [
-    "if ((effect.glyphs || effect.resident) && pool.remove(effect))",
-    "if (effect.glyphs && pool.remove(effect))"
+    "if ((effect.glyphs || effect.resident || effect.tiles) && pool.remove(effect))",
+    "if ((effect.glyphs || effect.tiles) && pool.remove(effect))"
    ]
   ],
   "tests": [
@@ -16351,7 +16351,7 @@
   "expect": [
    "theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
   ],
-  "note": "A1 (ANIM-A spec §3): a Batman whose block is not counted leaves the act's pick with the reason and the tier's default plays; without the branch the act is refused and the screen lands at once [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "A1 (ANIM-A spec §3): a Batman whose block is not counted leaves the act's pick with the reason and the tier's default plays; without the branch the act is refused and the screen lands at once [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "A1"
  },
  {
@@ -27909,8 +27909,12 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28; else -> 7.0 / 28 }",
-    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 22.0 / 28; Effect.SQUEEZEPOP -> 20.0 / 28; else -> 21.0 / 28 }"
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28\n",
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 22.0 / 28; Effect.SQUEEZEPOP -> 20.0 / 28\n"
+   ],
+   [
+    "else -> 7.0 / 28 }",
+    "else -> 21.0 / 28 }"
    ]
   ],
   "tests": [
@@ -27919,7 +27923,7 @@
   "expect": [
    "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
   ],
-  "note": "ANIM AK1b-2 part A: the out half takes the in half's share [re-pointed at AK1b-2 part B: Squeeze-pop's share in the line, the same intent] [re-pointed at ANIM AK2b: Shatter's share in the line, the same intent]",
+  "note": "ANIM AK1b-2 part A: the out half takes the in half's share [re-pointed at AK1b-2 part B: Squeeze-pop's share in the line, the same intent] [re-pointed at ANIM AK2b: Shatter's share in the line, the same intent] [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "ANIM-AK1b2a"
  },
  {
@@ -29299,8 +29303,8 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "Effect.SQUEEZEPOP -> 8.0 / 28; ",
-    ""
+    "Effect.SQUEEZEPOP -> 8.0 / 28\n",
+    "\n"
    ]
   ],
   "tests": [
@@ -29309,7 +29313,7 @@
   "expect": [
    "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
   ],
-  "note": "ANIM AK1b-2 part B: Squeeze-pop's out half at Melt's share",
+  "note": "ANIM AK1b-2 part B: Squeeze-pop's out half at Melt's share [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "ANIM-AK1b2b"
  },
  {
@@ -29655,8 +29659,8 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_FALL);",
-    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW);"
+    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_FALL),",
+    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW),"
    ]
   ],
   "tests": [
@@ -29667,7 +29671,7 @@
    "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2",
    "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
   ],
-  "note": "ANIM AK2b: Shatter offered without bit 17 (the rows at 0xdff | bit 14, the pick at 0x11fdff)",
+  "note": "ANIM AK2b: Shatter offered without bit 17 (the rows at 0xdff | bit 14, the pick at 0x11fdff) [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "ANIM-AK2b"
  },
  {
@@ -37955,5 +37959,949 @@
   ],
   "note": "ROWS' scale, §8.5 (bit 25): the DSL's own model without the option",
   "from": "R1"
+ },
+ {
+  "id": "AK3d-offer-tiles-without-bit18",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "fun offers(effect: Effect, features: Int): Boolean = features and",
+    "fun offers(effect: Effect, features: Int): Boolean = effect.tiles || features and"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theTierRowsOfferTheThreeOnlyWithBit18",
+   "*TileActsShellTest.anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "expect": [
+   "theTierRowsOfferTheThreeOnlyWithBit18",
+   "anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "note": "ANIM AK3d: the three offered without bit 18",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-needs-bit14-too",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "SWARM(\"swarm\", \"Swarm\", DamageMsg.FEATURE_TILES)",
+    "SWARM(\"swarm\", \"Swarm\", DamageMsg.FEATURE_TILES or DamageMsg.FEATURE_FLOW)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theTierRowsOfferTheThreeOnlyWithBit18"
+  ],
+  "expect": [
+   "theTierRowsOfferTheThreeOnlyWithBit18"
+  ],
+  "note": "ANIM AK3d: Swarm asks for bit 14 beside bit 18",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-share-nine",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "Effect.SWARM, Effect.HOLOGRAM -> 9.0 / 28; ",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: Swarm's and Hologram's out half at Melt's share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-share-dust",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "Effect.DUST -> 8.0 / 28; ",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: Dust's out half at Melt's share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-step-falls-to-melts",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "        if (e.tiles) throw LintError(\"${e.label}'s step is counted from its two pictures (TilePick)\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.aTilesEffectIsBuiltFromItsPickAlone"
+  ],
+  "expect": [
+   "aTilesEffectIsBuiltFromItsPickAlone"
+  ],
+  "note": "ANIM AK3d: a TILES effect's step falls to Melt's, uncounted",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-built-uncounted-act",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "            if (pick.effect != effect || pick.reversed != reversed || pick.area != area || pick.timing != timing)\n",
+    "            if (pick.effect != effect)\n"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.aTilesEffectIsBuiltFromItsPickAlone"
+  ],
+  "expect": [
+   "aTilesEffectIsBuiltFromItsPickAlone"
+  ],
+  "note": "ANIM AK3d: another act's pick is built",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-dust-plays-forward",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "get() = needs != 0 && this != DUST",
+    "get() = needs != 0"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.dustsBackBlowsFromTheOtherSide",
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "dustsBackBlowsFromTheOtherSide",
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: Dust's Back named a forward form",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-dust-back-same-wind",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "val wind = if (reversed) -1 else 1",
+    "val wind = 1"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.dustsBackBlowsFromTheOtherSide"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "dustsBackBlowsFromTheOtherSide"
+  ],
+  "note": "ANIM AK3d: Dust's Back blows as Select's",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-take-dropped",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "Motion.TileRecord(off4, tw, th, if (out) TilesSim.TAKE or TilesSim.OLD else inHalf or TilesSim.OLD,",
+    "Motion.TileRecord(off4, tw, th, if (out) TilesSim.OLD else inHalf or TilesSim.OLD,"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: Dust's out half takes no mask",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-use-dropped",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "val inHalf = TilesSim.USE or TilesSim.LAND",
+    "val inHalf = TilesSim.LAND"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the in half reads no mask",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-out-half-lands",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "own = true, land = !out)",
+    "own = true, land = true)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the out half copies the shadow in at its last step",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-tau0-not-carried",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "tau0 = if (out) 0 else t.outSteps",
+    "tau0 = 0"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the in half's clock starts at 0",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-seeds-apart",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "seed = pick.seed, density",
+    "seed = if (out) pick.seed else pick.seed xor 1, density"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the halves on two seeds",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-grids-apart",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "t, pick.tw, pick.th, pick.sb, out, off,",
+    "t, if (out) pick.tw else 8, pick.th, pick.sb, out, off,"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the halves on two grids",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-density-half",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "const val DENSITY = 256",
+    "const val DENSITY = 128"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: half the tiles shed no speck",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-flock-not-spent",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "part(n0, 5.0 / 9)) else",
+    "part(n0, 6.0 / 9)) else"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s"
+  ],
+  "note": "ANIM AK3d: Swarm's fragment form: the flock outlives its share of the out half",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-pace-not-scaled",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "val pace = FRAMES / f",
+    "val pace = 1.0"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the speeds per step kept at other step counts",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-reversed-named-for-all",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "pick.reversed && !pick.effect.forwardOnly",
+    "pick.reversed"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.dustsBackBlowsFromTheOtherSide",
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "dustsBackBlowsFromTheOtherSide",
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: Swarm's Back called reversed",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-sb-one-under",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "time(halves), sb)",
+    "time(halves), minOf(sb, specks - 1).coerceAtLeast(0))"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "expect": [
+   "sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "note": "ANIM AK3d: sb one under the count",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-eighth-off",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "specks + (specks + 7) / 8, inShare",
+    "specks, inShare"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "expect": [
+   "sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "note": "ANIM AK3d: no room over the count",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-eighth-past-the-share",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "(specks + 7) / 8, inShare, 2 * g.count)",
+    "(specks + 7) / 8, 2 * g.count)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the eighth taken past the share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-eighth-past-two-a-tile",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "inShare, 2 * g.count)",
+    "inShare)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: sb past a tile's two specks",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-one-lens-uncounted",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "val each = lit.map { most(",
+    "val each = lit.take(1).map { most("
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "expect": [
+   "sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "note": "ANIM AK3d: the right lens uncounted",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-in-half-uncounted",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "Halves((1..n0).maxOf { at[it] }, (n0 + 1..last).maxOf { at[it] })",
+    "Halves((1..n0).maxOf { at[it] }, 0)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "expect": [
+   "sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "note": "ANIM AK3d: the in half's steps uncounted",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-ladder-stuck",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "listOf(4 to 4, 8 to 4, 8 to 8)",
+    "listOf(4 to 4)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the ladder has one grid",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-ladder-share-off",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "if (it.inShare && it.frames >= LEAST_FRAMES)",
+    "if (it.frames >= LEAST_FRAMES)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the ladder reads no share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-ladder-frames-off",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "if (it.inShare && it.frames >= LEAST_FRAMES)",
+    "if (it.inShare)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the ladder reads no frames",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-ladder-reads-the-setting",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "auto.first.let { it.outSteps + it.steps }, specks <= inShare",
+    "t.let { it.outSteps + it.steps }, specks <= inShare"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the ladder reads the setting's frames, not Auto's",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-unpainted-uncounted",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "covered(new, area, l.unpainted)",
+    "new"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "expect": [
+   "theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "note": "ANIM AK3d: what is still to be painted is not counted",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-level-eight-lit",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "if (Pack.level(g.pix[y * g.w + x].toInt() and 0xFF) != 0)",
+    "if (g.pix[y * g.w + x].toInt() != 0)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "expect": [
+   "theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "note": "ANIM AK3d: a gray that shows nothing counts as lit",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-speck-rate",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "private const val SPECK_MS = 3e-3",
+    "private const val SPECK_MS = 2e-3"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels"
+  ],
+  "note": "ANIM AK3d: a speck's time",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-fragment-at-the-dots-rate",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "SPECK_MS + PIXEL_MS * (tw * th - 4)",
+    "SPECK_MS"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels"
+  ],
+  "note": "ANIM AK3d: a fragment at a dot's time",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-twinkle-one-dot",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "2 * TWINKLE_DOT_MS",
+    "TWINKLE_DOT_MS"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels"
+  ],
+  "note": "ANIM AK3d: a twinkle's second dot untimed",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-out-half-at-the-landings-rate",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "maxOf(lifts * out, lands * inn)",
+    "lands * maxOf(out, inn)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels",
+   "*TileActsTest.eachHalfOfSwarmIsTimedAtItsOwnRate"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels",
+   "eachHalfOfSwarmIsTimedAtItsOwnRate"
+  ],
+  "note": "ANIM AK3d: Swarm's out half timed at the fragment's rate",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-in-half-at-the-dots-rate",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "maxOf(lifts * out, lands * inn)",
+    "lifts * maxOf(out, inn)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels",
+   "*TileActsTest.eachHalfOfSwarmIsTimedAtItsOwnRate"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels",
+   "eachHalfOfSwarmIsTimedAtItsOwnRate"
+  ],
+  "note": "ANIM AK3d: Swarm's fragments timed as dots",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-unpainted-in-the-steps-time",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "val h = count(t, shown)",
+    "val h = count(t, held)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "expect": [
+   "theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "note": "ANIM AK3d: the bars' rows counted in the step's time",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-unpainted-in-the-lit-tiles",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "val litTiles = shown.maxOf",
+    "val litTiles = held.maxOf"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "expect": [
+   "theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "note": "ANIM AK3d: the bars' rows among the lit tiles timed",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-last-resort-the-coarsest",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "(tried.filter { it.inShare }.maxByOrNull { it.frames } ?: tried.last()).pick",
+    "tried.last().pick"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: where no grid plays 19 frames the last one plays",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-last-resort-coarser-on-a-tie",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "(tried.filter { it.inShare }",
+    "(tried.asReversed().filter { it.inShare }"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: grids that play alike: the coarser one",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-last-resort-past-the-share",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "(tried.filter { it.inShare }.maxByOrNull",
+    "(tried.maxByOrNull"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the most frames taken past the share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-swarm-lands-as-fragments",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "const val SWARM_LANDS_AS = TilesSim.DOT",
+    "const val SWARM_LANDS_AS = TilesSim.FRAGMENT"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost"
+  ],
+  "expect": [
+   "theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost"
+  ],
+  "note": "ANIM AK3d: Swarm's other landing is the one played",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-word",
+  "file": "motion/TransitionRehearsal.kt",
+  "edits": [
+   [
+    "TILES_FEATURES = 0x17fdff",
+    "TILES_FEATURES = 0x13fdff"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theActsPlayOnTimeAndLateAndHoldTheirPose"
+  ],
+  "expect": [
+   "theActsPlayOnTimeAndLateAndHoldTheirPose"
+  ],
+  "note": "ANIM AK3d: the rehearsal's word without bit 18",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-bars-uncounted",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "bars + listOfNotNull(box)",
+    "listOfNotNull(box)"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: the bars' rows not counted as lit",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-box-uncounted",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "bars + listOfNotNull(box)",
+    "bars"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.whatANoticeBoxCoversCountsAsLit"
+  ],
+  "expect": [
+   "whatANoticeBoxCoversCountsAsLit"
+  ],
+  "note": "ANIM AK3d: what the box covers not counted as lit",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-silent-bars-counted",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "val bars = if (quiet) emptyList() else listOf(",
+    "val bars = listOf("
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: bars counted on the silent clock",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-one-lens-pictures",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "comp.expectedLens(left), comp.arrivingLens(left)",
+    "comp.expectedLens(true), comp.arrivingLens(true)"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: both lenses counted from LEFT's pictures",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-nominal-new-picture",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "comp.arrivingLens(left)",
+    "comp.composed"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: the arriving picture without the plane map",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-arriving-shift-swapped",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "val dx = if (left) -disparityAt(r) else disparityAt(r)",
+    "val dx = if (left) disparityAt(r) else -disparityAt(r)"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theArrivingPictureIsTheOneTheFramePuts"
+  ],
+  "expect": [
+   "theArrivingPictureIsTheOneTheFramePuts"
+  ],
+  "note": "ANIM AK3d: the shift to the other side",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-stays-in-the-pick",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "if ((effect.glyphs || effect.resident || effect.tiles) && pool.remove(effect))",
+    "if ((effect.glyphs || effect.resident) && pool.remove(effect))"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "expect": [
+   "anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "note": "ANIM AK3d: a half past the share ends the act instead of leaving the pick",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-share-unchecked-at-the-act",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "if ((effect.glyphs || effect.tiles) && (!b",
+    "if (effect.glyphs && (!b"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "expect": [
+   "anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "note": "ANIM AK3d: a half past the share plays",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-few-steps-no-sweep",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "minOf(part(n0, 2.0 / 9), (n0 - 1) / 3)",
+    "part(n0, 2.0 / 9)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.swarmLiftsFromLeftToRightAtFewFramesToo"
+  ],
+  "expect": [
+   "swarmLiftsFromLeftToRightAtFewFramesToo"
+  ],
+  "note": "ANIM AK3d: Swarm's jitter not held under a third of the out half's steps, so that at 3 steps every tile lifts by its jitter alone",
+  "from": "ANIM-AK3d"
  }
 ]
