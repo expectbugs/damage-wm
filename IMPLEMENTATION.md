@@ -1127,7 +1127,7 @@ fork's C (`~/damage-cfw`).
   the fork's `host/run_vectors.py --write` fills the expectations from its C; `ConformanceVectorTest` runs
   every file through `GlassFirmwareSim` per lens (shadow CRC-32 and every return code), C1–C3's vectors and the ship
   vectors (what the shell sends at stages 4 and 5, `ShipVectors.kt`) among them (`HANDOFF.md` §77.4, §101.3); tests
-  in `core` write and hold the other acts' inputs: `V7ActsVectorsTest` (`v7-acts-*`), `DocDecayVectorsTest`
+  in `core` write and hold the other acts' inputs: `V7ActsVectorsTest` (`v7-acts-*`, `v7-tl-acts-*`), `DocDecayVectorsTest`
   (`v7-decay-doc-*`) and `DocShipVectorsTest` (`v6-doc-*`: a scrolled document's ship acts at 352, recorded from the
   real shell with Reader and Tmux in front); the eight `v6-pan-*` have no writer in the tree. The count and the last
   comparison are `REMINDER.md`'s.
@@ -1174,17 +1174,26 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–17 and §13's bits 18 (TILES with its specks) and 19 (LINES) are modeled, and no program names §13's two; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
-where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 and 17; the image flashed 2026-12-20 reports them all, `0x13fdff`). C2's guards are under
+C3, 12–13 C4); §12's bits 14–17 and §13's bits 18 (TILES with its specks) and 19 (LINES) and §8.5's bit 25 (ROWS' `scale`) are modeled, and no program names LINES or the `scale`; Melt, Wobble, Fire, Squeeze-pop, Shatter, Swarm, Dust and Hologram send their programs only
+where the session reports their bits (`FIRMWARE.md` §12.11, §13.11; Shatter's are 14 and 17, the last three's 18; the image flashed 2026-12-20 reports bits 14–17, `0x13fdff`). C2's guards are under
 "Review hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
   · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (C2) · 5 and EFFECTS (C3; RIGHT's flags 0x7c) · 6 and the phone's
   text rows (C4; stage 5's flags) · 7 and PULSE (C4; 0xfc). Set only by `c1=N`, armed at the next session start, never above the build's top
-  stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops stages 1–3 one stage
-  and arms a stored 4..7 as 3 without lowering it. `transport/LadderRecord.kt` keeps the stage, the last stage-4
-  arming, the case-in, the hold-back and the session's cache size in the phone's files, so an install keeps them.
+  stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops a stored 1–3 one stage;
+  a reset at any time after the arming arms a stored 4..7 as 3 and leaves it stored, and a further one within
+  `HOLD_BACK_MS` of an arming under that hold-back lowers what is ARMED by one, never above what that
+  hold-back holds (`heldBackTo`, in memory, keyed by the hold-back's set time). A case-in excuses a reset only while no rung was armed after it (`lastArmedAtMs`). A stored 4..7
+  falls only by RIGHT's reset in that window with no hold-back in force (a start that ended before BIND, the case-in after
+  its last rung), by an uncaught error of the app (to 0) and by `c1=N`; without bit 10 it falls as
+  1–3 do. LEFT's end is only a sign
+  (`bindEvidence` writes "may have restarted"; `leftEnd`, in memory, waits for the start): `ladderAtStart` takes it once and
+  reads an absence where the start comes `LEFT_ABSENCE_MS` (60 s) or more after it on `elapsedMs()` — the phone's
+  `elapsedRealtime` — unless RIGHT reset; an end under a hold-back that lowers nothing is one note (`FIRMWARE.md` §6.8).
+  `transport/LadderRecord.kt` keeps the stage, the last stage-4 arming, the case-in, the hold-back and the session's
+  cache size in the phone's files, so an install keeps them.
   `MotionTransportTest` (each stage adds only its own change; stage 0 writes the awake start byte for byte),
   `BindTransportTest`, `LocalStartTest`.
 - **`tools/ladder.py state|0|4|5|6|7`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
@@ -1273,7 +1282,7 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   (Select's effects reversed in time) and Lock Screen (the silent clock entered and left); Select and Close / Back offer
   Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT off/on, Lock Screen Fade · Build ·
   Matrix · Encode · Glitch · Explode · The Batman · CRT off/on (`Transitions.effectsOf`), and every tier Melt · Wobble ·
-  Fire · Squeeze-pop · Shatter where the glasses report their DamageCaps bits (14; 14 and 16; 14 and 15; 14 and 17 — `Transitions.offered`,
+  Fire · Squeeze-pop · Shatter · Swarm · Dust · Hologram where the glasses report their DamageCaps bits (14; 14 and 16; 14 and 15; 14 and 17; 18 for the last three — `Transitions.offered`,
   the rows' and the pick's one gate), one picked at random among those checked at each act. **Melt, Wobble and Fire**
   (`Transitions.melt`, `wobble`, `fire`; `FIRMWARE.md` §12.12's examples): FLOW and BURN programs whose in half carries the out half's
   motion on (one curve split between the halves' tables, one profile or ragged edge per act from its seed), the out
@@ -1288,7 +1297,18 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   — the out half lights the cracks band by band from the bottom and holds, nothing moving; the in half drops the bands
   from the bottom on a gravity table, the pieces drifting apart, each band's edges at the crack level on its first moving step and at the edge level after it, the new screen
   coming up behind (one seed both halves: the same cuts); its stagger the same fractions of each half at every count
-  (modeled). Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
+  (modeled). **Swarm, Dust and Hologram** (`motion/TileActs.kt`, §13.12): one TILES segment a half, the two records made by one
+  function from one set of values, so the halves differ in their flags alone (Swarm's specks land as dots; its other form,
+  whose in half lands the new picture's own pieces, is `TileActs.SWARM_LANDS_AS`'s other value); Dust's Back and leaving
+  the clock turn the sweep and the wind. What they play is counted at the act (`motion/TilePick.kt`, no shell in it) from
+  four pictures — each lens's panel as the compositor believes it (`Compositor.expectedLens`) and the arriving frame under
+  the plane map (`Compositor.arrivingLens`): the lit tiles and the specks of each half's fullest step on the fuller lens,
+  from them the step's time (modeled; the longer half's, each at the rate of what it draws) and the frames. The first of
+  4 × 4, 8 × 4 and 8 × 8 that keeps the 80 % share and 19 frames at the tier's length under `Auto` plays, else the one inside
+  the share with the most frames, the finer on a tie; `sb` is the count and an eighth more, inside the share. The two bars'
+  rows and what a notice box covers are not painted yet: they count as lit in `sb` and not in the step's time. The act's
+  `owed:` line says the grid, the counts, `sb`, the step, the share and how long the pick took; a screen past the share
+  leaves the effect out of the act's pick, saying why. `TileActsTest`, `TileActsShellTest`. Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
   in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
   (slot 3, `after` 2; OWN + LAND, drawn from the shadow). Every flush from the out PLAY to the end is held by both
   owners, so it plays in full. **The end rule** (TR1, 0.84): RIGHT's in-half body ends it; else the phone CLOSEs both
@@ -1367,7 +1387,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   (`ListForm.STRIP_WINDOWS`, no press), laid downward into the space the map gives it. **Resident lists**
   (`shell/ResidentRows.kt`, `Shell.WindowListBind`): the window lists staged since the session's start stay
   between the end of Main's staging and the wheel's block; a return to one writes nothing — it is offered as it
-  stands once counted, a row changed while away written in place; a new list takes the highest gap or evicts the
+  stands once counted; where a row on screen changed while it was away, or its pans are another motion's, it is offered
+  once that row is written and the pans re-made (`WindowListBind.returned`, `ListBinding.hold`; `ListReturnShellTest`); a new list takes the highest gap or evicts the
   fewest, never the one used last and never one whose motion may still draw (`ResidentRows.place`); a stage-lane
   write that meets a list whose report said it drew waits for RIGHT's 114 body, the slot's next fire or the ack of a
   flush sent with no burst open (`ResidentRows.holds`); after a session start the lists are staged again behind Main,
@@ -1381,7 +1402,7 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   budget term) on a build reporting bit 12 (`GlassFirmwareSim.FEATURE_ROWS`); `Version2MotionTest` rebuilds every v6
   ship vector's row records through the DSL. `RowRecordsTest`, `RowsDslTest`, `RowsSimTest`, `MainTextRowsTest`,
   `MainTextRowsShellTest`, `MainFinalLayoutTest`, `WindowRowsTest`, `WindowRowsShellTest`, `ResidentRowsTest`,
-  `ResidentListsShellTest`, `ShipRowsTest` (with `ShipRowsListTest`, `ShipRowsRingTest`, `ShipRowsResidentTest`),
+  `ResidentListsShellTest`, `ListReturnShellTest`, `RowPaceShellTest`, `ShipRowsTest` (with `ShipRowsListTest`, `ShipRowsRingTest`, `ShipRowsResidentTest`),
   `--local-check`'s and `--motion-check`'s stage-6 cases, the `v6-ship-*` vectors.
 - **A window's scrolled document** (S2–S5; `FIRMWARE.md` §7.11 "A document", §8.9 "A document on text rows";
   `WindowView.DocView`, `Shell.WindowListBind`, `ListStaging`): at stage 6, where text rows are in force, a document
@@ -1431,8 +1452,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
 - **§13's TILES, modeled** (AK3a, AK3b; DamageCaps bit 18, `FIRMWARE.md` §13.3–§13.7): the model (`sim/TilesSim.kt` with
   `MotionSim`: the tile record's walk, the grid, each lens's mask — cleared at every release point and at boot — the
   schedule, the tile pass and the specks with §13.2's sine table; verb 9 on bit 18 alone, OWN only, in place; `DamageMsg.FEATURE_TILES`) and the DSL
-  (`Motion.tiles`, `Motion.TileRecord`). Its streak, overlay and bolt column need bit 19 (the next entry; 5 without). No program names TILES; its inputs (`v7-tiles-*`, `v7-tl-*`) are filled by the fork's
-  bit-18 host build and committed; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesSpecksTest`, `TilesDslTest`.
+  (`Motion.tiles`, `Motion.TileRecord`). Its streak, overlay and bolt column need bit 19 (the next entry; 5 without). Swarm, Dust and Hologram (the transitions, above) name TILES, only where the session reports bit 18; the engine's
+  inputs (`v7-tiles-*`, `v7-tl-order`, `v7-tl-budget`) and the three transitions' acts (`v7-tl-acts-*`, thirteen files) are filled by the fork's bit-18 host build and committed; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesSpecksTest`, `TilesDslTest`.
 - **§13's LINES, modeled** (DamageCaps bit 19, `FIRMWARE.md` §13.2, §13.5, §13.7, §13.8): the model (`sim/LinesSim.kt`: the
   anti-aliased line with its visit budget, MESH and BOLT, their records' walk and values; verb 10 on bit 19 alone, in any
   version-2 program, never over an in-place track; `DamageMsg.FEATURE_LINES`) and, with bit 18, TILES' streak, overlay and bolt
@@ -1441,6 +1462,14 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   names it. Its vectors (`v7-lines-*`, `v7-tiles-overlay`, `v7-tl-order-c5t`) are filled by the fork's host builds; the fuzz
   draws it under `--c5l`.
   `LinesSimTest`, `LinesDslTest`, `TilesLinesTest` (against `LinesOracle`, a second reading of the text).
+- **ROWS' `scale`, modeled** (DamageCaps bit 25 with bit 12, `FIRMWARE.md` §8.5, §8.7): one plain text row drawn at a height
+  from 0 to its table's pitch and held at the box's top, centre or bottom. The model: `EffectsSim.rowScaled`, whose writer
+  takes its row map as a parameter, `scaleFieldsWhy` (5) and `scaleRangeWhy` (12), which the DSL's refusals use too,
+  `scaleCost`; `DamageMsg.FEATURE_ROWS_SCALE`. The DSL: `rows(scale = Motion.RowScale(from, to, anchor))`; a height takes no
+  parameter there. The term is equal in the model, the DSL and `make_vectors.py`. No program names it: Crush on text rows
+  (§8.9) is not built, and `ListStaging.paintRows`, the phone's own END painter, draws the unscaled row. Its vectors
+  (`v7-rows-scale*`) are filled by the fork's host build; the fuzz draws it under `--c5r`. `RowScaleSimTest`, `RowScaleDslTest` (against `RowScaleOracle`, a second
+  reading of the text).
 - **`Trails`** (DamageCaps bit 20, `FIRMWARE.md` §14.2, §14.9, §14.11; the Scroll tier's row, off by default): with
   the row on and the bit reported, a version-2 pan's level-0 tracks take the decay backdrop 0x22, so what a step
   leaves fades over the next steps; Matrix's whole-list track takes it and its rows and band none, and at depth 8 the

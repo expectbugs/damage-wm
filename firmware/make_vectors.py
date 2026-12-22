@@ -1787,6 +1787,9 @@ V7_TILES_SETS = [FEATURES_C5T]             # a v7 input that holds TILES (§13.3
 FEATURES_C5L = 0x1FFDFF                    # §13.10: 0x17fdff with bit 19 (LINES) — the set a build with both bits reports
 V7_LINES_SETS = [FEATURES_C5L]             # a v7 input that holds LINES (§13.8), or TILES with its streak, overlay or bolt column
 V7_NOLINES_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5, FEATURES_C5T]   # `-c5t`: the verbs refused on the builds without bit 19 (5)
+FEATURES_ROWSCALE = 0x61FFDFF              # §8.10: 0x1ffdff with bits 25 (ROWS' scale) and 26 (BEATS) — the first build that reports them
+V7_SCALE_SETS = [FEATURES_ROWSCALE]        # a v7 input that holds ROWS' scale (§8.5): the build with bit 25
+V7_NOSCALE_SETS = V7_NOLINES_SETS + [FEATURES_C5L]   # `v7-rows-scale-c5f`: opt bit 0 on the builds without bit 25 (5)
 FEATURES_NX = 0x61FFDFF                    # §8.7, §8.10: 0x1ffdff with bit 25 (`scale`) and bit 26 (BEATS) — the next image's word
 V8_SETS = [FEATURES_NX]                    # §8.10: a v8 input (BEATS, §8.6) lists the word of the first build that holds it alone
 V8_NONE_SETS = [FEATURES_C4] + V7_SETS + [FEATURES_C5T, FEATURES_C5L]   # `v8-beats-none`: the builds with bit 13 (it arms flag bit 7) and without bit 26
@@ -2858,12 +2861,13 @@ def rows_term(buf, s, Wa, Ha, memo):
     over its codes other than 0 and 32 of 16·Lg + 10·g + 64 (Lg the longest RLE, g the largest w·h among the code's glyph
     and, with role 1 or 2 and N ≥ 1, the alphabet's codes' in the RUN's font), PIECE 16·L + 10·w·h + 64, FILL
     min(w, Wa)·min(h, Ha) + 64. Roles change no term. With opt bit 3 (box) each such code adds min(max(adv, 0), Wa)·
-    min(h, Ha) + 372, h the row record's."""
+    min(h, Ha) + 372, h the row record's; with opt bit 0 (scale) the row adds 64 + 4·min(P, Ha), P the table's pitch."""
     alpha = [x for x in rows_noise(buf, s) if x != 32]
     box = s["opt"] & 8
     total = 0
     for _, rec in rows_named(buf, s):
         total += 64
+        if s["opt"] & 1: total += 64 + 4 * min(sx16(buf, s["src"] * 4 + 2), Ha)
         h = buf[rec + 3]
         for it in row_items(buf, rec):
             if it[0] == 1:
@@ -5198,7 +5202,8 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False, nx=False):
             fall = vec["name"].startswith(("v7-fall", "v7-order-fall", "v7-budget-fall"))
             tiles = vec["name"].startswith(("v7-tiles", "v7-tl-"))
             lines = vec["name"].startswith(("v7-lines-", "v7-tiles-overlay"))   # §13.8: LINES, and TILES with its bit-19 pieces
-            want = (V7_LINES_SETS if lines else V7_NOLINES_SETS if tiles and vec["name"].endswith("-c5t") else V7_SETS if tiles and vec["name"].endswith("-c5f") else V7_TILES_SETS if tiles else V7_NOFALL_SETS if fall and vec["name"].endswith("-c5d") else V7_FALL_SETS if fall
+            scale = vec["name"].startswith("v7-rows-scale")                     # §8.5's scale
+            want = (V7_NOSCALE_SETS if scale and vec["name"].endswith("-c5f") else V7_SCALE_SETS if scale else V7_LINES_SETS if lines else V7_NOLINES_SETS if tiles and vec["name"].endswith("-c5t") else V7_SETS if tiles and vec["name"].endswith("-c5f") else V7_TILES_SETS if tiles else V7_NOFALL_SETS if fall and vec["name"].endswith("-c5d") else V7_FALL_SETS if fall
                     else [FEATURES_C3, FEATURES_C4] if vec["name"].endswith("-c4") else [FEATURES_C3, FEATURES_C4, FEATURES_C5A] if vec["name"].endswith("-c5a")
                     else V7_SETS if vec["name"] == "v7-decay-order" else V7_DECAY_SETS if vec["name"].startswith("v7-decay")
                     else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget", "v7-table-close")) else V7_SETS)
@@ -5207,14 +5212,15 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False, nx=False):
             assert vec["features"] == (V8_NONE_SETS if vec["name"].endswith("-none") else V8_SETS) and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c4:
             assert vec["features"] == [FEATURES_C4] + V7_SETS and vec["panel"] is True, f"{vec['name']}: features or panel"
-            for i, j in vec.get("same", []):            # §8.10 v6-rows-pic: two steps of this vector whose answers are equal
-                assert 0 <= i < j < len(vec["steps"]), f"{vec['name']}: same {i, j}"
         elif c3:
             assert vec["features"] == [FEATURES_C3, FEATURES_C4] + ([] if vec["name"] in NO_BIT14 else V7_SETS) and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c2:
             assert vec["features"] == [FEATURES_C2, FEATURES_C3, FEATURES_C4] + V7_SETS and vec["panel"] is True, f"{vec['name']}: features or panel"
             assert any("page" in op for op in vec["steps"][0]["ops"] + vec["steps"][1]["ops"]) or \
                 not any("input" in op for st in vec["steps"] for op in st["ops"]), f"{vec['name']}: no page op at its start"
+        if c4:
+            for i, j in vec.get("same", []):            # §8.10 v6-rows-pic: two steps of this vector whose answers are equal
+                assert 0 <= i < j < len(vec["steps"]), f"{vec['name']}: same {i, j}"
         last = None
         for si, st in enumerate(vec["steps"]):
             clock_set = False
@@ -5994,7 +6000,8 @@ def vectors_v7(kf, v5):
     ([0xdff, 0x3dff, 0xfdff]). §14's backdrop decay (0x22, bit 20) adds `v7-decay`, its fold pair and `v7-decay-budget`, which
     list the builds with bit 20 ([0x11fdff, 0x13fdff]), and `v7-decay-order`, refusals every build answers 5 (the v7 sets). §13's
     TILES (bit 18) adds `v7-tiles-*` and `v7-tl-*` ([0x17fdff]); LINES (bit 19) `v7-lines-*` and `v7-tiles-overlay` ([0x1ffdff]) and
-    `v7-tl-order-c5t`, the verbs refused on the builds without the bit. Every
+    `v7-tl-order-c5t`, the verbs refused on the builds without the bit. §8.5's scale (bit 25) adds `v7-rows-scale*` ([0x61ffdff],
+    `-c5f` the builds without the bit); its two files with steps that must answer alike carry `v6-rows-pic`'s "same" key. Every
     input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a`
     every step, `-b` folded). `v5` is vectors_v5's output (`v7-shrink-path` replays v5-shrink's inputs).
     AK1aF: every vector carries an "intent" key — one entry for each engine message (modes 26 and 27): its step and op,
@@ -7458,6 +7465,180 @@ def vectors_v7(kf, v5):
            [c.add(prog2(track(OA, BD_NONE, tl(8, c.add(r_))), fl=OWN)) for r_ in (sk(P=FLK, draw=DR_STREAK, slag=2, vb=900), sk(P=FLK, ov=o4), sk(P=FLK, sched=SC_BOLT, cx=4, cy=40, ov=o4))]
     s2, t = refused(ok, [play(0, P, p_, 0x7E70 + i) for i, p_ in enumerate(five)] + [bind_set(0, RING, TAP, 0, 0, 0, P, five[2])], 2000, codes=[5] * 7)
     vec("v7-tl-order-c5t", [arm(c)] + s2, feats=V7_NOLINES_SETS)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # §8.5's `scale` (DamageCaps bit 25): ROWS opt bit 0, one plain row at a height H(t) of its pitch P.
+    from copy import deepcopy
+    RS_SIZES = ((6, 10), (7, 12), (5, 9), (8, 11), (4, 8), (9, 13))
+    def rs_font(c, seed):
+        """Six glyph records and the font naming them in turn (code c → glyph (c − 32) mod 6), and their levels."""
+        lv = [pattern(w, h, seed + i) for i, (w, h) in enumerate(RS_SIZES)]
+        gs = [c.add(glyph(w, h, lv[i])) for i, (w, h) in enumerate(RS_SIZES)]
+        return c.add(font224([gs[k % 6] for k in range(224)])), lv
+    def rs_text(s_): return [(ord(ch), 4 if ch == " " else RS_SIZES[(ord(ch) - 32) % 6][0] + 1) for ch in s_]
+    def scaled(n, tab, w, an=0, m=1, opt=0, **kw): return rws(n, tab, m, opt=opt | 1, w0=w[0], w1=w[1], anchor=an, **kw)
+    OVER = [-700, 600, 2100, 4400, 4900, 4096]                              # below 0 at its first step and past 4,096 before its last
+
+    # v7-rows-scale — §8.5 "H(t) = w0 + (((w1 − w0)·E[t] + 2048) >> 12) ... drawn row o (0 ≤ o < H) stands at panel row Y_H + o and
+    # shows the box's row ρ(o) = ⌊(2o + 1)·P / (2H)⌋": the three anchors over an even and an odd pitch, rising and falling, H at 0, 1
+    # and P; an ease that leaves 0..4,096 with every H inside 0..P; RUNs, a PIECE and FILLs (one of level 0 over ink) in record order;
+    # ink above and below the box (rows −3..−1 and P and on: not drawn); a row partly outside the area on each of its sides and one
+    # that crosses it; a pitch of 101; a WAIT before a segment with w0 = 0 and its hold after the end (Crush's row by itself); RING,
+    # plain, and a row past a plain table's end (nothing); a per-lens track; a height from a parameter; opt bit 7 beside it; an OWN
+    # program. Then one play at every step and the same folded: "same" names each step both make.
+    c = Cache2(); fnt, _ = rs_font(c, 801); sd = seedp(c)
+    pc4, big4 = c.add(image2(14, 12, pattern(14, 12, 811))), c.add(image2(70, 90, runs_pattern(70, 90, 812)))
+    ra = c.add(rec_(-3, 26, fill_(0, 0, 90, 16, L=5), run_(fnt, 2, 1, rs_text("ABC DEF")), piece_(pc4, 60, 2, L=12), fill_(20, 4, 9, 5, L=0),
+                    run_(fnt, 80, -3, rs_text("BE"), L=9), fill_(100, 10, 30, 13, L=11)))      # rows −3..−1 and 17..22 lie outside a box of 16 or 17
+    rb = c.add(rec_(0, 14, run_(fnt, 0, 0, rs_text("CAFE")), fill_(3, 6, 40, 1, L=14)))
+    rc = c.add(rec_(0, 120, piece_(big4, 4, 6), fill_(90, 0, 8, 101, L=7), fill_(100, 100, 40, 1, L=13), run_(fnt, 80, 44, rs_text("DAB"))))
+    t16, t17, t101 = c.add(tab_([ra, rb], pitch=16)), c.add(tab_([ra, rb], pitch=17)), c.add(tab_([rc], pitch=101))
+    r17 = c.add(tab_([ra, rb], pitch=17, ring=True))
+    ov = dict(ease=TABLE, table=c.add(easing(OVER)))
+    A8 = rect(40, 100, 260, 60)
+    one = lambda *segs, area=A8, bd=3, fl=0: c.add(prog2(track(area, bd, *segs), fl=fl))
+    rise = one(scaled(9, t17, (0, 17), 2, x=50, y=120, ease=EASE_OUT))
+    good = [(one(scaled(8, t16, (0, 16), 0, x=50, y=120)), 8), (one(scaled(8, t16, (16, 0), 1, x=50, y=120)), 8), (one(scaled(8, t16, (1, 16), 2, x=50, y=120)), 8),
+            (one(scaled(8, t17, (17, 1), 0, x=50, y=120, lvl=(15, 4))), 8), (one(scaled(8, t17, (0, 17), 1, x=50, y=120, ease=EASE_OUT)), 8), (rise, 9),
+            (one(scaled(6, t17, (3, 14), 1, x=50, y=120, **ov)), 6),                                                            # 1 at E −700, 16 at 4,900
+            (one(scaled(5, t16, (16, 16), 2, x=50, y=120, dx=30, dy=-9)), 5), (one(scaled(5, t17, (1, 1), 1, x=50, y=120, dy=9)), 5),
+            (one(scaled(8, t17, (4, 17), 0, x=20, y=90, dx=40, dy=4), area=rect(40, 100, 90, 12)), 8),                       # cut on every side
+            (one(scaled(8, t17, (17, 5), 2, first=1, x=50, y=70, dy=90)), 8),                                                 # in at the top, out at the bottom
+            (one(scaled(7, t101, (0, 101), 1, x=60, y=300), area=rect(40, 290, 200, 120)), 7),
+            (one(scaled(7, t101, (90, 33), 2, x=60, y=-40), area=rect(40, 0, 200, 50)), 7),                                   # past the panel's top
+            (one(w2(3), scaled(5, t17, (0, 17), 0, x=50, y=120, ease=EASE_OUT), w2(2)), 10),
+            (one(scaled(4, t17, (0, 17), 1, x=50, y=120), scaled(4, t17, (17, 6), 1, x=50, y=120)), 8),                       # two in one track
+            (one(scaled(4, r17, (6, 17), 0, first=-1, x=50, y=120)), 4), (one(scaled(4, r17, (6, 17), 0, first=2, x=50, y=120)), 4),
+            (one(scaled(4, t17, (6, 17), 0, first=2, x=50, y=120)), 4),
+            (one(scaled(8, t17, (2, 17), 1, x=50, xR=62, y=120, dx=20, dxR=-20), area=(A8, rect(52, 100, 260, 60))), 8),
+            (one(scaled(6, t17, (9, 2), 0, x=50, y=120, pref0=pref(1, F_W0))), 6, (0, 17)), (one(scaled(6, t17, (0, 0), 2, x=50, y=120, pref0=pref(0, F_W0), pref1=pref(1, F_W1))), 6, (12, 0)),
+            (one(scaled(6, t17, (0, 17), 1, x=50, y=120, opt=0x80, seed=9)), 6), (one(scaled(6, t17, (0, 17), 2, x=50, y=120), bd=BD_NEW, fl=OWN), 6)]
+    st, t = plays(good, tag=0x7A00, seed=sd)
+    st = [arm(c)] + st
+    runs = []
+    for wk in (range(1, 9), (3, 7, 8)):
+        st += [step(tk(t), em(play(0, P, sd, 0x7A7E), still=SEED_WHY)), step(tk(t + 50), em(play(0, P, rise, 0x7A7F), 0, 1 + len(wk)))]
+        runs.append({k: len(st) + i for i, k in enumerate(wk)})
+        st += [step(tk(t + 50 + k * P), wake()) for k in wk]
+        t += 10 * P + 200
+    vec("v7-rows-scale", st, feats=V7_SCALE_SETS, same=[[runs[0][k], runs[1][k]] for k in runs[1]])
+
+    # v7-rows-scale-pic — §6.6's reading of §8.5's box: over a level-0 backdrop a scaled row is its box's P rows, painted here into one
+    # v2 record (each item in record order, ⌊s·L / 15⌋ for a source other than 0, a FILL L; rows outside 0..P − 1 left out), DRAWn with
+    # the same heights, anchor, ease, place and lvl(t). The keyframe again between two plays; "same" names each pair of steps.
+    c = Cache2(); fnt, lv = rs_font(c, 821)
+    pimg = pattern(9, 7, 831); prec = c.add(image2(9, 7, pimg))
+    BOXW = 70
+    R = [("F", 0, 1, 20, 9, 5), ("R", 1, 0, rs_text("ABC"), 15), ("P", 30, 9, 9), ("F", 4, 5, 9, 3, 0), ("R", 40, -4, rs_text("BD"), 13), ("F", 60, 10, 8, 14, 10)]
+    rrec = c.add(rec_(-4, 30, *[fill_(i[1], i[2], i[3], i[4], L=i[5]) if i[0] == "F" else run_(fnt, i[1], i[2], i[3], L=i[4]) if i[0] == "R"
+                                else piece_(prec, i[1], i[2], L=i[3]) for i in R]))
+    def box_picture(P_):
+        cv = [0] * (BOXW * P_)
+        def put(x_, y_, v_):
+            assert 0 <= x_ < BOXW
+            if 0 <= y_ < P_: cv[y_ * BOXW + x_] = v_
+        def ink(px, w_, h_, x0, y0, L):
+            for k in range(w_ * h_):
+                if px[k]: put(x0 + k % w_, y0 + k // w_, px[k] * L // 15)
+        for i in R:
+            if i[0] == "F":
+                for k in range(i[3] * i[4]): put(i[1] + k % i[3], i[2] + k // i[3], i[5])
+            elif i[0] == "P": ink(pimg, 9, 7, i[1], i[2], i[3])
+            else:
+                pen = i[1]
+                for cd, a_ in i[3]:
+                    if cd != 32: ink(lv[(cd - 32) % 6], *RS_SIZES[(cd - 32) % 6], pen, i[2], i[4])
+                    pen += a_
+        return cv
+    st, same, t = [arm(c)], [], 2000
+    for i, (P_, w_, an_, kw) in enumerate(((16, (1, 16), 0, dict(ease=EASE_OUT)), (16, (16, 3), 1, {}), (16, (5, 14), 2, dict(ease=TABLE, table=c.add(easing(OVER)), lvl=(12, 3))),
+                                           (17, (17, 1), 0, {}), (17, (2, 17), 1, dict(ease=EASE_OUT)), (17, (16, 7), 2, {}))):
+        at = {**dict(x=104, y=112, dx=6, dy=5, lvl=(15, 3)), **kw}
+        pic4, tb4 = c.add(image2(BOXW, P_, box_picture(P_))), c.add(tab_([rrec], pitch=P_))
+        for j, s_ in enumerate((d2(6, pic4, h0=w_[0], h1=w_[1], anchor=an_, **at), scaled(6, tb4, w_, an_, **at))):
+            p_ = c.add(prog2(track(rect(100, 100, 80, 40), 0, s_)))
+            st += [step(tk(t), msg(kf)), step(tk(t + 50), em(play(0, P, p_, 0x7A80 + 2 * i + j), 0, 6))] + [step(tk(t + 50 + k * P), wake()) for k in range(1, 7)]
+            t += 400
+        n_ = len(st)
+        same += [[n_ - 15 + k, n_ - 7 + k] for k in range(7)]
+    st[0] = arm(c)                                                          # the cache with every record of the pairs
+    vec("v7-rows-scale-pic", st, feats=V7_SCALE_SETS, same=same)
+
+    # v7-rows-scale-order — §8.5 "Its refusals, in order": (1) opt bit 0 on kinds 0 and 1; (2) beside opt bits 1–6; (3) role 1 and 2;
+    # (4) m 0, 2 and 33; (5) an anchor of 3 or with one of bits 2–7; (6) both heights 0 — each 5, a SET deciding them with every
+    # parameter 0; then the areas and `none` (2); then a pitch below 1 and a height outside 0..P at the first step, at the last, and
+    # between them, on both sides (12), a row that names nothing too; each of the first two before what follows it; a RETARGET (12).
+    c = Cache2(); fnt, _ = rs_font(c, 841); ok = okp(c)
+    al = c.add(alphabet(range(65, 71)))
+    rec4 = c.add(rec_(0, 14, run_(fnt, 2, 0, rs_text("ABC"))))
+    tb16 = c.add(tab_([rec4, rec4], pitch=16, alpha=al))
+    cells4 = c.add(cell_table([c.add(cell_list(al, 0, [cell(4, 4, 9, 13, fnt, 65, 66)]))])); rain4 = c.add(rain_rec(4, 2, 9, 13, fnt, al))
+    sg = lambda w_=(0, 16), an_=0, n=4, tab=None, **kw: scaled(n, tb16 if tab is None else tab, w_, an_, **{**dict(x=24, y=22), **kw})
+    p5 = lambda s_, **kw: c.add(prog2(track(kw.pop("area", rect(20, 20, 300, 60)), kw.pop("bd", 1), s_), bad=True, **kw))
+    shapes = [gly(4, CELLS, cells4, opt=1), gly(4, RAIN, rain4, opt=1)] + [sg(opt=1 << b_) for b_ in range(1, 7)] + \
+        [sg(role=1), sg(role=2), sg(role=1, opt=8), sg(role=1, noise=2), sg(m=0), sg(m=2), sg(m=33), sg(an_=3)] + [sg(an_=1 << b_) for b_ in range(2, 8)] + \
+        [sg((0, 0)), sg((0, 0), 1), sg(noise=1), sg(aux1=1 | 0x40), sg(tab=c.add(tab_([rec4], n=0)))]
+    ms = [(play(3, P, p5(s_), 0x7AA0 + i), 5) for i, s_ in enumerate(shapes)]
+    both = p5(sg((0, 0), pref0=pref(0, F_W0), pref1=pref(1, F_W1)))          # both heights from parameters: 5 at a SET, taken by a PLAY
+    ms += [(bind_set(0, RING, TAP, 0, 0, 0, P, both, [(0, 16), (0, 16)]), 5), (play(3, P, both, 0x7AC6), 5)]
+    off = rect(600, 20, 100, 60)
+    ms += [(play(3, P, p5(sg((0, 0)), area=off), 0x7AC7), 5), (play(3, P, p5(sg((0, 17)), area=off), 0x7AC8), 2), (play(3, P, p5(sg((0, 17)), bd=BD_NONE), 0x7AC9), 2)]
+    flat, neg = c.add(tab_([rec4], pitch=0, alpha=al)), c.add(tab_([rec4], pitch=-16, alpha=al))
+    ez = lambda *E: dict(n=len(E), ease=TABLE, table=c.add(easing(list(E))))
+    vals = [sg((0, 1), tab=flat), sg((1, 0), tab=neg), sg((0, 17)), sg((17, 0)), sg((17, 17)), sg((0, 0xFFFF)), sg((0xFFF0, 4)), sg((0x8000, 0x8000)),
+            sg((0, 16), **ez(2000, 4400, 4096)), sg((8, 4), **ez(-9000, 2000, 4096)), sg((4, 8), **ez(-5000, 2000, 4096)), sg((0, 16), **ez(-300, 2000, 4096)),
+            sg((0, 17), first=2), sg((0, 17), first=-1), sg((0, 1), first=5, tab=flat)]
+    ms += [(play(3, P, p5(s_), 0x7AD0 + i), 12) for i, s_ in enumerate(vals)]
+    ms += [(play(3, P, both, 0x7AE0, P=(17, 3)), 12), (play(3, P, both, 0x7AE1, P=(3, -1)), 12)]
+    st, t = refused(ok, [m_ for m_, _ in ms], 2000, tag=0x7B00, codes=[k_ for _, k_ in ms])
+    st += [step(tk(t), em(play(0, P, c.add(prog2(track(rect(20, 20, 300, 60), 1, sg((3, 16), 1, n=6)))), 0x7AE8), 0, 2)), step(tk(t + P), wake()),
+           step(tk(t + P + 5), em(retarget(0), 12)), step(tk(t + 2 * P), wake()),
+           step(tk(t + 300), em(play(0, P, both, 0x7AE9, P=(4, 16)), 0, 2)), step(tk(t + 300 + P), wake())]
+    vec("v7-rows-scale-order", [arm(c)] + st, feats=V7_SCALE_SETS)
+
+    # v7-rows-scale-c5f — §8.7 on the builds without bit 25: opt bit 0 with fields a bit-25 build takes, played and SET (5).
+    c = Cache2(); fnt, _ = rs_font(c, 851); ok = okp(c)
+    tb16 = c.add(tab_([c.add(rec_(0, 14, run_(fnt, 2, 0, rs_text("ABC"))))], pitch=16))
+    ps = [c.add(prog2(track(rect(20, 20, 300, 60), 1, scaled(4, tb16, w_, an_, x=24, y=22, opt=o_)))) for w_, an_, o_ in (((0, 16), 0, 0), ((16, 1), 1, 0), ((16, 16), 2, 0x80))]
+    ms = [play(3, P, p_, 0x7AF0 + i) for i, p_ in enumerate(ps)] + [bind_set(0, RING, TAP, 0, 0, 0, P, ps[0])]
+    st, t = refused(ok, ms, 2000, tag=0x7B80, codes=[5] * len(ms))
+    vec("v7-rows-scale-c5f", [arm(c)] + st, feats=V7_NOSCALE_SETS)
+
+    # v7-rows-scale-budget — §8.5 "the segment's row, when it names a record, adds 64 + 4·min(P, Ha) once, whatever the heights":
+    # programs of exactly 8,000,000 (taken), each beside one refused (12) — one unit over, a FILL one pixel wider, with P below the
+    # area's height and above it; 128 over, the same row at its whole pitch without the option and with it (the whole term); 1,808
+    # over, a scaled row past a plain table's end (nothing) and wrapped (the term and the row's items).
+    c = Cache2(); fnt, _ = rs_font(c, 861)
+    full = rect(0, 0, 640, 480)
+    G4 = c.add(rec_(0, 14, run_(fnt, 2, 0, rs_text("AB"))))
+    def capped(cc, fills, pitch, scale=True, second=None, reg=True):
+        r_ = cc.add(rec_(0, 255, run_(fnt, 2, 0, rs_text("ABC")), *[fill_(0, 0, w_, h_) for w_, h_ in fills]))
+        tb_ = cc.add(tab_([r_], pitch=pitch))
+        tr = [track(full, 0, scaled(4, tb_, (3, min(pitch, 480)), 1) if scale else rws(4, tb_, 1))]
+        if second is not None: tr.append(track(rect(20, 20, 300, 60), 1, scaled(4, second, (0, 16), first=1)))
+        return cc.add(prog2(*tr, reg=reg))
+    def at_cap(pitch, **kw):
+        cc = deepcopy(c)
+        fl_ = fillers(CAP - cost(cc.buf, capped(cc, [], pitch, reg=False, **kw)))
+        p_ = capped(c, fl_, pitch, **kw)
+        assert cost(c.buf, p_) == CAP, cost(c.buf, p_)
+        return p_, fl_
+    wider = lambda fl_: fl_[:-1] + [(fl_[-1][0] + 1, 1)]
+    pairs = []
+    for pitch in (16, 600):
+        p_, fl_ = at_cap(pitch); pairs.append((p_, capped(c, wider(fl_), pitch)))
+        assert cost(c.buf, pairs[-1][1]) == CAP + 1
+    p_, fl_ = at_cap(16, scale=False); pairs.append((p_, capped(c, fl_, 16)))
+    assert cost(c.buf, pairs[-1][1]) == CAP + 64 + 4 * 16
+    past, wrap = c.add(tab_([G4], pitch=16)), c.add(tab_([G4], pitch=16, ring=True))
+    p_, fl_ = at_cap(16, second=past); pairs.append((p_, capped(c, fl_, 16, second=wrap)))
+    assert cost(c.buf, pairs[-1][1]) > CAP
+    st, t = [arm(c)], 2000
+    for i, (a_, o_) in enumerate(pairs):
+        st += [step(tk(t), em(play(0, P, a_, 0x7BE0 + 2 * i), 0, 2)), step(tk(t + P), wake()),
+               step(tk(t + P + 5), em(play(0, P, o_, 0x7BE1 + 2 * i), 12)), step(tk(t + 2 * P), wake())]
+        t += 300
+    vec("v7-rows-scale-budget", st, feats=V7_SCALE_SETS)
     return v
 
 def vectors_v8(kf):

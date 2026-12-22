@@ -66,12 +66,17 @@ import wm.damage.core.wire.Pb
  *
  * §13.2, §13.8 on a build whose [lines] answers true (bit 19): LINES, verb 10, in any version-2 program — MESH and BOLT
  * ([LinesSim]), their records' walk, values and budget terms. Absolute and not in place. Without bit 19 verb 10 is 5.
+ *
+ * §8.5's `scale` on a build whose [rowScale] answers true (bit 25, with bit 12): ROWS opt bit 0, one plain row drawn at a
+ * height from w0 to w1 of the table's pitch and held at the segment's anchor ([EffectsSim.rowScaled]), its fields
+ * ([EffectsSim.scaleFieldsWhy]), heights ([EffectsSim.scaleRangeWhy]) and budget term. Without bit 25 opt bit 0 is 5.
  */
 class MotionSim(private val scaled: () -> Boolean = { false }, private val effects: () -> Boolean = { false },
                 private val rows: () -> Boolean = { false }, private val flow: () -> Boolean = { false },
                 private val squeeze: () -> Boolean = { false }, private val burn: () -> Boolean = { false },
                 private val decay: () -> Boolean = { false }, private val fall: () -> Boolean = { false },
-                private val tiles: () -> Boolean = { false }, private val lines: () -> Boolean = { false }) {
+                private val tiles: () -> Boolean = { false }, private val lines: () -> Boolean = { false },
+                private val rowScale: () -> Boolean = { false }) {
 
     /** Who walks a program (§7.2 "where a program may run"): a PLAY, a PLAY-AFTER and a RETARGET; the bound ones a SET,
      *  a fire, a COMMIT (no `self`, no OWN, no `new`, no in-place track). */
@@ -495,6 +500,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         val anchorOk = when {
             s.v2 && (s.verb == DRAW || s.verb == SHRINK) -> a and 3 != 3 && (a shr 2) and 3 != 3 && a and 0xF0 == 0
             s.verb == DRAW && scaled() -> a <= ANCHOR_BOTTOM
+            s.v2 && s.verb == GLYPHS && s.kind == GLYPH_ROWS -> true       // §8.5's anchor, decided with `scale`'s fields ([rowsFieldsOk])
             else -> a == 0
         }
         // §12.9: verb 7 is 5 without bit 14, verb 8 without bit 16; §13.9: verb 9 without bit 18, verb 10 without bit 19 (each
@@ -523,9 +529,11 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             // §13.8 (bit 19): kinds 0 MESH and 1 BOLT, opt bit 7 only
             LINES -> (s.kind == LinesSim.MESH || s.kind == LinesSim.BOLT) && s.opt and 0x7F == 0
             // §8.4 (C4): kind 2 ROWS on a bit-12 build only ("on a build without bit 12 kind 2 is 5, as on C3"); opt bit 7,
-            // and on kind 2 bit 3 `box` (§8.5: "on kinds 0 and 1 it stays 5"; its role is decided after substitution)
+            // and on kind 2 bit 3 `box` (§8.5: "on kinds 0 and 1 it stays 5"; its role is decided after substitution); on a
+            // bit-25 build also bit 0 `scale`, beside none of bits 1–6
             GLYPHS -> (s.kind == GLYPH_CELLS || s.kind == GLYPH_RAIN) && s.opt and 0x7F == 0 ||
-                s.kind == GLYPH_ROWS && rows() && s.opt and (0x7F and EffectsSim.ROWS_BOX.inv()) == 0
+                s.kind == GLYPH_ROWS && rows() && s.opt and (0x7F and EffectsSim.ROWS_BOX.inv()) == 0 ||
+                s.kind == GLYPH_ROWS && rows() && rowScale() && s.opt and 0x7F == EffectsSim.ROWS_SCALE
             else -> s.opt == 0                                 // FILL and WAIT use no opt bit
         }
     }
@@ -559,12 +567,15 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     }
 
     /** §8.4 (C4) a ROWS segment's fields after substitution (5): h1 bits 0–7 N, bits 8–15 zero, and with role 0 the whole
-     *  h1 0; aux1 bits 0–5 m (1..32), bits 8–9 the role (3: 5), bits 6–7 and 10–15 zero; w0, w1 and the anchor 0; §8.5
-     *  `box` (opt bit 3) with role 1 only ("with role 0 or 2 it is 5, decided with the role after substitution"). A SET
-     *  decides them with every parameter 0, so an aux1 from pref 17 has m = 0 there (5). */
+     *  h1 0; aux1 bits 0–5 m (1..32), bits 8–9 the role (3: 5), bits 6–7 and 10–15 zero; w0, w1 and the anchor 0 without
+     *  §8.5's `scale` (opt bit 0) and as [EffectsSim.scaleFieldsWhy] says with it; `box` (opt bit 3) with role 1 only ("with
+     *  role 0 or 2 it is 5, decided with the role after substitution"). A SET decides them with every parameter 0, so an aux1
+     *  from pref 17 has m = 0 there (5), and heights both from parameters are both 0 (5). */
     private fun rowsFieldsOk(s: Seg): Boolean {
         val role = (s.aux1 shr 8) and 3
-        return s.w0 == 0 && s.w1 == 0 && s.anchor == 0 && s.h1 and 0xFF00 == 0 && (role != 0 || s.h1 == 0) && role != 3 &&
+        val scaleOk = if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.w1 == 0 && s.anchor == 0
+                      else EffectsSim.scaleFieldsWhy(s.aux1 and ROWS_M, role, s.anchor, s.w0, s.w1) == null
+        return scaleOk && s.h1 and 0xFF00 == 0 && (role != 0 || s.h1 == 0) && role != 3 &&
             (s.aux1 and ROWS_M) in 1..32 && s.aux1 and 0xFCC0 == 0 && (s.opt and EffectsSim.ROWS_BOX == 0 || role == EffectsSim.ROLE_OUT)
     }
 
@@ -703,6 +714,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                         if (s.kind == GLYPH_CELLS && s.steps - s.cells!!.noise < 1) return false
                         // §8.4 (C4): with role 1 or 2, n − N ≥ 1 (12, as kind 0)
                         if (s.kind == GLYPH_ROWS && s.rows!!.role != 0 && s.steps - s.rows!!.noise < 1) return false
+                        // §8.5's `scale`: the pitch and every step's height (12), the row named or not
+                        if (s.kind == GLYPH_ROWS && s.opt and EffectsSim.ROWS_SCALE != 0 && EffectsSim.scaleRangeWhy(s.rows!!.pitch, s.w0, s.w1, s.e) != null) return false
                     }
                     else -> s.e = IntArray(s.steps + 1)
                 }
@@ -918,7 +931,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         // §13.9 (ruled: the track's 1,024 is §7.12's, counted once)
         TILES -> TilesSim.cost(s.tile!!, a, wa, ha)
         LINES -> s.lines!!.cost(LinesSim.VISIT)
-        else -> if (s.kind == GLYPH_ROWS) EffectsSim.rowsCost(s.rows!!, wa, ha, s.opt and EffectsSim.ROWS_BOX != 0) else s.cells?.let { l ->
+        else -> if (s.kind == GLYPH_ROWS) EffectsSim.rowsCost(s.rows!!, wa, ha, s.opt and EffectsSim.ROWS_BOX != 0) +
+            (if (s.opt and EffectsSim.ROWS_SCALE != 0) EffectsSim.scaleCost(s.rows!!, ha) else 0L) else s.cells?.let { l ->
             // CELLS: per cell its box (clipped by Wa, Ha) + 16·Lg + 10·g + 64 over the glyphs its old, new and the
             // alphabet's codes name in its font — codes 0 and 32 name no glyph for this sum
             l.cells.sumOf { cell ->
@@ -1311,7 +1325,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 GLYPHS -> when (s.kind) {
                     GLYPH_CELLS -> EffectsSim.cells(buf, stride, area, s.cells!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl)
                     GLYPH_RAIN -> EffectsSim.rain(buf, stride, shadow, area, s.rain!!, seed(o, s), j, v.e, v.x, v.y, v.lvl)
-                    else -> EffectsSim.rows(buf, stride, area, s.rows!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl, s.opt and EffectsSim.ROWS_BOX != 0)
+                    else -> if (s.opt and EffectsSim.ROWS_SCALE != 0) EffectsSim.rowScaled(buf, stride, area, s.rows!!, v.x, v.y, v.lvl, eased(s.w0, s.w1 - s.w0, v.e), s.anchor)
+                    else EffectsSim.rows(buf, stride, area, s.rows!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl, s.opt and EffectsSim.ROWS_BOX != 0)
                 }
             }
         }

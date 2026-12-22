@@ -14,15 +14,19 @@ simulator or the vectors.
 extension: DamageCaps, telemetry, flags, the presented notify, cache-keep, the self-test), §4 (Phase 2), §5 (C1), §6
 (C2) and §7 (C3) are built on both sides (the fork's C and the simulator, compared by §9's vectors); each section's
 header names its build's record in `HANDOFF.md`. §8.3–§8.12 are C4's contract (text rows and Global Pulse, written
-2026-11-30, built on both sides), and hold two additions for the next image: ROWS' `scale` (§8.5) and BEATS (§8.6);
-§8.1 and §8.2 are drafts, not in C4. §12–§14 (placed between §8 and §9) are the contract for the animations' three engine
+2026-11-30, built on both sides), and hold two additions for the next image: ROWS' `scale` (§8.5) and BEATS (§8.6),
+both modeled on the phone; §8.1 and §8.2 are drafts, not in C4. §12–§14 (placed between §8 and §9) are the contract for the
+animations' three engine
 families, written 2026-12-01: §12, reshaping, fire and shards, and §14's decay (bit 20) are built on both sides,
 flashed on both lenses with C4's on 2026-12-20 (features `0x13fdff`); §13, specks and lines (TILES and LINES), is built on
 both sides and not flashed; the rest of §14, the row effects, is `flap`, sparkle, sparks and drum (bits 21–24). These
-four and the next image's two additions are built on the fork's side alone, on the PC (`scale` and BEATS at its commit
-`a685b2c`, the four at `2004706`), and have not been flashed; Damage's model and encoders hold BEATS, which its phone
-does not send, and none of the others yet, which is all that a section's "not built" says of them. What the glasses run
-and which stage is armed: `REMINDER.md`. The boot count stays withdrawn (§11).
+four and the next image's two additions are built on the fork's side, on the PC (`scale` and BEATS at its commit
+`a685b2c`, the four at `2004706`), and have not been flashed. Damage holds `scale`'s model, its DSL and its
+vectors (filled by the fork's build), and no program the phone sends names it yet; it holds BEATS' encoder, its offline
+model, the transport's gates and its vectors (filled by the fork's build), and nothing the phone sends is a BEATS yet
+(the phone's chain is a later stage). Damage's model, encoders and phone do not hold the four yet, which is all that a
+section's "not built" says of them. What the glasses run and which stage is armed: `REMINDER.md`.
+The boot count stays withdrawn (§11).
 **Only the RIGHT lens can send** (`CLAIMS.md`): every reply and notify is
 RIGHT's; the left lens's state is inferred from the same writes. CACHE_KEEP stays unarmed (the atlas skip is the
 phone's bounded one, §3). A section marked *draft* may change until its phase's test stop passes; after that it
@@ -44,9 +48,10 @@ changes only with a contract-version bump.
   bit 11 the effects build, §7.9 — a C3 build reports `0xdff`, bit 9 still out; bit 12 text rows and bit 13 Pulse, §8.7
   — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze, 16 BURN and 17 the fall, §12.10, and bit 20 decay,
   §14.9: C4 with these five reports `0x13fdff` (flashed 2026-12-20); bits 18 TILES and 19 LINES, §13.10, built on branches of the fork
-  after it and modeled on the phone, `0x1ffdff` with both; built on the fork's side alone and not flashed (Status,
-  above): bits 25 ROWS' `scale` and 26 BEATS, §8.7 — `0x61ffdff` with these two on that word — and bits 21 `flap`,
-  22 sparkle, 23 sparks and 24 drum, §14.9 — a build with every one reports `0x7fffdff`). A response without
+  after it and modeled on the phone, `0x1ffdff` with both; bits 25 ROWS' `scale` and 26 BEATS, §8.7, built on the
+  fork's side, modeled on the phone and not flashed, `0x61ffdff` with both on that word; built on the fork's side alone
+  and not flashed (Status, above): bits 21 `flap`, 22 sparkle, 23 sparks and 24 drum, §14.9 — a build
+  with every one reports `0x7fffdff`). A response without
   field 110 is upstream g2flash. Nothing is ever gated on a token that could be dropped for space
   (the `img576` lesson): the field is a few bytes and has its own number.
 - Contract versions are integers. A bump means an existing op changed shape or meaning; adding an
@@ -763,12 +768,14 @@ on both lenses (the meeting's row 11).
   FLAGS_SET at its first send after its session check, so a call whose session has ended records nothing (R6 B6-3).
   The hold-back is decided at a start, before op 5, and blames the ladder only if the last start armed some of it
   (otherwise §10's rule decides): RIGHT's reset within `HOLD_BACK_MS` (120 s) of the last arming, or — while a rung is
-  armed — a reboot-like link end of LEFT (not one the phone made) in that window after the last arming (R5 B-S1),
-  drops one stage and keeps the rest, said as a `keeper` note and a `holdback` fault with its reason. The start reads
-  each end once (R6 B6-2), and one LEFT end holds back once. A reset seen only by the arming's own read drops one
+  armed — a reboot-like link end of LEFT (not one the phone made) in that window after the last arming (R5 B-S1) that is
+  under 60 s old at the start (60 s or more is an absence, §6.8, and drops nothing), drops one stage and keeps the rest,
+  said as a `keeper` note and a `holdback` fault with its reason. What drops is the STORED stage where 1–3 is stored, and
+  on a build without bit 10 whatever is stored; on a bit-10 build with 4–7 stored it is §6.8's. The start reads each end
+  once (R6 B6-2), and one LEFT end holds back once. A reset seen only by the arming's own read drops one
   stage, and that session arms nothing. Each start re-arms and re-stamps, so the window runs from the last
-  reconnect: a link that drops twice inside two minutes costs a stage each time, down to 0, each said, and a plain
-  radio drop of LEFT reads like a restart — the feel session reads LEFT's end reasons before taking a drop for a lens
+  reconnect: a link that drops twice inside two minutes costs a stage each time, down to 0, each said, and a short
+  radio drop of LEFT (back within 60 s) reads like a restart — the feel session reads LEFT's end reasons before taking a drop for a lens
   restart (focused read B). A LEFT end that comes with a reboot-like end of RIGHT and no RIGHT reset counts as LEFT's
   restart; whether it should count as a radio drop instead is left for the glasses to show after the flash (R6 B6-4).
 - **Reasons:** 14 the engine's busy word not claimed (§4) · 15 the op's own flag not armed (ENGINE for 26, ZWRITE for
@@ -1458,9 +1465,12 @@ is stated there.
   the phone holds them, never past its writing over them; a staged row merely older than the window's truth is not a
   reason to discard: the phone's END for the fire is taken from its own copy of the staged records (P10), the answer is
   a COMMIT, and the ordinary repaint brings the changed cell; a report naming a staging the phone no longer holds is the
-  only discard keeping rows current causes (`snapback cause=restaged`). The re-staging is paced: one row per 5 s in
-  all, the row owed longest first, only while the list's window is in front, no burst is open and nothing is in
-  flight; **Main's base staging** — the atlas first, then its records, counted — **goes while BIND is in force and Main is
+  only discard keeping rows current causes (`snapback cause=restaged`). The re-staging is paced by the row: one is
+  written again no sooner than 5 s after its own last write, whatever the others do, the row owed longest first — so
+  a row that changes by itself takes its list off offer for one write in 5 s and no more, and a row changed once is
+  written at once; a row a return holds (§8.9 "A return") waits for no pace, as its list is off offer already — only while the list's window is in front, no burst is open and nothing is in flight (below ladder
+  stage 5, where only Main's list is bound, 5 s after the last write of any row); with another motion asked the pans
+  are re-made before a further row is written; **Main's base staging** — the atlas first, then its records, counted — **goes while BIND is in force and Main is
   in front, or behind the shell's own clock screen** (which always wakes to Main; never behind a window's exclusive
   screen, never asleep), painted for the layout the wake brings; **behind the clock the list stays unbound** — no
   SET, LIST or entry — and no row is re-staged there; the wake's first flush binds it by the return rule, so the
@@ -1692,14 +1702,41 @@ that `tools/journal_report.py` counts by cause):
   `holdback` fault ("local input held back until tomorrow's first start: a lens restarted at HH:MM while it was on;
   Settings · Local input re-arms it") — when, since the last session in which stage 4 was armed, it has seen **RIGHT's
   reset** (the `the glasses reset` note; the reset placed at now − uptime on the phone's clock) or **LEFT's
-  reboot-like link end** (not one the phone made), **and no `case` note with `in case 1` came between that arming and
-  the reset.** It is lifted at the first start after a `case` note with `in case 1` received after the hold-back was
+  reboot-like link end** (not one the phone made) **less than 60 s before that start, and no `case` note with `in case 1` came between the last arming
+  of ANY rung and the reset: a case-in excuses nothing once an arming followed it.** It is lifted at the first start after a `case` note with `in case 1` received after the hold-back was
   set (the evening case-in), or failing that at the first start on a later calendar day (04:00 local), or by the
-  Settings row `Local input · re-arm` on the glasses or `probe c1=4` by hand (the same act at a stored stage 4; at a stored 5 the row keeps the stage, §7.9). A reset that follows a case-in holds nothing back; a flash
-  restarts the glasses outside the case and holds stage 4 back for that day (or until the row). It costs one stage
-  (4 → 3), never more; stages 1–3 keep §5.8's rule. A plain radio drop of LEFT reads like a restart and costs local
-  input for the rest of that day (none in the five days of his journal, M). The overnight charge does not restart the
+  Settings row `Local input · re-arm` on the glasses or `probe c1=4` by hand (the same act at a stored stage 4; at a stored 5 the row keeps the stage, §7.9). A reset that follows a case-in, with no arming between, holds nothing back; a flash
+  restarts the glasses outside the case and holds stage 4 back for that day (or until the row). It arms
+  stage 3 and leaves the stored stage as it is; stages 1–3 keep §5.8's rule. The overnight charge does not restart the
   glasses (708 h of unbroken uptime across five nights, M): the day's first start re-arms stage 4 with no hand action.
+- **Under the hold-back a further restart lowers the stage ARMED, never the stored one.** By §5.8's window (within 120 s
+  after an arming that left stage 1–3): RIGHT's reset, or an end of LEFT's link under 60 s before the start, takes one
+  from what the last arming left — six restarts of LEFT, each 10 s after its arming, arm 3, 2, 1, 0, 0, 0 with a stored
+  7 — said as §5.8's hold-back is, with the stored stage named. Under one hold-back the stage never goes up: RIGHT's reset
+  first seen by the arming's own read of its first start, while the last arming is still the one from before it, leaves 3.
+  The end of LEFT that SET the hold-back arms 3; RIGHT's reset in the middle of an arming both sets it and takes the rung
+  it followed. The lowered stage is the phone's memory only, and belongs to this one hold-back: what lifts the hold-back
+  ends it, and a restart of the phone's process begins at 3 again. A restart weighed at the very start that would lift the hold-back is weighed first: that session arms the
+  lower stage, the next start lifts. A further end of LEFT that lowers nothing (an absence, or later than the 120 s) is
+  one `keeper` note at its start: the seconds, which of the two it was, the stage armed now, the stage stored.
+- **What still lowers a STORED 4–7** on a build with bit 10: RIGHT's reset within 120 s of an arming that left stage 1–3
+  while NO hold-back is in force — a start that ended between its first rung and BIND, the reset excused by a case-in that
+  came after that rung, or no BIND arming on record yet — by §5.8's rule (a stored 7 becomes 2 after ENGINE's rung); an uncaught error of the app (to 0); `probe c1=N`. An end of
+  LEFT's link never does. On a build without bit 10, §5.8's rule as it stands.
+- **An absence is not a restart.** LEFT cannot report its uptime, so its link's end says only that the lens MAY have
+  restarted: the note at the end says so (the hold-back is written then, so a restart of the phone's process does not
+  lose it), and the next start decides. A start 60 s or more after the end, with no reset of RIGHT, lifts it and arms the
+  stored stage; under 60 s it holds back. One `keeper` note says which, with the seconds. The 60 s (`LEFT_ABSENCE_MS`)
+  stands between two figures from the glass: a restarted lens in reach was back in about 9 s (`CLAIMS.md`, September's
+  link ends: 8.2–15.3 s; two at 35–38 s, where the first try failed), and four absences out of the phone's reach on 2026-12-20 and 12-21 took
+  180 s to 19 min from the end to the start. They are counted on a clock that no wall-clock step moves and that runs on
+  while the phone sleeps, from the FIRST end since a start last weighed one. RIGHT's reset is certain: it holds back
+  however long the absence was. Two limits: a drop of LEFT under 60 s still reads as a restart; and a real restart of LEFT
+  alone whose start comes 60 s later or more is armed again, and is held back only when it comes again within reach. A
+  fault that restarts LEFT alone at every start BEFORE BIND goes out is held back at the second start and stepped down
+  after it, whatever case-in came before the first: every start's rungs follow that case-in. (Not while the record holds
+  no BIND arming at all: nothing is held back then, and the way back is `probe c1=0`, `tools/ladder.py 0`.)
+  Where the phone's process ended during the absence, the hold-back stands until one of its lifts.
 
 ### 6.9 What waits on C1's measured numbers
 
@@ -1916,7 +1953,7 @@ case-in (the journal; the calendar fallback covers a miss) · COMMIT CRCs equal 
 | phone: the table repair (§6.7): the objects owed a re-send; per bound list, whether a scroll 115 was handled since the last SETTLE sent | the owed objects at the batch that carries them; the per-list mark at each SETTLE sent; all at a session start | a re-send that does not land: the next evidence re-sends again; refused: P1's paths | list (the scroll entries), entry (SET, CLEAR); a stale LIST is the riding LIST's (P9); a scroll's fields 10–14 are evidence only on outcome drew (a fire refused 19 is none, C3 X3M0) | the reader thread hands the evidence over in order (P2); the shell's loop composes the re-sends after the batch's drawing subs and skips one whose object the batch already carries | once per 115 or unreported stock message | P1's re-sends (the refusal record naming 27 or a batch dropped whole, the refused flush); the cover's CLEAR and the return's SET; P3's and the tap rule's tests, which name the evidence |
 | phone: the refusal records' gate (§6.7 P1, decisions BS.3): each message carrying a mode 26 with a sub-message after it, over the last two read spans and at least 4 s after it was written (A1); one latch against a standing refusal, for records naming 26 and 27 | each session start, with the record's baseline; a message leaves the span at the first RIGHT record that finds two reads and 4 s passed since it was written; the latch clears at a read with the record unchanged | nothing waits; a repair that does not land takes P1's paths, and a new refusal at the next read meets the latch; the rules repair nothing at a read whose flags show BIND gone (A3) | the read count and the transport's clock; the record's (mode, reason, sequence) for "new" | written by the image writer, read by the notify thread, one lock; RIGHT's record only (LEFT cannot report) | once per record | P1's repair for 27 and its batch-14 re-send (not under the latch); B-S2's keyframe; the refused flush's re-send |
 | phone: batch order (26/27 after the drawing subs; a LIST before its slot's answer, D0) | — | a refused sub loses the present only | — | both lenses alike | — | every flush carrying COMMIT, DISCARD, SETTLE, SET, CLEAR or LIST; the LIST with shift 0 before every answer naming a list (LIST-RING on a ring list, §7.11) |
-| phone: the persisted stage, `Taps`, the last stage-4 arming, the last case-in, the hold-back | never by a restart of the process; the hold-back at its lifting | the record is written before the rung's first byte (R2 B-M1) | the restart reads: RIGHT's uptime, LEFT's end reasons | the transport | each end read once (R6 B6-2) | C1's stages 1–3 |
+| phone: the persisted stage, `Taps`, the last stage-4 arming, the last case-in, the hold-back; in memory, the stage armed under it | never by a restart of the process (the stage under it: then 3 again); the hold-back at its lifting, the stage under it with it | the record is written before the rung's first byte (R2 B-M1) | the restart reads: RIGHT's uptime, LEFT's end reasons and the time from that end to the start (60 s or more: an absence) | the transport | each end read once (R6 B6-2) | C1's stages 1–3 |
 | phone: unknown bound areas (P10); the batch's diff taken with COMMIT's END applied | the SETTLE that ends the burst | — | slot | mirror lock (C1's) | — | C1's unknown drawing areas; the per-slot answer's "no drawing sub meets the areas" |
 
 ### 6.12 Not in this contract
@@ -2622,8 +2659,8 @@ one-period wait; with this it is drawn a few ms late.
   phone draws at a bound document's staged edge sends an entering figure coarse, and the fill follows. A compose that
   sends it coarse does not compare the document's staged lines with what it drew (§8.9) — a return from Reader's
   actions level to a figure filling the view would otherwise drop the staging and stage it again whole — and the
-  fill's compose does, unless a notch's slide is under way when the fill's message runs: no compose follows then, and
-  the compare waits for the next compose of the content. Never
+  fill's compose does, unless a notch's slide is under way when the fill's message runs: no compose follows then, the
+  compare waits for the next compose of the content, and the document is on offer meanwhile, its pans the ones asked. Never
   with `Slide fill` = whole or a surface floating on the content; a figure not yet decoded keeps its frame.
 - **A window's list under a transition** (decisions DA (c) 1, DK 1, GC 1–3, 5): from the act to the run's end a
   window's list that has no counted staging is painted a row per idle turn (the atlas takes the characters its rows
@@ -2971,10 +3008,10 @@ C4 is the fork's build after C3 (Adam's go, 2026-11-30, `private/build087/decisi
 same pixels, fewer operations) and **Global Pulse** (mode 26 sub 9: the panel's brightness swelled or dipped on the
 beat, by the stock's own brightness call). §8.1 and §8.2 are drafts and are not in C4.
 
-Two additions for the next image are written here beside what they extend; both are **contract, not built**:
-**`scale`**, a ROWS option that draws one row squeezed in height (§8.5; DamageCaps bit 25), through which Crush plays on
-text rows (§8.9), and **BEATS**, a Pulse schedule with a time and a depth for each beat (§8.6; bit 26). §8.7–§8.12 hold
-their lines.
+Two additions for the next image are written here beside what they extend: **`scale`**, a ROWS option that draws one row
+squeezed in height (§8.5; DamageCaps bit 25; **modeled on the phone**, its vectors filled by the fork's build; not on the
+glasses), through which Crush plays on text rows (§8.9), and **BEATS**, a Pulse schedule with a time and a depth for
+each beat (§8.6; bit 26; **contract, not built**). §8.7–§8.12 hold their lines.
 
 ### 8.1 v2 firmware-owned chrome — *drafted, not in C4*
 
@@ -3025,7 +3062,7 @@ lvl1, h0 (the seed, §7.2), **h1** (bits 0–7 N, the noise steps; bits 8–15 z
 bits 8–9 the **role**: 0 plain, 1 out, 2 in, 3 → 5; bits 6–7 and 10–15 zero, 5); w0, w1 and every other field 0 (5);
 opt bit 7 (mix the tag) and bit 3 (**`box`**, §8.5) only — bit 3 is reserved for `box`, which F2 builds: a ROWS build
 without it refuses bit 3 with 5, as every other opt bit (opt bit 0, **`scale`**, takes w0, w1 and anchor as its fields
-on a build with bit 25: §8.5; contract, not built). With role 1 or 2, n − N ≥ 1 with n the segment's steps
+on a build with bit 25: §8.5; modeled on the phone). With role 1 or 2, n − N ≥ 1 with n the segment's steps
 after substitution (12, as kind 0).
 These are decided on the segment after substitution, as §7.2's rules: a SET decides them with every parameter 0 and
 walks no named record — so a segment whose aux1 comes from a parameter (pref 17) has m = 0 at a SET: 5 there.
@@ -3153,9 +3190,9 @@ glyph) high from the glyph's run y (`ScrollEffects.kt` 687–692); ROWS' is the 
 arriving letters sit under the same boxes (its masks: old and new code 32, fill 0, `ScrollEffects.kt` 691–692, 707),
 which role 2 does not draw.
 
-**`scale`** (segment opt bit 0; DamageCaps bit 25; contract, not built). The segment's one row is drawn squeezed in
-height. The scale is vertical only and never above 1; the row's columns, pens and levels do not change. The row table
-and the row record do not change either.
+**`scale`** (segment opt bit 0; DamageCaps bit 25; modeled on the phone, its vectors filled by the fork's build; not on the
+glasses). The segment's one row is drawn squeezed in height. The scale is vertical only and never above 1; the row's
+columns, pens and levels do not change. The row table and the row record do not change either.
 - **Where it may stand:** on a build with bits 12 and 25, a ROWS segment (kind 2) with role 0 and m = 1, in
   any program ROWS may stand in. Of the other opt
   bits only bit 7 may be set beside it, and it changes nothing (role 0 reads no seed).
@@ -3434,7 +3471,7 @@ table (start_k = ⌊k·period / 256⌋, one depth), so that a wake has one evalu
 - **Telemetry 42:** the last level this lens posted (0: none this boot); **43:** this lens's posts since boot (u32,
   wrapping). Both always sent on a bit-13 build, computed at the read without the word (a torn read costs one stale
   value); the record's compile-time bound grows by two two-byte-tag fields (`cfw_context.h` 229–231: 16..43).
-- **DamageCaps bit 25 (`scale`; contract, not built):** ROWS opt bit 0 with w0, w1 and anchor (§8.5); it needs bit 12
+- **DamageCaps bit 25 (`scale`; modeled on the phone):** ROWS opt bit 0 with w0, w1 and anchor (§8.5); it needs bit 12
   and no other bit. **Bit 26 (BEATS; contract, not built):** mode 26 sub 10 (§8.6); it needs bit 13 and no other bit.
   Neither has a flag bit, a telemetry field, a reason or a ladder stage of its own: `scale` is gated by EFFECTS and
   staged from stage 6, as ROWS; BEATS by flag bit 7 at stage 7, as PULSE, and below 7 the phone sends neither form. A
@@ -3473,7 +3510,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
 | the budget term, the designed pans (two rows tracks and the band, k rows above and below) | 0.33–1.06 M u, 4–13 % of the 8,000,000-u cap at 288–480 (I, with Lg 40–80 B and 8×16 glyphs); the term is 1,984–2,624 u a glyph against the 1,740 u (27.19 µs) a kind-0 cell measured — an upper bound, as §7.12 requires |
 | a Pulse post | the display task ≥ 1,000 µs busy (V) plus seven panel commands: ≈ 1.1 ms (I); ≤ 32 posts a second, ≤ 3.5 % of the display task at three swells a second (I); one post between two list steps adds ≈ 1.1 ms to that step, inside 352's Global margin of 2.3–4.5 ms (I); at 416 on the fit base Global's margin is 0.1 ms (`C4-spec.md` §1.1), so a post there folds a step — a stated cost (the length holds, frames give), no mechanism |
 | image | ROWS +3–6 KB, Pulse +0.5–1 KB (I), against 244,136 B of headroom on C3 (V, `TX-spec.md` §5.1) |
-| the next image's two additions (built on the fork's side alone, not flashed; I but where measured: the fork's PC build at `a685b2c`, not read on the glasses) | `scale`: 0.5–1 KB of code, no context byte, no cache byte beyond the pans. BEATS: 0.3–0.6 KB of code and, with its beat words in the context, 1,024 B a lens (§8.6); 1,020 B measured. The code of the two together: 2,528 B measured (0.8–1.6 KB modeled), 200,648 B of room left |
+| the next image's two additions (built on the fork's side, both modeled on the phone too; not flashed; I but where measured: the fork's PC build at `a685b2c`, not read on the glasses) | `scale`: 0.5–1 KB of code, no context byte, no cache byte beyond the pans. BEATS: 0.3–0.6 KB of code and, with its beat words in the context, 1,024 B a lens (§8.6); 1,020 B measured. The code of the two together: 2,528 B measured (0.8–1.6 KB modeled), 200,648 B of room left |
 | context a lens | ROWS +0–64 B (the walk's slots are kind 0's), Pulse ≈ 32 B (I), on 14,716 B (V) |
 | stacks | ROWS' paint at kind 0's depth with a frame no larger than kind 0's (`verify.py` step 7 pins it; telemetry 41 ≥ 132 on glass) — C4's own; the bound for ROWS' path on a later image is §14.13's; Pulse's call from the engine thread inside its 2 KiB stack's walked worst (step 7) |
 
@@ -3570,8 +3607,8 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   The fit (§7.12) prices a step's pictures: the PIECE record bytes of the visible + s lines with the most, at the walk's
   rate. Page staging (contract 2) goes on beside it, for the notches the phone draws (the
   staged edge, a rebase's withdrawal, a figure in view not yet decoded).
-- **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, one row
-  per 5 s in all, with no entry live; a data window's rows in another order are a new list. After the staging a band
+- **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, each row at
+  its own pace (P9; at a return at once), with no entry live; a data window's rows in another order are a new list. After the staging a band
   form is painted again only for a row whose row form changed or for the row under the cursor. A record past its room stages
   the list whole, once while that list stays in front, said; a later one keeps its staged record, and the phone
   repaints that row after a notch.
@@ -3618,9 +3655,18 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   map and is staged again when it is next in front. *What is resident:* every window's list staged since the session's
   start that has not left the map, each in one piece with its own face block; a holder in the map is a key, a byte range
   and its last use, and is placed by its need in bytes, so a holder need not be a list. *A return* to a resident list
-  writes nothing into the cache: its staging is offered as it stands once every record of it is counted (field 17), LIST
-  names it under a new mark, the entries are SET and the cursor is named by the batch's answer; its rows are painted
-  again in idle and one that changed while it was away is written in place (below). A list is found by its window, level
+  — from another list, Main, the clock or an adjust level — is compared by the act's own compose before it is offered.
+  Every row on screen as its record has it, and its pans the ones asked: nothing is written into the cache and its
+  staging is offered as it stands once every record of it is counted (field 17), LIST names it under a new mark, the
+  entries are SET and the cursor is named by the batch's answer; its other rows are painted again in idle and one that
+  changed is written in place (below). A row on screen that draws otherwise holds the list off offer until it is
+  written — at once, or as soon as its own last write is counted, with no pace (P9) — and pans of another motion than the
+  one asked until they are re-made and counted: the
+  notches until then are the phone's. Each such row is written once at most in a return, as it is at the write: a later
+  change goes at the row's pace with the list on offer. The hold ends with the last such write, a park, a drop or a new
+  staging; a write that is lost or counted short ends the staging, which is staged whole. A document is not away while it
+  stands in front in its own window and level, bound or not: the phone's notch off a line the glasses may not stage
+  offers it again with no compose, also where it was returned to with that line in view. A list is found by its window, level
   and model, and several lists can share one (Settings' categories, Files' folders of one depth): the resident keeps the
   title its window had while it was in front, and at a return under another title it is offered only after a compose
   has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew. A
@@ -3730,7 +3776,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   level at its base until then): no stretch begins inside a swell, and none starts its first swell less than 342 ticks
   after the last swell the phone started. Count 0 is sub 9's, sent where PULSE's is.
 - **MotionSim** models ROWS, the roles, the two-stage LUT and Pulse's levels from this text; the mirrors and the truth
-  oracle draw ROWS from it as every other verb. BEATS is modeled the same way; `scale` is to be, when it is built.
+  oracle draw ROWS from it as every other verb. `scale` and BEATS are modeled the same way.
 
 ### 8.10 Conformance vectors: the v6 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
@@ -3788,7 +3834,9 @@ key holds telemetry). A PULSE as a boot's first engine message makes the flags a
 `engnull` 1 or 2 it is refused 11 and changes no schedule (with 2 the flags it made are kept), and the next PULSE
 makes what is missing — a host pin, as a PLAY's (`host/test_damage_ext.py` 246–253); no vector key sees the thread.
 
-**The next image's files** (contract, not built). Each carries `[0x61ffdff]` alone, the word of the first build that
+**The next image's files.** `scale`'s five, `v7-rows-scale*`, are filled by the fork's build with features `0x61ffdff`, and
+its later build answers alike (measured on the PC's host harness, not on the glasses); BEATS' are contract, not written;
+the ship acts are not recorded. Each carries `[0x61ffdff]` alone, the word of the first build that
 holds its piece, but for the two refusal-only files, which list the words of the builds without the bit and are not run
 on a build with it. Later words join these lists, and the new word joins the earlier files', in a pass of its own, every
 expectation coming back byte-identical. They need no new harness op or key (`brightness` and `B` serve).
@@ -3803,12 +3851,12 @@ expectation coming back byte-identical. They need no new harness op or key (`bri
 | `v7-rows-scale-pic` | a scaled row beside the picture of the same row's box DRAWn with the same h0, h1 and anchor, at heights of 1 and more (§6.6): equal CRCs at every step, a `same` pair as `v6-rows-pic`'s |
 | `v7-rows-scale-order` | each refusal of §8.5's list, one a step, with its status; a row that names nothing with H above P (12) |
 | `v7-rows-scale-c5f` | refusal only: opt bit 0 with fields a bit-25 build takes, on the builds without the bit (5) |
-| `v7-rows-scale-budget` | the map's term with a sum of exactly 8,000,000 taken and one unit over refused (12) |
+| `v7-rows-scale-budget` | the map's term: four programs of exactly 8,000,000 taken, each beside one refused (12) — one unit over with P below the area's height, and with P above it; 128 over, the taken row at its whole pitch with the option on (the whole term); 1,808 over, the taken row past a plain table's end on a RING table instead (the term and that row's items) |
 | ship acts of Crush on text rows | a window's Crush at 352 and 480, down and up, with a wrap; inputs recorded from the shell |
 
 `v6-rows-fail`'s step with opt bit 0 has w0 = w1 = 0 and keeps its answer, 5, on a build with `scale` (§8.5's sixth
-refusal). The differential fuzz gains both under a new switch, every older switch's output byte-identical: random P,
-heights, anchors and eases, with `scale` at H = P equal to plain ROWS; beat lists at every limit, cut, long and
+refusal). The differential fuzz gains both, each under a switch of its own (`scale`'s: `fuzz_vectors.py --c5r`), every older
+switch's output byte-identical: random P, heights, anchors and eases, with `scale` at H = P equal to plain ROWS; beat lists at every limit, cut, long and
 mismatched with their count, and the two forms replacing each other. Host pins: the gate's failing branch under a BEATS,
 the torn read across the beat words, telemetry 42 and 43, and a BEATS as a boot's first engine message (it makes the
 thread).
@@ -3830,7 +3878,7 @@ thread).
 | **phone:** the face block | as the map | a lost append: the list that needs the glyph is not offered until proved | (face, code), session generation | loop only | — | the atlas, Matrix's noise font |
 | **phone:** a cache write over an open ROWS instance | as the map | held while it meets an open ROWS instance's read range (the whole interval); lost: re-sent by the stage check | (list, row, slot generation) | loop only | one read of what may still draw | Main's restage, the window list's re-stage |
 | **phone:** Pulse's stretch chain and the row | session start: nothing sent until the player plays with the row on, stage 7 in force and Brightness not `auto`; a process restart leaves the glasses' schedule to run its count (≤ 90 s, §8.6) | the next stretch re-sends | (track, stretch index); the last swell's start by the phone's clock alone (a whole swell's: no stretch begins inside one), kept across them (a stop pulls it back to its count 0's handling; a session start and a stretch not sent, to then) | the shell loop only | — | the bar's and Scope's chains and their end events (`MUSIC.md` §14.2) |
-| `scale`'s draw (contract, not built) | no state: a function of the segment, the table, the record and t; a close, a lapse or a keyframe leaves nothing of it | no wait | — | the display task under the engine word, as every ROWS step; each lens computes H and ρ alike | H once a step | §6.6's map (DRAW's height), Drum's row map (§14.7), the unscaled ROWS writer |
+| `scale`'s draw (modeled on the phone) | no state: a function of the segment, the table, the record and t; a close, a lapse or a keyframe leaves nothing of it | no wait | — | the display task under the engine word, as every ROWS step; each lens computes H and ρ alike | H once a step | §6.6's map (DRAW's height), Drum's row map (§14.7), the unscaled ROWS writer |
 | BEATS' words and the schedule's form (contract, not built) | as Pulse's schedule above: sub 9's count 0, every release point, a reset, a replacing schedule of either form; kept over a renewal, a page rebuild and a disarm | no firmware wait; a lost message is replaced whole by the next stretch's; a torn read is due again 32 ticks later | T0, signed differences; the end bound keeps the schedule inside one lease period; the form is written with the fields, so no read pairs one form's count with the other's words | writers: the handling (the ui_task, holding the word) and a release point's clear; one reader, the engine thread, which never takes the word; LEFT plays its own copy and cannot report | the fields and the words used, between the two reads of the generation; the stock byte and the gate once a wake | sub 9's handling, clear, wake and plan; the no-present and stale-mark exemptions; MotionSim's twin; the vector and fuzz generators; the hold-back |
 | **phone:** Crush in the pan slots, and its two ease tables (contract, not built) | the staging's own life; a session start stages again | a pan not acknowledged: the list's rule keeps the phone drawing, as for every pan | the staging's key, which gains what bit 25 changes: the slot's size | LEFT walks the same bytes | the bit once a staging, from the link's capabilities | every effect that plays on text rows, §14's four among them |
 | **phone:** what plays for Crush (contract, not built) | computed, not kept | — | the asked effect, the list's form, the bit in force | the shell loop only | once a build of the rows or the note | the journal's note, the Global row's words, the app row's default, the PC's page, Main's answer |
@@ -3860,7 +3908,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 `0x7fffdff`), backdrop 0x22 with the track
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage.
-**`scale` (§8.5) and BEATS (§8.6) take** (contract, not built): DamageCaps bits 25 and 26, ROWS opt bit 0 with the
+**`scale` (§8.5; modeled on the phone) and BEATS (§8.6; contract, not built) take:** DamageCaps bits 25 and 26, ROWS opt bit 0 with the
 segment's w0, w1 and anchor, mode-26 sub 10; no flag bit, telemetry field, reason or ladder stage. **Free after all of
 these:** DamageCaps bits 27 and up (bit 9 still out); ROWS opt bit 1; mode-26 subs 11 and up (6 and 7 as above).
 
@@ -4284,7 +4332,7 @@ build, and four v7 inputs list only the builds without a bit they answer otherwi
 bit 14, `v7-order-c5a` bit 16, `v7-order-fall-c5d` bit 17): every other list in `firmware/vectors/` names `0x13fdff`, and
 every one but the fall's (§12.7's model 3, `0x13fdff` alone) names `0x11fdff` (`ConformanceVectorTest` holds both). The `v7-acts-*` inputs are
 written by `V7ActsVectorsTest` in `core`'s tests (through `TransitionRehearsal` and `Transitions.build`), not by
-`make_vectors.py`. Each vector below is played at
+`make_vectors.py`; so are the `v7-tl-acts-*` inputs (§13.13), whose grid, steps and `sb` are the phone's pick over the two pictures. Each vector below is played at
 every step and, where it is in place, as a `"pair"` (two wake schedules, the same `P`).
 
 | vector | what it exercises |
@@ -4351,7 +4399,7 @@ exists, §7.1); rotating, tumbling or free-polygon shards; FLOW, BURN or model 3
 programs stay absolute); a RETARGET of any of them; a firmware curve table (every curve is the phone's, in the program's
 bytes); a flag bit, telemetry field, reason or ladder stage for §12.
 
-## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; TILES — bit 18's walk, grid, mask, schedule, tile pass and specks, §13.3–§13.7 — modeled on the phone, its inputs filled by the fork's bit-18 host build and committed; LINES — bit 19's line, MESH, BOLT, and TILES' streak, overlay and bolt column, §13.2, §13.5, §13.7, §13.8 — built on the fork and modeled on the phone; neither flashed)
+## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; TILES — bit 18's walk, grid, mask, schedule, tile pass and specks, §13.3–§13.7 — modeled on the phone, its inputs filled by the fork's bit-18 host build and committed, and named by three transitions, Swarm, Dust and Hologram; LINES — bit 19's line, MESH, BOLT, and TILES' streak, overlay and bolt column, §13.2, §13.5, §13.7, §13.8 — built on the fork and modeled on the phone; neither flashed)
 
 §13 is the contract for the second engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B2-spec.md` §2, §4, §5): Swarm, Dust, Hologram, Vector 3D, Hyperspace,
@@ -4666,7 +4714,8 @@ dots, / 204: 21,140, every tile's old speck and 1,940 more); LINES alone about 4
 of about 11,000 points with no visit.
 
 **The designed programs** (I; the larger half with LAND counted, full width; lit tiles from `ANIM-B2-spec.md` §2.9; at
-4 × 4, and where 4 × 4 passes 80 % of the cap at 8 × 4, else 8 × 8 — the phone's per-act pick, §13.11;
+4 × 4, and where 4 × 4 passes 80 % of the cap at 8 × 4, else 8 × 8 — by the share alone; the phone's per-act pick asks
+for 19 frames too and may play a coarser grid, §13.11;
 `private/build087/work-ac387/budget13.py` with the streak's and GLOW's terms, `work-ACF/acf.py`):
 
 | program | 352: median · p90 · book page | 480: median · p90 · book page |
@@ -4712,9 +4761,13 @@ larger (§7.12's chain rule).
   their ages, the overlay moves on, and new tiles land through the same motion.
 - **The bounds:** sb and vb (the tile record's, the overlay's and LINES' record's) are set at or above the largest count
   its model draws on either lens at any step; the model logs any step a bound would stop (none should).
-- **The per-act pick** (D28): the tile size and density from the panel mirror and the frame it writes, so that the term
-  keeps 20 % of the cap — 4 × 4, else 8 × 4, else 8 × 8 (a book page); an in half with OLD and NEW counts a tile lit in
-  both pictures twice (D35).
+- **The per-act pick** (D28): the tile size from the panel mirror and the frame it writes — the first of 4 × 4, 8 × 4
+  and 8 × 8 whose term keeps 20 % of the cap and whose act plays 19 frames at the tier's length under `Auto`
+  (`MOTION.md` §7); where none does both, of those that keep the 20 % the one that plays the most frames, the finer on a
+  tie. An in half with OLD and NEW counts a tile lit in both pictures twice (D35). An act that does not keep the 20 % even
+  on 8 × 8 leaves the effect out of its pick. `sb` is the count of the fullest step and an eighth more, where the term
+  holds it; what the phone has not painted yet when it counts (the bars' rows, what a notice box covers) is in `sb` as
+  fully lit and not in the step's time.
 - **Behind the standing text** (D28): a mesh needs a hole ahead of its projected radius (Vector 3D's radial schedule);
   a bolt needs its own channel lifted as the leader reaches it (Lightning's bolt column).
 - **Gates:** Swarm, Dust and Hologram need bit 18; Vector 3D, Hyperspace and Lightning bits 18 and 19; Arc bit 19; each
@@ -4831,7 +4884,7 @@ streak's and the bolt column's. Each is played at every step and, where it is in
 | `v7-tl-order-c5t` | verb 10 (MESH, BOLT; a PLAY and a SET) and TILES with the streak, an overlay and the bolt column, each well formed, on the builds without bit 19 (5; `[0xfdff, 0x1fdff, 0x11fdff, 0x13fdff, 0x3fdff, 0x17fdff]`) |
 | `v7-tl-order` | one refusal per reason in §13.9's order; verbs 9 and 10 on builds without their bits (5; verb 10: `v7-tiles-walk`); TILES at a SET, a fire, a COMMIT and without OWN (5); a later track over TILES and one waiting out its steps (12); each unused field (5). LINES' own: `v7-lines-order` |
 | `v7-tl-budget` | for each of bit 18's terms — the dot, the fragment, GLOW — a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (as `v7-budget`) |
-| `v7-tl-acts` | §13.12's six transitions, both halves at 352 and 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late, every step, LAND; Arc on Main's pan |
+| `v7-tl-acts` | §13.12's six transitions, both halves at 352 and 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late, every step, LAND, and Dust's Back at 352 on time (Swarm's, Dust's and Hologram's inputs are `V7ActsVectorsTest`'s, `0x17fdff` alone; Swarm's 352 pair over two sparse screens, so on 4 × 4 tiles); Arc on Main's pan |
 
 Damage's differential fuzz (`firmware/fuzz_vectors.py`) gains TILES (with its halves' equal parameters) under a new
 switch beside `--c5f` (`--c5t`), and LINES records (with TILES' streak, overlay and bolt column) under one of their own (`--c5l`) —
@@ -5375,8 +5428,9 @@ telemetry field, reason or ladder stage for §14.
   steps: a batch of exactly 153,718 B accepted, one byte more refused).
 - **v3 set (C1, 2026-11-15 → 17):** §5.10, with the counts at the build's end and the two fuzz sets.
 - **v4 set (C2):** §6.10. **v5 set (C3, contract 2026-11-19):** §7.13. **v6 set (C4, contract 2026-11-30):** §8.10.
-  **v7 set:** §12.13, §13.13, §14.11, and §8.10 for `scale` (contract, not built). **v8 set (BEATS; contract, not
-  built):** §8.10. Both harnesses have modelled **the framebuffer
+  **v7 set:** §12.13, §13.13, §14.11, and §8.10 for `scale` (filled by the fork's build with features
+  `0x61ffdff`; its later build answers alike). **v8 set (BEATS; contract, not built):** §8.10. Both harnesses have
+  modelled **the framebuffer
   beside the panel** since C1 (the host's `HOST_FB`, the simulator's `fb`); from C3 the in-place verbs read it, so its
   rules are the contract's: it starts at 153,600 zero bytes as the panel does, the copy hook writes it (the shadow,
   outside a job's owned rects, then the steps), a full refresh copies it to the panel and a partial one its hinted rows,
@@ -5740,3 +5794,8 @@ phone's keeper applies the hold-back rule before re-arming.
   §14.8 holds one order of refusals for `scale` and §14's four bits, whose vectors list `0x7fffdff` (§14.11). §14.13: one
   bound on ROWS' whole stack path, 1,000 B, in place of a limit a frame. §13.15 and §14.13: the measured figures of the
   build with TILES and LINES (PC build). §9 points to the v7 and v8 sets.
+- 2026-12-21 — §6.8 and §5.8 (phone rules): an absence is not a restart — an end of LEFT's link 60 s old or more at the
+  start, with no reset of RIGHT, holds nothing back; the note at the end says "may have restarted" and the start gives the
+  verdict; an end of LEFT never lowers a stored 4–7 on a build with bit 10; under a hold-back a further restart, RIGHT's
+  reset included, lowers the stage armed and not the stored one; a case-in excuses no reset once any rung was armed after
+  it (KPR-2).

@@ -711,7 +711,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        return C1_TOP_STAGE\n",
+    "        return heldStage(at)\n",
     "        return stage\n"
    ]
   ],
@@ -722,7 +722,7 @@
    "aResetDuringWearHoldsStage4BackAndSaysSoOnce_6_8",
    "aC2BuildAtStage4WritesStage3sStartPlusItsBindRung_6_2"
   ],
-  "note": "a hold-back in force arms stage 4 anyway [re-pointed at the 0.83 integration, part 2: C3: a held-back stage 4 or 5 arms C1_TOP_STAGE (3)]",
+  "note": "a hold-back in force arms stage 4 anyway [re-pointed at the 0.83 integration, part 2: C3: a held-back stage 4 or 5 arms C1_TOP_STAGE (3)] [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "DP1"
  },
  {
@@ -748,7 +748,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "if (ladderArmedStage >= BIND_STAGE && (resetAt != null || leftEnd != null)) {",
+    "if (ladderArmedStage >= BIND_STAGE && resetAt != null) {",
     "if (false) {"
    ]
   ],
@@ -758,7 +758,7 @@
   "expect": [
    "aResetSoonAfterTheArmingCostsOneStageAndKeepsTheStoredStage_6_8"
   ],
-  "note": "C1's 120-s rule lowers a stage-4 arming's stored stage [re-pointed at the 0.83 integration, part 2: C3: stage 4 or 5 (>= BIND_STAGE)]",
+  "note": "C1's 120-s rule lowers a stage-4 arming's stored stage [re-pointed at the 0.83 integration, part 2: C3: stage 4 or 5 (>= BIND_STAGE)] [re-pointed at KPR-2: an end of LEFT is no longer read on this line, the same intent]",
   "from": "DP1"
  },
  {
@@ -766,7 +766,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "if (r.caseInAt != null && r.caseInAt >= armed && r.caseInAt <= at) {",
+    "if (r.caseInAt != null && r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at) {",
     "if (r.caseInAt != null && false) {"
    ]
   ],
@@ -776,7 +776,7 @@
   "expect": [
    "aResetAfterACaseInHoldsNothingBack_6_8"
   ],
-  "note": "a reset after a case-in holds back",
+  "note": "a reset after a case-in holds back [re-pointed at KPR-2: the case-in is compared with the last arming of any rung, the same intent]",
   "from": "DP1"
  },
  {
@@ -1275,8 +1275,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (!listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)",
-    "        if (!listMotionMayDraw()) b.nextOwed(now)"
+    "        if (!pansFirst && !listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)",
+    "        if (!pansFirst && !listMotionMayDraw()) b.nextOwed(now)"
    ]
   ],
   "tests": [
@@ -1285,7 +1285,7 @@
   "expect": [
    "aBandFormChangedInABurstWaitsForItsSettleAndItsNotchIsStillCommitted_DI"
   ],
-  "note": "re-stages during a burst (its pin exists since the rules were merged: named by the lead after the sweep of 2026-11-19 showed this test fails under it) [re-targeted at the 0.83 integration: B082 added the motion gate beside the burst gate on this line] [MR-083: the pin re-made — it reads every STAGE flush since the change, not only the books; with this gate removed the first piece went before B, between A's motion end and B, where only this gate holds]",
+  "note": "re-stages during a burst (its pin exists since the rules were merged: named by the lead after the sweep of 2026-11-19 showed this test fails under it) [re-targeted at the 0.83 integration: B082 added the motion gate beside the burst gate on this line] [MR-083: the pin re-made — it reads every STAGE flush since the change, not only the books; with this gate removed the first piece went before B, between A's motion end and B, where only this gate holds] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "DM2"
  },
  {
@@ -2105,17 +2105,19 @@
   "file": "shell/ListBinding.kt",
   "edits": [
    [
-    "    fun nextOwed(nowMs: Long): Int? = if (nowMs < lastAnyWriteMs + RESTAGE_PACE_MS || patches.any { p -> !p.released } || reprogram != null) null",
-    "    fun nextOwed(nowMs: Long): Int? = if (patches.any { p -> !p.released } || reprogram != null) null"
+    "if (staging?.stage5 == true) rowWriteMs[row] else lastWriteMs",
+    "rowWriteMs[row]"
    ]
   ],
   "tests": [
-   "*MainBindTest.oneReStage*"
+   "*MainBindTest.belowStage5*",
+   "*RowPaceShellTest.belowStage5*"
   ],
   "expect": [
-   "oneReStagePerPaceInAllTheStalestFirst_AF8"
+   "belowStage5ARowWaitsForThePaceAfterTheLastWriteOfAny",
+   "belowStage5MainsRowsGoAPaceApartInAll_stage4"
   ],
-  "note": "AF.8: no pace in all [re-targeted at the 0.83 integration: K1-1 added `|| reprogram != null`]",
+  "note": "AF.8: no pace in all [re-targeted at the 0.83 integration: K1-1 added `|| reprogram != null`] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "FB"
  },
  {
@@ -3468,8 +3470,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (!listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }",
-    "        if (!listBindBurstOpen()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }"
+    "        if (!pansFirst && !listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let",
+    "        if (!pansFirst && !listBindBurstOpen()) b.nextOwed(now)?.let"
    ]
   ],
   "tests": [
@@ -3478,7 +3480,7 @@
   "expect": [
    "(no pin: since K4c a re-stage's first piece is also held by the stage lane's own rule (`stageHeld`: the motion of S may still draw from its ranges, §8.9) — the B082 test passes on that hold)"
   ],
-  "note": "B082 step 1, watched again on B083's pin (it now reads the lens: the piece lands while the wrap draws) — B083 fix stage (item 7): its pin rewritten over the per-packet link with the wrap's PLAY held back",
+  "note": "B082 step 1, watched again on B083's pin (it now reads the lens: the piece lands while the wrap draws) — B083 fix stage (item 7): its pin rewritten over the per-packet link with the wrap's PLAY held back [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "B082 (pin rewritten by the B083 fix stage)"
  },
  {
@@ -4787,8 +4789,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (listBehindClock()) return false\n        if (this === windowList)",
-    "        if (this === windowList)"
+    "        if (listBehindClock()) return false\n        // a list back",
+    "        // a list back"
    ]
   ],
   "tests": [
@@ -4797,7 +4799,7 @@
   "expect": [
    "aRowChangedBehindTheClockIsRestagedOnceAfterTheWake_BP"
   ],
-  "note": "decisions BP: no early return once counted behind the clock: a row's round-robin re-stage writes there [re-pointed by C4 K4c to its present text: the long list's move stands between]",
+  "note": "decisions BP: no early return once counted behind the clock: a row's round-robin re-stage writes there [re-pointed by C4 K4c to its present text: the long list's move stands between] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "B083-ms"
  },
  {
@@ -6532,7 +6534,7 @@
   "file": "shell/ShellTransitions.kt",
   "edits": [
    [
-    "    if (effect.glyphs && (!b.withinShare || maxOf(b.outCost, b.inCost) * 100 > wm.damage.core.motion.Motion.BUDGET_CAP * transitionShareForTest))",
+    "    if ((effect.glyphs || effect.tiles) && (!b.withinShare || maxOf(b.outCost, b.inCost) * 100 > wm.damage.core.motion.Motion.BUDGET_CAP * transitionShareForTest))",
     "    if (false)"
    ]
   ],
@@ -6542,7 +6544,7 @@
   "expect": [
    "eachPreconditionLeavesEncodeAndMatrixOutAndSaysWhy_DMT"
   ],
-  "note": "C3-DM-T: a half past the share played (lane row `pre-share`) [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "C3-DM-T: a half past the share played (lane row `pre-share`) [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "C3-DM-T"
  },
  {
@@ -6879,7 +6881,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        // armed; the stored stage stays and every lift restores it\n        return C1_TOP_STAGE",
+    "        // armed; the stored stage stays and every lift restores it\n        return heldStage(at)",
     "        // armed; the stored stage stays and every lift restores it\n        return minOf(stage, buildTop(caps)) - 1"
    ]
   ],
@@ -6890,7 +6892,7 @@
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9",
    "stage5AppendsTheEffectsRungOnABit11BuildAndArms4Elsewhere_7_9"
   ],
-  "note": "C3-X2D: D-1 unfixed: a stage-5 hold-back arms stage 4 (lane row `d1-holdback-4`)",
+  "note": "C3-X2D: D-1 unfixed: a stage-5 hold-back arms stage 4 (lane row `d1-holdback-4`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -6916,7 +6918,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "r.holdBackAt != null) C1_TOP_STAGE else r.stage }",
+    "r.holdBackAt != null) heldStage(r.holdBackAt) else r.stage }",
     "r.holdBackAt != null) r.stage - 1 else r.stage }"
    ]
   ],
@@ -6926,7 +6928,7 @@
   "expect": [
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9"
   ],
-  "note": "C3-X2D: D-1 class: effectiveStage a stage below the stored one (lane row `d1-effective`)",
+  "note": "C3-X2D: D-1 class: effectiveStage a stage below the stored one (lane row `d1-effective`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -6952,7 +6954,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "\"held back until tomorrow: stage 3 armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}\"",
+    "\"held back until tomorrow: stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}\"",
     "\"held back until tomorrow: ${r.holdBackWhy}\""
    ]
   ],
@@ -6963,7 +6965,7 @@
    "aResetDuringWearHoldsStage4BackAndSaysSoOnce_6_8",
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9"
   ],
-  "note": "C3-X2D: D-2 unfixed: the row's words (lane row `d2-row-words`)",
+  "note": "C3-X2D: D-2 unfixed: the row's words (lane row `d2-row-words`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -10787,8 +10789,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "b.withdrawnFor == null && !(transition != null && this === windowList && surface.offered == null)) b.list",
-    "b.withdrawnFor == null) b.list"
+    "(surface.offered != null || transition == null && ms.motion",
+    "(surface.offered != null || ms.motion"
    ]
   ],
   "tests": [
@@ -10799,7 +10801,7 @@
    "aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a",
    "theArrivingLevelIsWrittenUnderAHeldRunAndBoundOnlyAfterIt_LO1"
   ],
-  "note": "pin 11 / spec §5.3 (K1-2 stage 4a re-points it at the lift): the window list's whole lane runs under a transition — the new level laid out, written and SET inside the run (K1-2 stage 4i: re-pointed at pumpLane) [re-pointed at LO-1: the lane now writes under a path-effect run (decisions GC 1); what stays of the row's intent is no LIST or SET of list 1 inside the run — the offer held to the run's end (GC 2)]",
+  "note": "pin 11 / spec §5.3 (K1-2 stage 4a re-points it at the lift): the window list's whole lane runs under a transition — the new level laid out, written and SET inside the run (K1-2 stage 4i: re-pointed at pumpLane) [re-pointed at LO-1: the lane now writes under a path-effect run (decisions GC 1); what stays of the row's intent is no LIST or SET of list 1 inside the run — the offer held to the run's end (GC 2)] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K12S3a"
  },
  {
@@ -10991,8 +10993,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "                    if (!same) { differ++; listBind.differs(row) }",
-    "                    if (!same) { differ++ }"
+    "                    if (!same) { off += row; listBind.differs(row) }",
+    "                    if (!same) { off += row }"
    ]
   ],
   "tests": [
@@ -11001,7 +11003,7 @@
   "expect": [
    "aReorderOnScreenIsReStagedRowByRowWithTheMarkKept_K12S3b"
   ],
-  "note": "K1-2 stage 3b: the rows beside the band not compared — a reorder on screen found by the round-robin alone",
+  "note": "K1-2 stage 3b: the rows beside the band not compared — a reorder on screen found by the round-robin alone [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K12S3b"
  },
  {
@@ -14406,8 +14408,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "b.withdrawnFor == null && !(transition != null && this === windowList && surface.offered == null)) b.list",
-    "b.withdrawnFor == null && !(transition != null && this === windowList)) b.list"
+    "(surface.offered != null || transition == null && ms.motion == motionInForce())",
+    "(transition == null && ms.motion == motionInForce())"
    ]
   ],
   "tests": [
@@ -14416,7 +14418,7 @@
   "expect": [
    "aNotchInTheInHalfOfAnArrivalAtAKeptStagingIsRefused19AndAppliedAsToday_K12S4a"
   ],
-  "note": "LO-1 (decisions GC 2, GG 7): the offer gate also holds an offer standing at the act — a kept staging's SETs no longer ride the held frame, and a notch in the in half is not refused 19",
+  "note": "LO-1 (decisions GC 2, GG 7): the offer gate also holds an offer standing at the act — a kept staging's SETs no longer ride the held frame, and a notch in the in half is not refused 19 [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "LO-1F"
  },
  {
@@ -16339,8 +16341,8 @@
   "file": "shell/ShellTransitions.kt",
   "edits": [
    [
-    "if ((effect.glyphs || effect.resident) && pool.remove(effect))",
-    "if (effect.glyphs && pool.remove(effect))"
+    "if ((effect.glyphs || effect.resident || effect.tiles) && pool.remove(effect))",
+    "if ((effect.glyphs || effect.tiles) && pool.remove(effect))"
    ]
   ],
   "tests": [
@@ -16349,7 +16351,7 @@
   "expect": [
    "theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
   ],
-  "note": "A1 (ANIM-A spec §3): a Batman whose block is not counted leaves the act's pick with the reason and the tier's default plays; without the branch the act is refused and the screen lands at once [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "A1 (ANIM-A spec §3): a Batman whose block is not counted leaves the act's pick with the reason and the tier's default plays; without the branch the act is refused and the screen lands at once [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "A1"
  },
  {
@@ -17382,7 +17384,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left\n        // armed; the stored stage stays and every lift restores it\n        return C1_TOP_STAGE",
+    "        // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left\n        // armed; the stored stage stays and every lift restores it\n        return heldStage(at)",
     "        // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left\n        // armed; the stored stage stays and every lift restores it\n        return if (stage >= ROWS_STAGE) EFFECTS_STAGE else C1_TOP_STAGE"
    ]
   ],
@@ -17392,7 +17394,7 @@
   "expect": [
    "stage6SendsStage5sBytesAndArmsTextRowsOnlyOnABit12Build_8_7"
   ],
-  "note": "§8.7: a reset after stage 6 lands at stage 3, as 4 and 5 do (mutant: at 5)",
+  "note": "§8.7: a reset after stage 6 lands at stage 3, as 4 and 5 do (mutant: at 5) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "K3b"
  },
  {
@@ -18974,8 +18976,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if ((compared == 0 || differ > 0 || bandIs == false) && allChanged !== ms) {",
-    "if ((compared == 0 || differ > 0 && differ == compared) && allChanged !== ms) {"
+    "if ((compared == 0 || off.isNotEmpty() || bandIs == false) && allChanged !== ms) {",
+    "if ((compared == 0 || off.isNotEmpty() && off.size == compared) && allChanged !== ms) {"
    ]
   ],
   "tests": [
@@ -18984,7 +18986,7 @@
   "expect": [
    "aReturnUnderAnotherTitleIsNeverTheListThatWas_K4F"
   ],
-  "note": "item 1 (a-3): one row drawing otherwise is enough there [re-pointed by C4 K4d to its present text]",
+  "note": "item 1 (a-3): one row drawing otherwise is enough there [re-pointed by C4 K4d to its present text] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K4F"
  },
  {
@@ -19230,8 +19232,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if ((compared == 0 || differ > 0",
-    "if ((differ > 0"
+    "if ((compared == 0 || off.isNotEmpty()",
+    "if ((off.isNotEmpty()"
    ]
   ],
   "tests": [
@@ -19240,7 +19242,7 @@
   "expect": [
    "aReturnWithNothingToCompareIsStagedAnew_K4d"
   ],
-  "note": "pass 2, finding 3: a return with nothing to compare is staged anew",
+  "note": "pass 2, finding 3: a return with nothing to compare is staged anew [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K4d"
  },
  {
@@ -27907,8 +27909,12 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28; else -> 7.0 / 28 }",
-    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 22.0 / 28; Effect.SQUEEZEPOP -> 20.0 / 28; else -> 21.0 / 28 }"
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28\n",
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 22.0 / 28; Effect.SQUEEZEPOP -> 20.0 / 28\n"
+   ],
+   [
+    "else -> 7.0 / 28 }",
+    "else -> 21.0 / 28 }"
    ]
   ],
   "tests": [
@@ -27917,7 +27923,7 @@
   "expect": [
    "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
   ],
-  "note": "ANIM AK1b-2 part A: the out half takes the in half's share [re-pointed at AK1b-2 part B: Squeeze-pop's share in the line, the same intent] [re-pointed at ANIM AK2b: Shatter's share in the line, the same intent]",
+  "note": "ANIM AK1b-2 part A: the out half takes the in half's share [re-pointed at AK1b-2 part B: Squeeze-pop's share in the line, the same intent] [re-pointed at ANIM AK2b: Shatter's share in the line, the same intent] [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "ANIM-AK1b2a"
  },
  {
@@ -29007,8 +29013,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if (!same) { differ++; listBind.differs(s) }",
-    "if (!same) { differ++ }"
+    "if (!same) { off += s; listBind.differs(s) }",
+    "if (!same) { off += s }"
    ]
   ],
   "tests": [
@@ -29017,7 +29023,7 @@
   "expect": [
    "aChangedDocumentIsStagedAgainBeforeTheNextNotch_S2b"
   ],
-  "note": "FIRMWARE.md §8.9: a document's line in view that draws otherwise than its record is staged again in place before the next notch (not left to the round-robin)",
+  "note": "FIRMWARE.md §8.9: a document's line in view that draws otherwise than its record is staged again in place before the next notch (not left to the round-robin) [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "SCR-S2b"
  },
  {
@@ -29297,8 +29303,8 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "Effect.SQUEEZEPOP -> 8.0 / 28; ",
-    ""
+    "Effect.SQUEEZEPOP -> 8.0 / 28\n",
+    "\n"
    ]
   ],
   "tests": [
@@ -29307,7 +29313,7 @@
   "expect": [
    "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
   ],
-  "note": "ANIM AK1b-2 part B: Squeeze-pop's out half at Melt's share",
+  "note": "ANIM AK1b-2 part B: Squeeze-pop's out half at Melt's share [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "ANIM-AK1b2b"
  },
  {
@@ -29653,8 +29659,8 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_FALL);",
-    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW);"
+    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_FALL),",
+    "SHATTER(\"shatter\", \"Shatter\", DamageMsg.FEATURE_FLOW),"
    ]
   ],
   "tests": [
@@ -29665,7 +29671,7 @@
    "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2",
    "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
   ],
-  "note": "ANIM AK2b: Shatter offered without bit 17 (the rows at 0xdff | bit 14, the pick at 0x11fdff)",
+  "note": "ANIM AK2b: Shatter offered without bit 17 (the rows at 0xdff | bit 14, the pick at 0x11fdff) [re-pointed at ANIM AK3d: a TILES effect in the line, the same intent]",
   "from": "ANIM-AK2b"
  },
  {
@@ -30178,7 +30184,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            if (f.doc != null && docFillOwed) return\n",
+    "            if (f.doc != null && docFillOwed) { if (ms != null && cur.away) returned(ms, emptyList()); return }\n",
     ""
    ]
   ],
@@ -30189,7 +30195,7 @@
    "aReturnFromTheActionsLevelToAFigureFillingTheViewKeepsItsStaging_S3",
    "aReturnToAFigureFillingTheViewKeepsItsParkedStaging_S3"
   ],
-  "note": "FIRMWARE.md §7.11 \"A figure's coarse picture\": a compose that sends a document's figure coarse does not compare its staged lines (the fill's compose does) — else a return to a figure filling the view finds every line drawing otherwise and stages the document again whole",
+  "note": "FIRMWARE.md §7.11 \"A figure's coarse picture\": a compose that sends a document's figure coarse does not compare its staged lines (the fill's compose does) — else a return to a figure filling the view finds every line drawing otherwise and stages the document again whole [re-pointed at SEC-1 F1: the line it names moved, the same intent]",
   "from": "SCR-S3-F2"
  },
  {
@@ -31147,7 +31153,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            return if (v.model.lines !== id.model) \"${id.words()} shows a document of another model: its staging goes\" else null",
+    "            return if (here.model !== id.model) \"${id.words()} shows a document of another model: its staging goes\" else null",
     "            return \"${id.words()} shows a document of another model: its staging goes\""
    ]
   ],
@@ -31158,7 +31164,7 @@
   "expect": [
    "aFigureEndsTheStagedLines_S2a"
   ],
-  "note": "FIRMWARE.md §7.11: the same model keeps its staging while it is unbound (a figure's frame in view)",
+  "note": "FIRMWARE.md §7.11: the same model keeps its staging while it is unbound (a figure's frame in view) [re-pointed at SEC-1 F1: the line it names moved, the same intent]",
   "from": "SCR-S4b"
  },
  {
@@ -35677,5 +35683,3225 @@
   ],
   "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the branches drawn from the last to the first",
   "from": "ANIM-AK3c"
+ },
+ {
+  "id": "KPR2-absence-held-back",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "weighed && awayMs >= LEFT_ABSENCE_MS -> absenceSays(awayMs)",
+    "weighed && false -> absenceSays(awayMs)"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anAbsenceOfLeftHoldsNothingBack_6_8*",
+   "*BindTransportTest.aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8*",
+   "*BindTransportTest.aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftHoldsNothingBack_6_8",
+   "aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8",
+   "aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8"
+  ],
+  "note": "KPR-2: stage 4's hold-back: an absence of LEFT is held back as a restart (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-absence-boundary",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "weighed && awayMs >= LEFT_ABSENCE_MS",
+    "weighed && awayMs > LEFT_ABSENCE_MS"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anAbsenceOfLeftHoldsNothingBack_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftHoldsNothingBack_6_8"
+  ],
+  "note": "KPR-2: an end exactly 60 s old is held back",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-absence-short",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "LEFT_ABSENCE_MS = 60_000L",
+    "LEFT_ABSENCE_MS = 10_000L"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftUnder60SecondsOldHoldsBack_6_8*",
+   "*MotionTransportTest.aRestartOfLeftAloneAfterEachArmingStepsTheLadderDownToZero_BS1*"
+  ],
+  "expect": [
+   "anEndOfLeftUnder60SecondsOldHoldsBack_6_8",
+   "aRestartOfLeftAloneAfterEachArmingStepsTheLadderDownToZero_BS1"
+  ],
+  "note": "KPR-2: a restarted lens back after 15 or 20 s reads as an absence",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-absence-long",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "LEFT_ABSENCE_MS = 60_000L",
+    "LEFT_ABSENCE_MS = 200_000L"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anAbsenceOfLeftHoldsNothingBack_6_8*",
+   "*MotionTransportTest.anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftHoldsNothingBack_6_8",
+   "anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8"
+  ],
+  "note": "KPR-2: an absence of 180 s reads as a restart",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-any-hold-back-weighed",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "val weighed = end != null && end.atMs == at",
+    "val weighed = end != null"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.rightsResetHoldsBackHoweverLongLeftWasAway_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8",
+   "rightsResetHoldsBackHoweverLongLeftWasAway_6_8"
+  ],
+  "note": "KPR-2: a later absence lifts a hold-back an earlier start decided on, or RIGHT's",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-end-not-taken",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "leftEnd.also { leftEnd = null }",
+    "leftEnd"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftUnder60SecondsOldHoldsBack_6_8*",
+   "*MotionTransportTest.aLeftEndHoldsBackOnceWhenTheStartAfterItArmsNothing_R6_B65*"
+  ],
+  "expect": [
+   "anEndOfLeftUnder60SecondsOldHoldsBack_6_8",
+   "aLeftEndHoldsBackOnceWhenTheStartAfterItArmsNothing_R6_B65"
+  ],
+  "note": "KPR-2: the end stays to be weighed by every later start",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-second-end-counts",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (arm == Arm.LEFT && leftEnd == null) {",
+    "if (arm == Arm.LEFT) {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8*"
+  ],
+  "expect": [
+   "aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8"
+  ],
+  "note": "KPR-2: a second end in one absence starts the count again",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-wall-clock",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "elapsedMs() - end.elapsedMs",
+    "nowMs() - end.atMs"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8*"
+  ],
+  "expect": [
+   "aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8"
+  ],
+  "note": "KPR-2: the seconds LEFT was away read on the wall clock",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-hold-back-own-read",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "holdBackAt = if (left) at else nowMs()",
+    "holdBackAt = nowMs()"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8*"
+  ],
+  "expect": [
+   "aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8"
+  ],
+  "note": "KPR-2: the hold-back's time is a second read of the clock, so the start never knows it as the end's",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-right-not-over-left",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (r.holdBackAt != null && r.holdBackAt != synchronized(leaseLog) { leftEnd }?.atMs) return",
+    "if (r.holdBackAt != null) return"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetHoldsBackHoweverLongLeftWasAway_6_8*"
+  ],
+  "expect": [
+   "rightsResetHoldsBackHoweverLongLeftWasAway_6_8"
+  ],
+  "note": "KPR-2: RIGHT's reset leaves an unweighed end of LEFT in the record, and the absence lifts it",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-further-end-lowers",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "val held = if (bindJudges()) record.holdBackAt else null",
+    "val held: Long? = null"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8",
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8",
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: a further restart under a hold-back lowers the stored stage (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-c1-rule-above-stage3",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (ladderArmedStage !in 1..C1_TOP_STAGE ||",
+    "if (ladderArmedStage == 0 ||"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aStageSetByHandIsNotBlamedForTheEarlierArming_5_8*"
+  ],
+  "expect": [
+   "aStageSetByHandIsNotBlamedForTheEarlierArming_5_8"
+  ],
+  "note": "KPR-2 F1: stages 1-3's 120 s rule judges an end after a stage-7 arming",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-c1-absence-drops",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (awayMs < LEFT_ABSENCE_MS) return true",
+    "return true"
+   ]
+  ],
+  "tests": [
+   "*MotionTransportTest.anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8"
+  ],
+  "note": "KPR-2: stages 1-3: an absence of LEFT drops a stage (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-c1-absence-over-right",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "end?.takeIf { resetAt == null && leftEndDue(it, awayMs) }",
+    "end?.takeIf { leftEndDue(it, awayMs) }"
+   ]
+  ],
+  "tests": [
+   "*MotionTransportTest.rightsResetDropsAStageHoweverLongLeftWasAway_6_8*"
+  ],
+  "expect": [
+   "rightsResetDropsAStageHoweverLongLeftWasAway_6_8"
+  ],
+  "note": "KPR-2: stages 1-3: the start says an absence beside RIGHT's reset, which it holds back for",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-left-lowers-stored",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "record.holdBackAt.let { it == null || it != heldBackTo?.first }",
+    "record.holdBackAt.let { it != heldBackTo?.first }"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftInMidArmingCostsOneStageOnly_6_8*"
+  ],
+  "expect": [
+   "anEndOfLeftInMidArmingCostsOneStageOnly_6_8"
+  ],
+  "note": "KPR-2 F1: an end of LEFT with no hold-back in force lowers a stored 4-7 (M1 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-setting-end-lowers",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "record.holdBackAt.let { it == null || it != heldBackTo?.first }",
+    "record.holdBackAt.let { it == null }"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftInMidArmingCostsOneStageOnly_6_8*"
+  ],
+  "expect": [
+   "anEndOfLeftInMidArmingCostsOneStageOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the end of LEFT that set the hold-back lowers the stage armed as well",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-no-step-down",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "(bindJudges() && record.holdBackAt.let { it == null || it != heldBackTo?.first })",
+    "bindJudges()"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*",
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8",
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a restart of LEFT under the hold-back arms stage 3 again (S1 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-judges-any-build",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "private fun bindJudges(): Boolean = record.stage >= BIND_STAGE && hasBind(damageCaps)",
+    "private fun bindJudges(): Boolean = record.stage >= BIND_STAGE"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aBuildWithoutLocalInputKeepsStages1To3sRule_5_8*"
+  ],
+  "expect": [
+   "aBuildWithoutLocalInputKeepsStages1To3sRule_5_8"
+  ],
+  "note": "KPR-2 F1: a build without bit 10 loses LEFT's rule of stages 1-3 (C1 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-judges-any-stage",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "private fun bindJudges(): Boolean = record.stage >= BIND_STAGE && hasBind(damageCaps)",
+    "private fun bindJudges(): Boolean = hasBind(damageCaps)"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aStored3KeepsStages1To3sRuleOnABuildWithLocalInput_5_8*"
+  ],
+  "expect": [
+   "aStored3KeepsStages1To3sRuleOnABuildWithLocalInput_5_8"
+  ],
+  "note": "KPR-2 F1: a stored 1-3 on a bit-10 build loses LEFT's rule",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-said-every-start",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (heldBackTo?.first != at) {",
+    "if (true) {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.anEndOfLeftUnder60SecondsOldHoldsBack_6_8*"
+  ],
+  "expect": [
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8",
+   "anEndOfLeftUnder60SecondsOldHoldsBack_6_8"
+  ],
+  "note": "KPR-2 F1: every start says the hold-back again and arms stage 3 again",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-level-outlives",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "heldBackTo?.takeIf { it.first == at }?.second",
+    "heldBackTo?.second"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the lowered level is read for a later hold-back",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-level-not-armed",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "        return heldStage(at)\n",
+    "        return C1_TOP_STAGE\n"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: the start after a step-down arms stage 3",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-probe-past-the-level",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.holdBackAt != null) heldStage(r.holdBackAt) else r.stage }",
+    "r.holdBackAt != null) C1_TOP_STAGE else r.stage }"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: a hand flags= probe arms past the lowered level",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-row-says-3",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat",
+    "stage 3 armed, ${heldBackWhat"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the Settings row says stage 3 where a lower one is armed",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-further-end-silent",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "} else if (end != null) {",
+    "} else if (end != null && false) {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a further end that lowers nothing is not said (S2 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-further-end-twice",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "        if (bindJudges()) return false\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a further absence is said twice, once as \"nothing is held back\"",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-further-end-verdict",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "(if (awayMs >= LEFT_ABSENCE_MS) absenceSays(awayMs) else restartSays(awayMs)) + \"; the",
+    "restartSays(awayMs) + \"; the"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a further absence is said as a restart",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-step-down-words",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "\"until the hold-back set at ${hhmm(held)} is lifted; stage $c1Stage stays stored\"",
+    "\"(probe c1=$was to try again)\""
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the step-down under a hold-back does not name the stored stage",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2G-case-in-outlives-an-arming",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at",
+    "r.caseInAt >= armed && r.caseInAt <= at"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftInMidArmingCostsOneStageOnly_6_8*",
+   "*BindTransportTest.aFaultBeforeBindAfterACaseInStepsTheArmedStageDown_6_8*",
+   "*BindTransportTest.rightsResetInMidArmingAfterACaseInKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "anEndOfLeftInMidArmingCostsOneStageOnly_6_8",
+   "aFaultBeforeBindAfterACaseInStepsTheArmedStageDown_6_8",
+   "rightsResetInMidArmingAfterACaseInKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F2: a case-in excuses every end until the next BIND arming (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2G-new-process-any-case-in",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at",
+    "r.caseInAt >= (lastArmedAtMs ?: 0L) && r.caseInAt <= at"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8*"
+  ],
+  "expect": [
+   "aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8"
+  ],
+  "note": "KPR-2 F2: a new process lets a case-in older than the stored arming excuse an end",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2G-new-process-no-case-in",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at",
+    "lastArmedAtMs.let { it != null && r.caseInAt >= it } && r.caseInAt <= at"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8*"
+  ],
+  "expect": [
+   "aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8"
+  ],
+  "note": "KPR-2 F2: a new process lets no case-in excuse an end before its first arming",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2H-level-rises",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "else minOf(heldStage(held), was - 1).also {",
+    "else (was - 1).also {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F3: RIGHT's reset first seen in the first held-back start's arming raises the stage armed under the hold-back to 6 (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "SEC1-one-pace-in-all",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "if (staging?.stage5 == true) rowWriteMs[row] else lastWriteMs",
+    "lastWriteMs"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.eachRow*",
+   "*RowPaceShellTest.rowsChangedTogether*"
+  ],
+  "expect": [
+   "eachRowIsWrittenAtItsOwnPaceTheStalestFirst",
+   "rowsChangedTogetherGoOneAfterAnother_stage6"
+  ],
+  "note": "ruling 1 undone: one row per 5 s for every row of a list",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-row-over-its-uncounted-write",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "(reprogram == null || it in held) && patches.none { p -> p.row == it } }",
+    "(reprogram == null || it in held) }"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.eachRow*"
+  ],
+  "expect": [
+   "eachRowIsWrittenAtItsOwnPaceTheStalestFirst"
+  ],
+  "note": "a row written again before its last write is counted: its registry key is overwritten and the staging drops",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-rows-before-the-pans",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "val pansFirst = ms.stage5 && b.reprogram == null && ms.motion != motionInForce()",
+    "val pansFirst = false"
+   ]
+  ],
+  "tests": [
+   "*RowPaceShellTest.rowsThatChange*"
+  ],
+  "expect": [
+   "rowsThatChangeByThemselvesKeepTheirPaceAndDoNotHoldThePansBack_stage6"
+  ],
+  "note": "live rows at their own pace leave no moment with every write counted: the pans asked are never made",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-return-written-before-it-is-compared",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        if (this === windowList && windowList.cur.away) return false\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ResidentListsShellTest.aReturnUnder*"
+  ],
+  "expect": [
+   "aReturnUnderAnotherTitleIsNeverTheListThatWas_K4F"
+  ],
+  "note": "a list back under another title is written over row by row before a compose says whose rows it shows",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-nothing-held",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "{ changed(k, nowMs); held += k }",
+    "{ changed(k, nowMs) }"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnWith*",
+   "*ListReturnShellTest.aListKept*"
+  ],
+  "expect": [
+   "aReturnWithChangedRowsIsOfferedOnceTheyAreWritten",
+   "aReturnWithChangedRowsOnASlowLinkIsOfferedOnceTheyAreWritten",
+   "aListKeptAcrossMainIsComparedToo"
+  ],
+  "note": "ruling 2 undone: offered with the rows it left with",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-kept-list-not-away",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (!inFront()) cur.away = here == null || cur.view() != here\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aListKept*"
+  ],
+  "expect": [
+   "aListKeptAcrossMainIsComparedToo"
+  ],
+  "note": "a list kept across Main or an adjust level is not compared at its return",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-parked-list-not-away",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            cur.away = true; cur.bind.hold(emptyList(), 0L)",
+    "            cur.bind.hold(emptyList(), 0L)"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnWith*"
+  ],
+  "expect": [
+   "aReturnWithChangedRowsIsOfferedOnceTheyAreWritten",
+   "aReturnWithChangedRowsOnASlowLinkIsOfferedOnceTheyAreWritten"
+  ],
+  "note": "a parked list is not compared at its return",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-hold-left-at-a-park",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            cur.away = true; cur.bind.hold(emptyList(), 0L)",
+    "            cur.away = true"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.theHoldEnds*"
+  ],
+  "expect": [
+   "theHoldEndsAtAParkADropASessionStartAndALostWrite"
+  ],
+  "note": "an earlier return's hold is read at the next one",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-hold-left-at-a-drop",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "patches.clear(); held.clear(); withdrawnFor = null; reprogram = null",
+    "patches.clear(); withdrawnFor = null; reprogram = null"
+   ],
+   [
+    "        patches.clear(); held.clear()\n        reprogram = null",
+    "        patches.clear()\n        reprogram = null"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.theHoldEnds*"
+  ],
+  "expect": [
+   "theHoldEndsAtAParkADropASessionStartAndALostWrite"
+  ],
+  "note": "a hold outlives its staging: the next is never offered",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-held-row-never-released",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "dirty[row] = false; owed[row] = false; held -= row }",
+    "dirty[row] = false; owed[row] = false }"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnWithChangedRowsIs*",
+   "*MainBindTest.aHeldRow*"
+  ],
+  "expect": [
+   "aReturnWithChangedRowsIsOfferedOnceTheyAreWritten",
+   "aHeldRowGoesBeforeEveryRepaintAndBesideAReMake"
+  ],
+  "note": "the list is never offered again",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-offered-before-it-is-compared",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "!(cur.away && inFront()) && (surface.offered",
+    "(surface.offered"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aListShown*"
+  ],
+  "expect": [
+   "aListShownAndNotYetComposedIsNotOnOffer"
+  ],
+  "note": "a level shown and not composed yet offers its rows",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-offered-with-another-motions-pans",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "transition == null && ms.motion == motionInForce())",
+    "transition == null)"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnAfterAnEffect*"
+  ],
+  "expect": [
+   "aReturnAfterAnEffectChangeIsOfferedWithTheEffectsPans"
+  ],
+  "note": "a list off offer comes back with the pans it left with",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-standing-offer-with-another-motions-pans",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            val pans = ms.motion != motionInForce()\n",
+    "            val pans = false\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnAfterAnEffect*"
+  ],
+  "expect": [
+   "aReturnAfterAnEffectChangeIsOfferedWithTheEffectsPans"
+  ],
+  "note": "the act's own offer stands on the pans it left with",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-held-row-waits-for-the-pans",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "(reprogram == null || it in held)",
+    "reprogram == null"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRow*",
+   "*ScrollEffectChangeShellTest.theNotchesAfter*"
+  ],
+  "expect": [
+   "aHeldRowGoesBeforeEveryRepaintAndBesideAReMake"
+  ],
+  "note": "the held row waits for the re-make, whose old pans wait for the offer, which waits for the row",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-repaints-before-the-held-rows",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "if (held.isEmpty()) dirty.indices.firstOrNull { dirty[it] } else null",
+    "dirty.indices.firstOrNull { dirty[it] }"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRow*"
+  ],
+  "expect": [
+   "aHeldRowGoesBeforeEveryRepaintAndBesideAReMake"
+  ],
+  "note": "every row of the list painted again before the rows the offer waits for",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-pans-made-under-main-not-in-force-at-the-act",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            listBindReprogramPoll()                                         // pans counted",
+    "                                         // pans counted"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aListKept*"
+  ],
+  "expect": [
+   "aListKeptAcrossMainIsComparedToo"
+  ],
+  "note": "pans counted under Main go into force after the return's run, not with its frame",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-the-row-names-main-alone",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (w != m.effect) \"apps ${w.word}\" else \"\"",
+    "\"\""
+   ]
+  ],
+  "tests": [
+   "*ScrollEffectChangeShellTest.crushPlays*"
+  ],
+  "expect": [
+   "crushPlaysItselfOnMainAndSlideOnAWindowsList"
+  ],
+  "note": "ruling 3 undone: the Global row says nothing of what a window's list plays",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1F-a-document-in-its-place-marked-away",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (!inFront()) cur.away = here == null || cur.view() != here\n",
+    "            if (!inFront()) cur.away = true\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aDocumentScrolledPast*",
+   "*ListReturnShellTest.aDocumentReturnedTo*"
+  ],
+  "expect": [
+   "aDocumentScrolledPastAFigureIsBoundAgainWithoutACompose",
+   "aDocumentReturnedToAtAFigureFromMainIsBoundOffIt",
+   "aDocumentReturnedToAtAFigureFromAnotherListIsBoundOffIt"
+  ],
+  "note": "a document with a figure in view is no list in front: marked away on its own page, and no notch of the phone's composes it",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-parked-document-back-at-the-notch",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            val id = windowFront()?.id ?: here ?: return\n",
+    "            val id = windowFront()?.id ?: return\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aDocumentReturnedTo*"
+  ],
+  "expect": [
+   "aDocumentReturnedToAtAFigureFromAnotherListIsBoundOffIt"
+  ],
+  "note": "a parked document returned to at a figure comes back only at the notch off it, a return no compose follows",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-coarse-return-left-to-its-fill",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (f.doc != null && docFillOwed) { if (ms != null && cur.away) returned(ms, emptyList()); return }\n",
+    "            if (f.doc != null && docFillOwed) return\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aNotchBeforeACoarse*"
+  ],
+  "expect": [
+   "aNotchBeforeACoarseReturnsFillLeavesTheDocumentOnOffer"
+  ],
+  "note": "the mark waits for the fill's compose, which a notch before it takes away",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-held-row-waits-its-pace",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "filter { it in held || nowMs >= paceFrom(it) + RESTAGE_PACE_MS }",
+    "filter { nowMs >= paceFrom(it) + RESTAGE_PACE_MS }"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRowIsDue*",
+   "*ListReturnShellTest.aRowChangedAgain*",
+   "*ListReturnShellTest.aListOfLiveRows*"
+  ],
+  "expect": [
+   "aHeldRowIsDueAtOnceOnceItsLastWriteIsCounted",
+   "aRowChangedAgainWithinItsPaceIsWrittenAtOnceAtTheReturn",
+   "aListOfLiveRowsReturnedToWithinTheirPaceIsOfferedAfterOneWriteARow"
+  ],
+  "note": "a held row's list waits out the row's pace, every notch the phone's meanwhile",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-held-rows-wake-waits-its-pace",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "minOfOrNull { if (it in held) 0L else (paceFrom(it)",
+    "minOfOrNull { (paceFrom(it)"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRowIsDue*"
+  ],
+  "expect": [
+   "aHeldRowIsDueAtOnceOnceItsLastWriteIsCounted"
+  ],
+  "note": "a held row that may go is asked for only when its pace ends",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "R1-bit",
+  "file": "wire/DamageMsg.kt",
+  "edits": [
+   [
+    "FEATURE_ROWS_SCALE = 1 shl 25",
+    "FEATURE_ROWS_SCALE = 1 shl 26"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the phone's constant names another bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-sim-bit",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "FEATURE_ROWS_SCALE = 1 shl 25",
+    "FEATURE_ROWS_SCALE = 1 shl 26"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the model reads another bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-build-any",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "(damageContract ?: 0) >= 2 && features() and Fw.FEATURE_ROWS_SCALE != 0",
+    "(damageContract ?: 0) >= 2"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): taken on every contract-2 build",
+  "from": "R1"
+ },
+ {
+  "id": "R1-left",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild, ::rowScaleBuild)",
+    "var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the left lens's context without the bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-right",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild, ::rowScaleBuild)",
+    "var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the right lens's context without the bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-left-restart",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild, ::rowScaleBuild)\n        else",
+    "left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild)\n        else"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a restarted left lens without the bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-right-restart",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "{ right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild, ::rowScaleBuild);",
+    "{ right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild);"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a restarted right lens without the bit",
+  "from": "R1"
+ },
+ {
+  "id": "R1-ctx",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "fall, tiles, lines, rowScale)",
+    "fall, tiles, lines)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the context does not hand the bit on",
+  "from": "R1"
+ },
+ {
+  "id": "R1-gate",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "rows() && rowScale() && s.opt",
+    "rows() && s.opt"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): opt bit 0 without bit 25",
+  "from": "R1"
+ },
+ {
+  "id": "R1-kind-without-12",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.kind == GLYPH_ROWS && rows() && rowScale()",
+    "s.kind == GLYPH_ROWS && rowScale()"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOptionNeedsBit25AndRowsNeedBit12_8_7"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the kind without bit 12",
+  "from": "R1"
+ },
+ {
+  "id": "R1-beside-bits",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.opt and 0x7F == EffectsSim.ROWS_SCALE",
+    "s.opt and EffectsSim.ROWS_SCALE != 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): beside opt bits 1-6",
+  "from": "R1"
+ },
+ {
+  "id": "R1-beside-tag",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.opt and 0x7F == EffectsSim.ROWS_SCALE",
+    "s.opt == EffectsSim.ROWS_SCALE"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): refused beside opt bit 7",
+  "from": "R1"
+ },
+ {
+  "id": "R1-any-kind",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.kind == GLYPH_ROWS && rows() && rowScale()",
+    "rowScale()"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): on kinds 0 and 1",
+  "from": "R1"
+ },
+ {
+  "id": "R1-anchor-refused",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "            s.v2 && s.verb == GLYPHS && s.kind == GLYPH_ROWS -> true ",
+    "            false -> true "
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): an anchor of 1 or 2 refused by the older rule",
+  "from": "R1"
+ },
+ {
+  "id": "R1-plain-w0",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.w1 == 0 && s.anchor == 0",
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w1 == 0 && s.anchor == 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): w0 without the option",
+  "from": "R1"
+ },
+ {
+  "id": "R1-plain-w1",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.w1 == 0 && s.anchor == 0",
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.anchor == 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): w1 without the option",
+  "from": "R1"
+ },
+ {
+  "id": "R1-plain-anchor",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.w1 == 0 && s.anchor == 0",
+    "if (s.opt and EffectsSim.ROWS_SCALE == 0) s.w0 == 0 && s.w1 == 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the anchor without the option",
+  "from": "R1"
+ },
+ {
+  "id": "R1-fields-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "else EffectsSim.scaleFieldsWhy(s.aux1 and ROWS_M, role, s.anchor, s.w0, s.w1) == null",
+    "else true"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the option's fields not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-role",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        role != ROLE_PLAIN -> \"scale with role $role: it is role 0's only\"\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): role 1 or 2",
+  "from": "R1"
+ },
+ {
+  "id": "R1-m",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        m != 1 -> \"scale with $m rows: it draws one\"\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): m of 2",
+  "from": "R1"
+ },
+ {
+  "id": "R1-anchor-3",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "anchor !in MotionSim.ANCHOR_TOP..MotionSim.ANCHOR_BOTTOM ->",
+    "anchor and 3 == 3 ->"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the anchor byte's bits 2-7",
+  "from": "R1"
+ },
+ {
+  "id": "R1-anchor-mask",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "anchor !in MotionSim.ANCHOR_TOP..MotionSim.ANCHOR_BOTTOM ->",
+    "anchor > 3 ->"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): an anchor of 3",
+  "from": "R1"
+ },
+ {
+  "id": "R1-both-0",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        w0 == 0 && w1 == 0 -> \"scale from height 0 to 0\"\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): both heights 0",
+  "from": "R1"
+ },
+ {
+  "id": "R1-either-0",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        w0 == 0 && w1 == 0 -> \"",
+    "        w0 == 0 || w1 == 0 -> \""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "eachFieldOfTheOptionIs5AtTheWalk_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): one height 0 refused",
+  "from": "R1"
+ },
+ {
+  "id": "R1-values-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "EffectsSim.scaleRangeWhy(s.rows!!.pitch, s.w0, s.w1, s.e) != null",
+    "false"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the heights not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-below",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "!in 0..pitch } ?: return null",
+    "> pitch } ?: return null"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a height below 0 between the ends",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-past",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "!in 0..pitch } ?: return null",
+    "!in 0..pitch + 1 } ?: return null"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): one row past the pitch",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-short",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "!in 0..pitch } ?: return null",
+    "!in 0 until pitch } ?: return null"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the whole pitch refused",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-ends",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "e.indices.firstOrNull { MotionSim.eased(w0",
+    "listOf(0, e.size - 1).firstOrNull { MotionSim.eased(w0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): only the two ends decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-start",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "e.indices.firstOrNull { MotionSim.eased(w0",
+    "(1 until e.size).firstOrNull { MotionSim.eased(w0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): t = 0 not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-last",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "e.indices.firstOrNull { MotionSim.eased(w0",
+    "(0 until e.size - 1).firstOrNull { MotionSim.eased(w0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): t = n not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-range-named-only",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.kind == GLYPH_ROWS && s.opt and EffectsSim.ROWS_SCALE != 0 && EffectsSim.scaleRangeWhy",
+    "if (s.kind == GLYPH_ROWS && s.rows!!.rows[0] != null && s.opt and EffectsSim.ROWS_SCALE != 0 && EffectsSim.scaleRangeWhy"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): not decided for a row that names nothing",
+  "from": "R1"
+ },
+ {
+  "id": "R1-level-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "                    GLYPHS -> {\n                        s.e = easeE(s.ease, s.steps, s.tableE)\n                        if (s.e.any {",
+    "                    GLYPHS -> {\n                        s.e = easeE(s.ease, s.steps, s.tableE)\n                        if (s.kind != GLYPH_ROWS && s.e.any {"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "thePitchAndEveryStepsHeightAre12_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a text row's level not decided",
+  "from": "R1"
+ },
+ {
+  "id": "R1-heights-before-areas",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "val prog = walk(cache, prog4, p, op, armed) ?: return -REF_RECORD\n",
+    "val prog = walk(cache, prog4, p, op, armed) ?: return -REF_RECORD\n        if (prog.tracks.any { t -> t.segs.any { s -> s.verb == GLYPHS && s.kind == GLYPH_ROWS && s.opt and EffectsSim.ROWS_SCALE != 0 && s.steps > 0 && EffectsSim.scaleRangeWhy(s.rows!!.pitch, s.w0, s.w1, easeE(s.ease, s.steps, s.tableE)) != null } }) return -REF_VALUE\n"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theOrderAndTheParameters_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the heights decided with the table, before the areas (2 before 12)",
+  "from": "R1"
+ },
+ {
+  "id": "R1-unscaled",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.opt and EffectsSim.ROWS_SCALE != 0) EffectsSim.rowScaled(",
+    "if (false) EffectsSim.rowScaled("
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theThreeAnchorsAndWhatIsWritten_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): drawn at its whole pitch",
+  "from": "R1"
+ },
+ {
+  "id": "R1-height-still",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "eased(s.w0, s.w1 - s.w0, v.e), s.anchor)",
+    "s.w0, s.anchor)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the height does not move",
+  "from": "R1"
+ },
+ {
+  "id": "R1-height-back",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "eased(s.w0, s.w1 - s.w0, v.e), s.anchor)",
+    "eased(s.w1, s.w0 - s.w1, v.e), s.anchor)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the heights the wrong way round",
+  "from": "R1"
+ },
+ {
+  "id": "R1-anchor-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "eased(s.w0, s.w1 - s.w0, v.e), s.anchor)",
+    "eased(s.w0, s.w1 - s.w0, v.e), 0)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theThreeAnchorsAndWhatIsWritten_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): held at the top always",
+  "from": "R1"
+ },
+ {
+  "id": "R1-map-floor",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "MotionSim.scaledRow(first + it, r.pitch, h) })",
+    "(first + it) * r.pitch / h })"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theRowMapAtEveryPitchAndHeight_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the row at a drawn row's start, not its middle",
+  "from": "R1"
+ },
+ {
+  "id": "R1-map-from-area",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "MotionSim.scaledRow(first + it, r.pitch, h) })",
+    "MotionSim.scaledRow(it, r.pitch, h) })"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the map counted from the area's edge",
+  "from": "R1"
+ },
+ {
+  "id": "R1-place-from-area",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "r, rec, x, top + first, lvl,",
+    "r, rec, x, top, lvl,"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the rows drawn from the unclipped top",
+  "from": "R1"
+ },
+ {
+  "id": "R1-clip-top",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val first = maxOf(0, area.y - top);",
+    "val first = 0;"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): rows above the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-clip-bottom",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val end = minOf(h, area.bottom - top)",
+    "val end = h"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): rows below the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-no-row-left",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        if (first >= end) return\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a row outside the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-clip-left",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val xa = maxOf(area.x, x0); val xb = minOf(area.right, x0 + w)\n            for (k in map",
+    "val xa = x0; val xb = minOf(area.right, x0 + w)\n            for (k in map"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): columns left of the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-clip-right",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val xa = maxOf(area.x, x0); val xb = minOf(area.right, x0 + w)\n            for (k in map",
+    "val xa = maxOf(area.x, x0); val xb = x0 + w\n            for (k in map"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): columns right of the area",
+  "from": "R1"
+ },
+ {
+  "id": "R1-source-0",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "                if (v != 0) setNib(buf, stride, xx, top + k, lut[v])",
+    "                setNib(buf, stride, xx, top + k, lut[v])"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theThreeAnchorsAndWhatIsWritten_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a source 0 drawn",
+  "from": "R1"
+ },
+ {
+  "id": "R1-ink-above",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (map[k] - y0 in 0 until h) for",
+    "if (map[k] - y0 < h) for"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): box rows above an item read from it",
+  "from": "R1"
+ },
+ {
+  "id": "R1-ink-below",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (map[k] - y0 in 0 until h) for",
+    "if (map[k] - y0 >= 0) for"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): box rows below an item read from it",
+  "from": "R1"
+ },
+ {
+  "id": "R1-codes",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (c != 0 && c != 32) r.glyphs[item.font]!![c]!!.let",
+    "if (c > 32) r.glyphs[item.font]!![65]!!.let"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): another code's glyph",
+  "from": "R1"
+ },
+ {
+  "id": "R1-pens",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "ink(it.px, it.w, it.h, x + item.pens[k], item.y, lut)",
+    "ink(it.px, it.w, it.h, x + item.x + k * 6, item.y, lut)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): an even pen",
+  "from": "R1"
+ },
+ {
+  "id": "R1-piece-place",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "ink(item.img.px, item.img.w, item.img.h, x + item.x, item.y, lut)",
+    "ink(item.img.px, item.img.w, item.img.h, x + item.x, 0, lut)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a PIECE at the row's origin",
+  "from": "R1"
+ },
+ {
+  "id": "R1-level-one-stage",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        rec.items.forEach { item ->\n            val lut = lut2(item.level, lvl)",
+    "        rec.items.forEach { item ->\n            val lut = lut2(15, item.level * lvl / 15)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): one product in place of two",
+  "from": "R1"
+ },
+ {
+  "id": "R1-record-order",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        rec.items.forEach { item ->\n",
+    "        rec.items.asReversed().forEach { item ->\n"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): later items under earlier ones",
+  "from": "R1"
+ },
+ {
+  "id": "R1-fill-0",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (map[k] - item.y in 0 until item.h)",
+    "if (item.level * lvl / 15 != 0 && map[k] - item.y in 0 until item.h)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theThreeAnchorsAndWhatIsWritten_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a FILL at level 0 not written",
+  "from": "R1"
+ },
+ {
+  "id": "R1-fill-rows",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (map[k] - item.y in 0 until item.h)",
+    "if (map[k] - item.y in 0..item.h)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a FILL one row longer",
+  "from": "R1"
+ },
+ {
+  "id": "R1-fill-level",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "fill(buf, stride, row, item.level * lvl / 15)",
+    "fill(buf, stride, row, item.level)"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "everyStepIsTheOraclesRow_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a FILL's level without lvl(t)",
+  "from": "R1"
+ },
+ {
+  "id": "R1-cost-unread",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "(if (s.opt and EffectsSim.ROWS_SCALE != 0) EffectsSim.scaleCost(s.rows!!, ha) else 0L)",
+    "0L"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theBudgetTermAtTheCapAndOneOver_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the map's term left out",
+  "from": "R1"
+ },
+ {
+  "id": "R1-cost-area",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "64 + 4 * minOf(r.pitch.toLong(), ha)\n",
+    "64 + 4 * r.pitch.toLong()\n"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theBudgetTermAtTheCapAndOneOver_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the pitch past the area's height",
+  "from": "R1"
+ },
+ {
+  "id": "R1-cost-setup",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "64 + 4 * minOf(r.pitch.toLong(), ha)\n",
+    "4 * minOf(r.pitch.toLong(), ha)\n"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theBudgetTermAtTheCapAndOneOver_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the map's 64",
+  "from": "R1"
+ },
+ {
+  "id": "R1-cost-nothing",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (r.rows[0] == null) 0L else 64 + 4",
+    "if (false) 0L else 64 + 4"
+   ]
+  ],
+  "tests": [
+   "*RowScaleSimTest*"
+  ],
+  "expect": [
+   "theBudgetTermAtTheCapAndOneOver_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): a row that names nothing",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-fields",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "            if (scale != null) EffectsSim.scaleFieldsWhy(m, role, scale.anchor, scale.from, scale.to)?.let { throw LintError(\"ROWS' $it (§8.5, 5)\") }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesInTheWalksWords_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL builds what the walk refuses",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-range",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "                if (r.opt and Motion.ROWS_SCALE != 0) EffectsSim.scaleRangeWhy(rt.pitch, r.w0, r.w1, e)?.let",
+    "                if (false) EffectsSim.scaleRangeWhy(rt.pitch, r.w0, r.w1, e)?.let"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesInTheWalksWords_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL builds heights the values refuse",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-bit",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "(if (scale != null) ROWS_SCALE else 0) or ",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theSegmentsBytes_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the option's bit not sent",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-heights",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "w0 = scale?.from ?: 0, w1 = scale?.to ?: 0",
+    "w0 = scale?.to ?: 0, w1 = scale?.from ?: 0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theSegmentsBytes_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the heights the wrong way round",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-anchor",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "anchor = scale?.anchor ?: 0, w0",
+    "anchor = 0, w0"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theSegmentsBytes_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the anchor not sent",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-cost",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "if (s.opt and Motion.ROWS_SCALE != 0) 64 + 4 * minOf(tb.pitch.toLong(), ha) else 0L",
+    "0L"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theTermByHand_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL's C without the map",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-cost-area",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "64 + 4 * minOf(tb.pitch.toLong(), ha) else 0L",
+    "64 + 4 * tb.pitch.toLong() else 0L"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theTermByHand_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL's pitch past the area's height",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-cost-nothing",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "?: return@sumOf 0L\n            64L + r.items",
+    "?: return@sumOf map\n            64L + r.items"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "theTermByHand_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL charges a row that names nothing",
+  "from": "R1"
+ },
+ {
+  "id": "R1-dsl-model",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "scaled = { true }, rowScale = { true }, effects",
+    "scaled = { true }, effects"
+   ]
+  ],
+  "tests": [
+   "*RowScaleDslTest*"
+  ],
+  "expect": [
+   "stepOnModelDrawsTheHeight_8_5"
+  ],
+  "note": "ROWS' scale, §8.5 (bit 25): the DSL's own model without the option",
+  "from": "R1"
+ },
+ {
+  "id": "AK3d-offer-tiles-without-bit18",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "fun offers(effect: Effect, features: Int): Boolean = features and",
+    "fun offers(effect: Effect, features: Int): Boolean = effect.tiles || features and"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theTierRowsOfferTheThreeOnlyWithBit18",
+   "*TileActsShellTest.anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "expect": [
+   "theTierRowsOfferTheThreeOnlyWithBit18",
+   "anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "note": "ANIM AK3d: the three offered without bit 18",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-needs-bit14-too",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "SWARM(\"swarm\", \"Swarm\", DamageMsg.FEATURE_TILES)",
+    "SWARM(\"swarm\", \"Swarm\", DamageMsg.FEATURE_TILES or DamageMsg.FEATURE_FLOW)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theTierRowsOfferTheThreeOnlyWithBit18"
+  ],
+  "expect": [
+   "theTierRowsOfferTheThreeOnlyWithBit18"
+  ],
+  "note": "ANIM AK3d: Swarm asks for bit 14 beside bit 18",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-share-nine",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "Effect.SWARM, Effect.HOLOGRAM -> 9.0 / 28; ",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: Swarm's and Hologram's out half at Melt's share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-share-dust",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "Effect.DUST -> 8.0 / 28; ",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: Dust's out half at Melt's share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-step-falls-to-melts",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "        if (e.tiles) throw LintError(\"${e.label}'s step is counted from its two pictures (TilePick)\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.aTilesEffectIsBuiltFromItsPickAlone"
+  ],
+  "expect": [
+   "aTilesEffectIsBuiltFromItsPickAlone"
+  ],
+  "note": "ANIM AK3d: a TILES effect's step falls to Melt's, uncounted",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-built-uncounted-act",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "            if (pick.effect != effect || pick.reversed != reversed || pick.area != area || pick.timing != timing)\n",
+    "            if (pick.effect != effect)\n"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.aTilesEffectIsBuiltFromItsPickAlone"
+  ],
+  "expect": [
+   "aTilesEffectIsBuiltFromItsPickAlone"
+  ],
+  "note": "ANIM AK3d: another act's pick is built",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-dust-plays-forward",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "get() = needs != 0 && this != DUST",
+    "get() = needs != 0"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.dustsBackBlowsFromTheOtherSide",
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "dustsBackBlowsFromTheOtherSide",
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: Dust's Back named a forward form",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-dust-back-same-wind",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "val wind = if (reversed) -1 else 1",
+    "val wind = 1"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.dustsBackBlowsFromTheOtherSide"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "dustsBackBlowsFromTheOtherSide"
+  ],
+  "note": "ANIM AK3d: Dust's Back blows as Select's",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-take-dropped",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "Motion.TileRecord(off4, tw, th, if (out) TilesSim.TAKE or TilesSim.OLD else inHalf or TilesSim.OLD,",
+    "Motion.TileRecord(off4, tw, th, if (out) TilesSim.OLD else inHalf or TilesSim.OLD,"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: Dust's out half takes no mask",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-use-dropped",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "val inHalf = TilesSim.USE or TilesSim.LAND",
+    "val inHalf = TilesSim.LAND"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s",
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s",
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the in half reads no mask",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-out-half-lands",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "own = true, land = !out)",
+    "own = true, land = true)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the out half copies the shadow in at its last step",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-tau0-not-carried",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "tau0 = if (out) 0 else t.outSteps",
+    "tau0 = 0"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the in half's clock starts at 0",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-seeds-apart",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "seed = pick.seed, density",
+    "seed = if (out) pick.seed else pick.seed xor 1, density"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the halves on two seeds",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-grids-apart",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "t, pick.tw, pick.th, pick.sb, out, off,",
+    "t, if (out) pick.tw else 8, pick.th, pick.sb, out, off,"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the halves on two grids",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-density-half",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "const val DENSITY = 256",
+    "const val DENSITY = 128"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: half the tiles shed no speck",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-flock-not-spent",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "part(n0, 5.0 / 9)) else",
+    "part(n0, 6.0 / 9)) else"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theFormsAreSection13_12s"
+  ],
+  "expect": [
+   "theFormsAreSection13_12s"
+  ],
+  "note": "ANIM AK3d: Swarm's fragment form: the flock outlives its share of the out half",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-pace-not-scaled",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "val pace = FRAMES / f",
+    "val pace = 1.0"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "expect": [
+   "bothHalvesAreOneMotionAtEverySettingTheRowsReach"
+  ],
+  "note": "ANIM AK3d: the speeds per step kept at other step counts",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-reversed-named-for-all",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "pick.reversed && !pick.effect.forwardOnly",
+    "pick.reversed"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.dustsBackBlowsFromTheOtherSide",
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "dustsBackBlowsFromTheOtherSide",
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: Swarm's Back called reversed",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-sb-one-under",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "time(halves), sb)",
+    "time(halves), minOf(sb, specks - 1).coerceAtLeast(0))"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "expect": [
+   "sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "note": "ANIM AK3d: sb one under the count",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-eighth-off",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "specks + (specks + 7) / 8, inShare",
+    "specks, inShare"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "expect": [
+   "sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "note": "ANIM AK3d: no room over the count",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-eighth-past-the-share",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "(specks + 7) / 8, inShare, 2 * g.count)",
+    "(specks + 7) / 8, 2 * g.count)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the eighth taken past the share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-eighth-past-two-a-tile",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "inShare, 2 * g.count)",
+    "inShare)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: sb past a tile's two specks",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-one-lens-uncounted",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "val each = lit.map { most(",
+    "val each = lit.take(1).map { most("
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "expect": [
+   "sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "note": "ANIM AK3d: the right lens uncounted",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-in-half-uncounted",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "Halves((1..n0).maxOf { at[it] }, (n0 + 1..last).maxOf { at[it] })",
+    "Halves((1..n0).maxOf { at[it] }, 0)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "expect": [
+   "sbHoldsEverySpeckOfEveryStepOnBothLenses"
+  ],
+  "note": "ANIM AK3d: the in half's steps uncounted",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-ladder-stuck",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "listOf(4 to 4, 8 to 4, 8 to 8)",
+    "listOf(4 to 4)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the ladder has one grid",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-ladder-share-off",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "if (it.inShare && it.frames >= LEAST_FRAMES)",
+    "if (it.frames >= LEAST_FRAMES)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the ladder reads no share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-ladder-frames-off",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "if (it.inShare && it.frames >= LEAST_FRAMES)",
+    "if (it.inShare)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the ladder reads no frames",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-ladder-reads-the-setting",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "auto.first.let { it.outSteps + it.steps }, specks <= inShare",
+    "t.let { it.outSteps + it.steps }, specks <= inShare"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the ladder reads the setting's frames, not Auto's",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-unpainted-uncounted",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "covered(new, area, l.unpainted)",
+    "new"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "expect": [
+   "theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "note": "ANIM AK3d: what is still to be painted is not counted",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-level-eight-lit",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "if (Pack.level(g.pix[y * g.w + x].toInt() and 0xFF) != 0)",
+    "if (g.pix[y * g.w + x].toInt() != 0)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "expect": [
+   "theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "note": "ANIM AK3d: a gray that shows nothing counts as lit",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-speck-rate",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "private const val SPECK_MS = 3e-3",
+    "private const val SPECK_MS = 2e-3"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels"
+  ],
+  "note": "ANIM AK3d: a speck's time",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-fragment-at-the-dots-rate",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "SPECK_MS + PIXEL_MS * (tw * th - 4)",
+    "SPECK_MS"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels"
+  ],
+  "note": "ANIM AK3d: a fragment at a dot's time",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-twinkle-one-dot",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "2 * TWINKLE_DOT_MS",
+    "TWINKLE_DOT_MS"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels"
+  ],
+  "note": "ANIM AK3d: a twinkle's second dot untimed",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-out-half-at-the-landings-rate",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "maxOf(lifts * out, lands * inn)",
+    "lands * maxOf(out, inn)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels",
+   "*TileActsTest.eachHalfOfSwarmIsTimedAtItsOwnRate"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels",
+   "eachHalfOfSwarmIsTimedAtItsOwnRate"
+  ],
+  "note": "ANIM AK3d: Swarm's out half timed at the fragment's rate",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-in-half-at-the-dots-rate",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "maxOf(lifts * out, lands * inn)",
+    "lifts * maxOf(out, inn)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theStepsTimeIsTheModels",
+   "*TileActsTest.eachHalfOfSwarmIsTimedAtItsOwnRate"
+  ],
+  "expect": [
+   "theStepsTimeIsTheModels",
+   "eachHalfOfSwarmIsTimedAtItsOwnRate"
+  ],
+  "note": "ANIM AK3d: Swarm's fragments timed as dots",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-unpainted-in-the-steps-time",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "val h = count(t, shown)",
+    "val h = count(t, held)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "expect": [
+   "theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "note": "ANIM AK3d: the bars' rows counted in the step's time",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-unpainted-in-the-lit-tiles",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "val litTiles = shown.maxOf",
+    "val litTiles = held.maxOf"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "expect": [
+   "theUnpaintedRowsCountInSbAndNotInTheStepsTime"
+  ],
+  "note": "ANIM AK3d: the bars' rows among the lit tiles timed",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-last-resort-the-coarsest",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "(tried.filter { it.inShare }.maxByOrNull { it.frames } ?: tried.last()).pick",
+    "tried.last().pick"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost",
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: where no grid plays 19 frames the last one plays",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-last-resort-coarser-on-a-tie",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "(tried.filter { it.inShare }",
+    "(tried.asReversed().filter { it.inShare }"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: grids that play alike: the coarser one",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-last-resort-past-the-share",
+  "file": "motion/TilePick.kt",
+  "edits": [
+   [
+    "(tried.filter { it.inShare }.maxByOrNull",
+    "(tried.maxByOrNull"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theShareAndTheFramesBoundThePick"
+  ],
+  "expect": [
+   "theShareAndTheFramesBoundThePick"
+  ],
+  "note": "ANIM AK3d: the most frames taken past the share",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-swarm-lands-as-fragments",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "const val SWARM_LANDS_AS = TilesSim.DOT",
+    "const val SWARM_LANDS_AS = TilesSim.FRAGMENT"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost"
+  ],
+  "expect": [
+   "theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost"
+  ],
+  "note": "ANIM AK3d: Swarm's other landing is the one played",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-word",
+  "file": "motion/TransitionRehearsal.kt",
+  "edits": [
+   [
+    "TILES_FEATURES = 0x17fdff",
+    "TILES_FEATURES = 0x13fdff"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.theActsPlayOnTimeAndLateAndHoldTheirPose"
+  ],
+  "expect": [
+   "theActsPlayOnTimeAndLateAndHoldTheirPose"
+  ],
+  "note": "ANIM AK3d: the rehearsal's word without bit 18",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-bars-uncounted",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "bars + listOfNotNull(box)",
+    "listOfNotNull(box)"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: the bars' rows not counted as lit",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-box-uncounted",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "bars + listOfNotNull(box)",
+    "bars"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.whatANoticeBoxCoversCountsAsLit"
+  ],
+  "expect": [
+   "whatANoticeBoxCoversCountsAsLit"
+  ],
+  "note": "ANIM AK3d: what the box covers not counted as lit",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-silent-bars-counted",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "val bars = if (quiet) emptyList() else listOf(",
+    "val bars = listOf("
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: bars counted on the silent clock",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-one-lens-pictures",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "comp.expectedLens(left), comp.arrivingLens(left)",
+    "comp.expectedLens(true), comp.arrivingLens(true)"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: both lenses counted from LEFT's pictures",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-nominal-new-picture",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "comp.arrivingLens(left)",
+    "comp.composed"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theThreePlayAtEveryTierWithBit18"
+  ],
+  "expect": [
+   "theThreePlayAtEveryTierWithBit18"
+  ],
+  "note": "ANIM AK3d: the arriving picture without the plane map",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-arriving-shift-swapped",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "val dx = if (left) -disparityAt(r) else disparityAt(r)",
+    "val dx = if (left) disparityAt(r) else -disparityAt(r)"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.theArrivingPictureIsTheOneTheFramePuts"
+  ],
+  "expect": [
+   "theArrivingPictureIsTheOneTheFramePuts"
+  ],
+  "note": "ANIM AK3d: the shift to the other side",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-stays-in-the-pick",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "if ((effect.glyphs || effect.resident || effect.tiles) && pool.remove(effect))",
+    "if ((effect.glyphs || effect.resident) && pool.remove(effect))"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "expect": [
+   "anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "note": "ANIM AK3d: a half past the share ends the act instead of leaving the pick",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-share-unchecked-at-the-act",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "if ((effect.glyphs || effect.tiles) && (!b",
+    "if (effect.glyphs && (!b"
+   ]
+  ],
+  "tests": [
+   "*TileActsShellTest.anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "expect": [
+   "anActThatCannotPlayThemSaysWhyAndPlaysAnother"
+  ],
+  "note": "ANIM AK3d: a half past the share plays",
+  "from": "ANIM-AK3d"
+ },
+ {
+  "id": "AK3d-few-steps-no-sweep",
+  "file": "motion/TileActs.kt",
+  "edits": [
+   [
+    "minOf(part(n0, 2.0 / 9), (n0 - 1) / 3)",
+    "part(n0, 2.0 / 9)"
+   ]
+  ],
+  "tests": [
+   "*TileActsTest.swarmLiftsFromLeftToRightAtFewFramesToo"
+  ],
+  "expect": [
+   "swarmLiftsFromLeftToRightAtFewFramesToo"
+  ],
+  "note": "ANIM AK3d: Swarm's jitter not held under a third of the out half's steps, so that at 3 steps every tile lifts by its jitter alone",
+  "from": "ANIM-AK3d"
  }
 ]

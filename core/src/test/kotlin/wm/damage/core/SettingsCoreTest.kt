@@ -144,7 +144,7 @@ class SettingsCoreTest {
             val w = SettingsWindow(FakeText(), { ShellSettings() }, {}, { shellRows }, bindBuild = { true }, effectsInForce = { true }, pulseBuild = { true },
                 // the description names every effect this build draws; the glasses' rows are a session's offer (§12.11), here
                 // one reporting every §12 bit
-                effectFeatures = { 0x13fdff })
+                effectFeatures = { 0x17fdff })
             assertEquals(labels("Global").map { it.label } - "Brightness · auto",
                 w.globalRowNamesForTest() - "Local input", "Global's rows are the description's, in its order")
             for (h in shellRows) {
