@@ -76,6 +76,8 @@ object Motion {
      *  rounded up (371.2 → 372). */
     const val ROWS_BOX = 0x08
     const val BOX_SETUP = 372L
+    /** §8.5 ROWS opt bit 0, `scale` (DamageCaps bit 25): the row drawn at a height of its pitch ([RowScale]). */
+    const val ROWS_SCALE = 0x01
     /** §7.2 backdrop `new`: this lens's track area of the live shadow. */
     const val BACKDROP_NEW = 0x21
     /** §14.2 (DamageCaps bit 20): the backdrop decay — the area's last picture dimmed, a level-0 fill at step T. */
@@ -591,6 +593,10 @@ object Motion {
         return Rows(e)
     }
 
+    /** §8.5 ROWS' `scale` (DamageCaps bit 25): the row's box — the table's pitch in rows — drawn at a height eased from [from] to
+     *  [to] (w0, w1: each 0..the pitch, not both 0) and held at its [anchor] (0 top, 1 centre, 2 bottom). */
+    class RowScale(val from: Int, val to: Int, val anchor: Int)
+
     /** One segment as the builder took it (before any parameter). [h0], [h1] and [anchor] (§6.6) are DRAW's
      *  only, and 0 unless the program is built for a bit-10 build. Version 2: [w0], [w1], [aux0], [aux1] (a version-2
      *  segment's last 8 B) and what a GLYPHS segment names. */
@@ -891,12 +897,13 @@ object Motion {
          * parameter may set it, pref [Field.AUX0]: a bound list's cursor, §8.5) at the table's pitch, offset by (x + off(dx),
          * y + off(dy)), the level eased lvl0 → lvl1. [role] 0 plain, 1 out, 2 in (Scramble, §8.5) with [noise] N steps
          * (h1; 0 with role 0) drawn from the table's alphabet. [box] (opt bit 3, §8.5): with role 1 only, each leaving glyph
-         * fills its advance by the band with level 0 while it draws (5 with role 0 or 2). Never in place; any version-2
-         * program, OWN or not.
+         * fills its advance by the band with level 0 while it draws (5 with role 0 or 2). [scale] (opt bit 0, §8.5; a bit-25
+         * build): the one plain row (m = 1, role 0) at an eased height of its pitch. Never in place; any version-2 program, OWN
+         * or not.
          */
         fun rows(table: RowTable, m: Int, first: Int = 0, n: Int, role: Int = ROLE_PLAIN, noise: Int = 0, ease: Ease = Ease.Linear,
                  x: Int = 0, y: Int = 0, dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null, lvl0: Int = 15, lvl1: Int = 15,
-                 seed: Int = 0, mixTag: Boolean = false, box: Boolean = false, prefs: List<Pref> = emptyList()) {
+                 seed: Int = 0, mixTag: Boolean = false, box: Boolean = false, prefs: List<Pref> = emptyList(), scale: RowScale? = null) {
             v2Only("GLYPHS")
             onePair(xR, dxR)
             if (m !in 1..32) throw LintError("ROWS draws 1..32 rows, not $m (§8.4, 5)")
@@ -905,11 +912,12 @@ object Motion {
             if (first !in Short.MIN_VALUE..Short.MAX_VALUE || seed !in 0..0xFFFF) throw LintError("ROWS' first row $first is an s16 and its seed $seed a u16")
             if (role != ROLE_PLAIN && noise >= 1 && table.alphabet == null) throw LintError("ROWS with role $role and N $noise needs the table's alphabet (§8.4, 5)")
             if (box && role != ROLE_OUT) throw LintError("ROWS' box with role $role: box is role 1's only (§8.5, 5)")
+            if (scale != null) EffectsSim.scaleFieldsWhy(m, role, scale.anchor, scale.from, scale.to)?.let { throw LintError("ROWS' $it (§8.5, 5)") }
             // §8.2/§7.2: the table and the role come from the builder (a parameter there could not be checked); aux0 may
             usesOnly("GLYPHS ROWS", prefs, Field.SRC, Field.H1, Field.W0, Field.W1, Field.AUX1)
             add(Segment(GLYPHS, n, ease, ROWS, table.off4, x, if (perLens) xR ?: x else 0, y, dx, if (perLens) dxR ?: dx else 0, dy,
-                lvl0, lvl1, (if (mixTag) 0x80 else 0) or (if (box) ROWS_BOX else 0), prefs, null, h0 = seed, h1 = noise, aux0 = first and 0xFFFF,
-                aux1 = m or (role shl 8), rows = table))
+                lvl0, lvl1, (if (mixTag) 0x80 else 0) or (if (scale != null) ROWS_SCALE else 0) or (if (box) ROWS_BOX else 0), prefs, null, h0 = seed, h1 = noise,
+                anchor = scale?.anchor ?: 0, w0 = scale?.from ?: 0, w1 = scale?.to ?: 0, aux0 = first and 0xFFFF, aux1 = m or (role shl 8), rows = table))
         }
 
         private fun v2Only(verb: String) { if (!v2) throw LintError("$verb is a version-2 verb (§7.2) — a version-1 record refuses it (5)") }
@@ -1295,9 +1303,9 @@ object Motion {
                     path: StepPath? = null): ByteArray {
         program.resolve(p, staticOnly = false)
         val stride = Geometry.PANEL_W / 2
-        // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16/17 build does, and §13's TILES and LINES as a bit-18/19 one (no refusal by
+        // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16/17 build does, §13's TILES and LINES as a bit-18/19 one and §8.5's scale as a bit-25 one (no refusal by
         // capability; the phone's offer gate decides), so a waiting track (§12.8) is drawn here, not refused 12
-        val model = MotionSim(scaled = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true }, decay = { true },
+        val model = MotionSim(scaled = { true }, rowScale = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true }, decay = { true },
             fall = { true }, tiles = { true }, lines = { true })
         // the program's own records (the program, its easing tables, its GLYPHS tables) go into a copy of [cache], so the
         // model walks exactly what this program writes; [cache] holds the rest (image records, fonts, glyphs)
@@ -1567,10 +1575,12 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
     /** §8.5: GLYPHS ROWS' term — over every row the segment names (the cull not counted) 64 + its items': RUN
      *  64 + per code other than 0 and 32 16·Lg + 10·g + 64 over its glyph and the noise's in the RUN's font, PIECE
      *  16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64; with `box` (opt bit 3, role 1) each such code adds
-     *  min(max(adv, 0), Wa)·min(h, Ha) + 372, h the record's band height. Roles change no term but `box`'s. */
+     *  min(max(adv, 0), Wa)·min(h, Ha) + 372, h the record's band height. Roles change no term but `box`'s. With `scale` (opt bit
+     *  0) the row adds its map, 64 + 4·min(P, Ha), whatever the heights. */
     private fun rowsTerm(s: Resolved, tb: Motion.RowTable, wa: Long, ha: Long): Long {
         val alpha = noiseOf(s.aux1, s.h1, tb)
         val box = s.opt and Motion.ROWS_BOX != 0
+        val map = if (s.opt and Motion.ROWS_SCALE != 0) 64 + 4 * minOf(tb.pitch.toLong(), ha) else 0L
         return (0 until (s.aux1 and ROWS_M)).sumOf { i ->
             val r = tb.named(s.aux0.toShort().toInt(), i) ?: return@sumOf 0L
             64L + r.items.sumOf { item ->
@@ -1583,7 +1593,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                     is Motion.Piece -> 16L * item.record.tokenBytes() + 10L * item.record.w * item.record.h + 64
                     is Motion.FillItem -> minOf(item.w.toLong(), wa) * minOf(item.h.toLong(), ha) + 64
                 }
-            }
+            } + map
         }
     }
 
@@ -1774,6 +1784,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                 if ((r.aux1 shr 8) and 3 != Motion.ROLE_PLAIN && r.steps - (r.h1 and 0xFF) < 1)
                     throw LintError("track $ti: ROWS' n − N = ${r.steps} − ${r.h1 and 0xFF} < 1 (§8.4) — refused (12)")
                 if (alpha != null) for (row in rt.rows) row.bandHolds(alpha)
+                if (r.opt and Motion.ROWS_SCALE != 0) EffectsSim.scaleRangeWhy(rt.pitch, r.w0, r.w1, e)?.let { throw LintError("track $ti: ROWS' $it (§8.5) — refused (12)") }
             }
         }
     }
