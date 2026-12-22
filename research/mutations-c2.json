@@ -6826,8 +6826,8 @@
   "file": "shell/SettingsWindow.kt",
   "edits": [
    [
-    "else \"$f (${tm.steps} × ${\"%.0f\".format(tm.period * 1000.0 / 1024)} ms a half)\") +",
-    "else \"$f\") +"
+    "else \"$f\") + \" (${2 * tm.steps} × ${\"%.0f\".format(tm.period * 1000.0 / 1024)} ms)\"",
+    "else \"$f\")"
    ]
   ],
   "tests": [
@@ -6836,7 +6836,7 @@
   "expect": [
    "theTierRowsShowOnlyAtStage5WithTheRuledDefaults_DP2"
   ],
-  "note": "C3-X2T: item 7: the Length row does not say what a clamped period plays (lane row `x2t-rows-plays`) [re-pointed at A1Y: the length always plays now (the frames give), so the Length row says the length alone; the Frames row says what plays, T steps × P a half — the same intent] [re-anchored at MK: K3F's Frames row says Auto's own fit in words and an explicit count with T steps × P a half; the mutant drops the T × P part]",
+  "note": "C3-X2T: item 7: the Length row does not say what a clamped period plays (lane row `x2t-rows-plays`) [re-pointed at A1Y: the length always plays now (the frames give), so the Length row says the length alone; the Frames row says what plays, T steps × P a half — the same intent] [re-anchored at MK: K3F's Frames row says Auto's own fit in words and an explicit count with T steps × P a half; the mutant drops the T × P part] [re-pointed at SEC-2: the row's words are shorter, the same intent]",
   "from": "C3-X2T"
  },
  {
@@ -6954,7 +6954,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "\"held back until tomorrow: stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}\"",
+    "LocalInputWords.held(r.holdBackWhy, heldStage(r.holdBackAt), heldBackWhat(r.stage, caps))",
     "\"held back until tomorrow: ${r.holdBackWhy}\""
    ]
   ],
@@ -6965,7 +6965,7 @@
    "aResetDuringWearHoldsStage4BackAndSaysSoOnce_6_8",
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9"
   ],
-  "note": "C3-X2D: D-2 unfixed: the row's words (lane row `d2-row-words`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
+  "note": "C3-X2D: D-2 unfixed: the row's words (lane row `d2-row-words`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent] [re-pointed at SEC-2 F1: the words are made in LocalInputWords, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -17916,8 +17916,8 @@
   "file": "shell/SettingsWindow.kt",
   "edits": [
    [
-    "(if (f == 0) \"auto (each effect's own fit)\" else ",
-    "(if (f < 0) \"auto (each effect's own fit)\" else "
+    "if (f == 0) \"auto (per effect)\"",
+    "if (f < 0) \"auto (per effect)\""
    ]
   ],
   "tests": [
@@ -17926,7 +17926,7 @@
   "expect": [
    "theTierRowsShowOnlyAtStage5WithTheRuledDefaults_DP2"
   ],
-  "note": "a 6: under Auto each effect plays its own fit, so the Settings line gives no one figure",
+  "note": "a 6: under Auto each effect plays its own fit, so the Settings line gives no one figure [re-pointed at SEC-2: the row's words are shorter, the same intent]",
   "from": "K3F"
  },
  {
@@ -18958,7 +18958,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "back.other = back.view()?.title != id.title",
+    "back.other = back.bind.staging?.docShape == null && back.view()?.title != id.title",
     "back.other = false"
    ]
   ],
@@ -27709,8 +27709,8 @@
   "file": "motion/ScrollEffects.kt",
   "edits": [
    [
-    "if (m.trails && !p.v2) \"not on Main's",
-    "if (m.trails) \"not on Main's"
+    "if (m.trails && !p.v2) \"not on Main\"",
+    "if (m.trails) \"not on Main\""
    ]
   ],
   "tests": [
@@ -27719,7 +27719,7 @@
   "expect": [
    "theTrailsRowSaysWhereItDoesNotDraw_TRF1"
   ],
-  "note": "§14.9: the Trails row says where it does not draw — Main's version-1 pans only",
+  "note": "§14.9: the Trails row says where it does not draw — Main's version-1 pans only [re-pointed at SEC-2: the row's words are shorter, the same intent]",
   "from": "C5-TRF1"
  },
  {
@@ -36123,8 +36123,8 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat",
-    "stage 3 armed, ${heldBackWhat"
+    "LocalInputWords.held(r.holdBackWhy, heldStage(r.holdBackAt), heldBackWhat(r.stage, caps))",
+    "LocalInputWords.held(r.holdBackWhy, 3, heldBackWhat(r.stage, caps))"
    ]
   ],
   "tests": [
@@ -36133,7 +36133,7 @@
   "expect": [
    "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
   ],
-  "note": "KPR-2 F1: the Settings row says stage 3 where a lower one is armed",
+  "note": "KPR-2 F1: the Settings row says stage 3 where a lower one is armed [re-pointed at SEC-2 F1: the words are made in LocalInputWords, the same intent]",
   "from": "KPR-2"
  },
  {
@@ -36384,7 +36384,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            if (!inFront()) cur.away = here == null || cur.view() != here\n",
+    "                cur.away = here == null || cur.view() != here\n",
     ""
    ]
   ],
@@ -36590,7 +36590,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if (w != m.effect) \"apps ${w.word}\" else \"\"",
+    "if (w != m.effect) \"app ${w.word}\" else \"\"",
     "\"\""
    ]
   ],
@@ -36600,7 +36600,7 @@
   "expect": [
    "crushPlaysItselfOnMainAndSlideOnAWindowsList"
   ],
-  "note": "ruling 3 undone: the Global row says nothing of what a window's list plays",
+  "note": "ruling 3 undone: the Global row says nothing of what a window's list plays [re-pointed at SEC-2 F1: one letter less in the row, the same intent]",
   "from": "SEC-1"
  },
  {
@@ -36608,8 +36608,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            if (!inFront()) cur.away = here == null || cur.view() != here\n",
-    "            if (!inFront()) cur.away = true\n"
+    "                cur.away = here == null || cur.view() != here\n",
+    "                cur.away = true\n"
    ]
   ],
   "tests": [
@@ -38903,5 +38903,121 @@
   ],
   "note": "ANIM AK3d: Swarm's jitter not held under a third of the out half's steps, so that at 3 steps every tile lifts by its jitter alone",
   "from": "ANIM-AK3d"
+ },
+ {
+  "id": "SEC2-a-document-known-by-its-title",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "back.other = back.bind.staging?.docShape == null && back.view()?.title != id.title",
+    "back.other = back.view()?.title != id.title"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aDocumentMovedTo*",
+   "*ListReturnShellTest.aNotchBeforeACoarse*"
+  ],
+  "expect": [
+   "aDocumentMovedToAFigureWhileParkedIsBoundOffIt",
+   "aNotchBeforeACoarseReturnsFillLeavesADocumentOfAnotherTitleOnOffer"
+  ],
+  "note": "a document back under another page's title waits for a compare that no compose makes",
+  "from": "SEC-2"
+ },
+ {
+  "id": "SEC2-pans-not-asked-at-a-figure",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "                if (!cur.away && cur.bind.staging?.motion != motionInForce()) surface.offered = null\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.anEffectAsked*"
+  ],
+  "expect": [
+   "anEffectAskedWhileADocumentIsParkedPlaysAtItsFirstNotchOffAFigure",
+   "anEffectAskedUnderMainPlaysAtADocumentsFirstNotchOffAFigure",
+   "anEffectAskedAtAFigurePlaysAtTheFirstNotchOffIt"
+  ],
+  "note": "the offer that stood at a figure keeps another motion's pans",
+  "from": "SEC-2"
+ },
+ {
+  "id": "SEC2-one-model-over-a-relayout",
+  "file": "windows/reader/ReaderGlasses.kt",
+  "edits": [
+   [
+    "        set(v) { field = v; docModel = DocModel() }\n",
+    ""
+   ],
+   [
+    "        docModel = DocModel().also { it.topLine = docModel.topLine }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ReaderRelayoutShellTest*"
+  ],
+  "expect": [
+   "aBookRelaidWhileParkedAtAFigureIsNeverOfferedInTheOldStyle"
+  ],
+  "note": "the lines staged for one layout of a book offered for the next",
+  "from": "SEC-2"
+ },
+ {
+  "id": "SEC2F-old-lines-until-the-layout-lands",
+  "file": "windows/reader/ReaderGlasses.kt",
+  "edits": [
+   [
+    "        docModel = DocModel().also { it.topLine = docModel.topLine }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ReaderRelayoutShellTest*"
+  ],
+  "expect": [
+   "aBookReturnedToAtAFigureBeforeItsNewLayoutLandsIsNotOfferedInTheOldStyle"
+  ],
+  "note": "between a style's change and the new layout, the lines staged in the old style offered",
+  "from": "SEC-2 F1"
+ },
+ {
+  "id": "SEC2F-local-held-not-read",
+  "file": "shell/SettingsWindow.kt",
+  "edits": [
+   [
+    "localInput().startsWith(LocalInputWords.HELD)",
+    "localInput() == LocalInputWords.HELD"
+   ]
+  ],
+  "tests": [
+   "*SettingsLocalRowsTest*"
+  ],
+  "expect": [
+   "theLocalInputRowSaysItsStateAndWhyOnTheLineUnderIt"
+  ],
+  "note": "a tap on Local input held back does not re-arm",
+  "from": "SEC-2 F1"
+ },
+ {
+  "id": "SEC2F-pulse-why-unsaid",
+  "file": "shell/SettingsWindow.kt",
+  "edits": [
+   [
+    "why.isNotEmpty() -> (if (adjusting == null)",
+    "false -> (if (adjusting == null)"
+   ]
+  ],
+  "tests": [
+   "*SettingsLocalRowsTest*"
+  ],
+  "expect": [
+   "thePulseRowShowsOnABit13BuildAndSaysWhy_D84_8"
+  ],
+  "note": "Pulse says (idle) and no line says why",
+  "from": "SEC-2 F1"
  }
 ]
