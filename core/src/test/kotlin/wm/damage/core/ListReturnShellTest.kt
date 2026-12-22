@@ -9,8 +9,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import wm.damage.core.gfx.IconKind
 import wm.damage.core.shell.DamageWindow
+import wm.damage.core.shell.DocModel
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.WindowView
+import wm.damage.core.transport.Arm
 import wm.damage.core.transport.Transport
 import wm.damage.core.transport.effects
 import wm.damage.core.wire.CfwModes
@@ -264,8 +266,8 @@ class ListReturnShellTest {
     // ------------------------------------------------------------------ a document with a figure the glasses may not stage
 
     /** A paged document (its title names the page) whose lines 100..109 are a figure with no pixels, and a list beside it. */
-    private class Paged {
-        val win = DocumentRowsShellTest.DocWin(200, figures = (100 until 110).toSet(), paged = true).also { it.model.topLine = 80 }
+    private class Paged(paged: Boolean = true) {
+        val win = DocumentRowsShellTest.DocWin(200, figures = (100 until 110).toSet(), paged = paged).also { it.model.topLine = 80 }
         val list = TextWin("ta")
         val r = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = CodeFace(), extra = listOf(win, list), tweak = { it.copy(scrollEffect = "slide") })
             .also { win.tx = it.ct; list.rows = WindowRowsTest.Rows(list.n, it.ct, true, WindowRowsTest.WORDS[0]) }
@@ -305,33 +307,111 @@ class ListReturnShellTest {
         } finally { r.close() }
     }
 
+    /** Back in front at the figure (its page before it at 90): not on offer there, and the notch off it brings it on offer with no compose. */
+    private suspend fun backAtTheFigure(p: Paged, ms: ListStaging) {
+        val r = p.r
+        front(r, "doc"); delay(1_500); r.settle("back at the figure")
+        assertTrue(!p.bound(), "the figure in view")
+        val c = p.composes()
+        p.notch(CfwModes.EV_DOWNROLL, 90)
+        r.windowBound("off the figure")
+        assertEquals(c, p.composes(), "nothing composed it")
+        assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "as it was staged: ${r.notes("liststage").takeLast(3)}")
+        lists.notch(r, CfwModes.EV_DOWNROLL, "a notch after it")
+    }
     /** Left and returned to with the figure in view — from Main, and from another window's list, which parked it on another page than it was
      *  staged on: the return's compose has nothing to compare, and the notch off the figure brings it back on offer. */
     private suspend fun returnedToAtTheFigure(leave: suspend (Paged) -> Unit) {
-        val p = Paged(); val r = p.r
+        val p = Paged()
         try {
             p.toTheFigure()
-            val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
-            leave(p)
-            front(r, "doc"); delay(1_500); r.settle("back at the figure")
-            assertTrue(!p.bound(), "the figure in view")
-            val c = p.composes()
-            p.notch(CfwModes.EV_DOWNROLL, 90)
-            r.windowBound("off the figure")
-            assertEquals(c, p.composes(), "nothing composed it")
-            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "as it was staged: ${r.notes("liststage").takeLast(3)}")
-            lists.notch(r, CfwModes.EV_DOWNROLL, "a notch after it")
-        } finally { r.close() }
+            val ms = assertNotNull(p.r.onLoop { p.r.shell.windowListBinding.staging })
+            leave(p); backAtTheFigure(p, ms)
+        } finally { p.r.close() }
     }
     @Test
     fun aDocumentReturnedToAtAFigureFromMainIsBoundOffIt(): Unit = virtualTest { returnedToAtTheFigure { p -> toMain(p.r) } }
     @Test
     fun aDocumentReturnedToAtAFigureFromAnotherListIsBoundOffIt(): Unit = virtualTest { returnedToAtTheFigure { p -> openBound(p.r, "ta") } }
 
-    /** A return onto a figure with its pixels: the compose sends it coarse and leaves the compare to the fill's, and a notch before the fill
-     *  takes that compose away. The document is on offer all the same — with the pans asked. */
+    /** Parked on a page of text and moved to the figure's while it was away (a jump of its own, a place read on another device): its title names
+     *  another page, its lines are the ones staged, and the notch off the figure brings it back on offer. */
     @Test
-    fun aNotchBeforeACoarseReturnsFillLeavesTheDocumentOnOffer(): Unit = virtualTest {
+    fun aDocumentMovedToAFigureWhileParkedIsBoundOffIt(): Unit = virtualTest {
+        val p = Paged(); val r = p.r
+        try {
+            r.up()
+            val ms = openBound(r, "doc"); val was = p.win.title()
+            openBound(r, "ta")
+            r.onLoop { p.win.model.topLine = 95 }
+            assertTrue(p.win.title() != was, "the case: under another title than it was parked with")
+            backAtTheFigure(p, ms)
+        } finally { r.close() }
+    }
+
+    /** Another document under the same window and level — a book opened in its place, a pane's next capture — returned to at a figure: whatever
+     *  its title, it is never on offer with the lines staged for the one before it. */
+    private suspend fun anotherAtTheFigure(paged: Boolean, leave: suspend (Paged) -> Unit) {
+        val p = Paged(paged); val r = p.r
+        try {
+            r.up()
+            val ms = openBound(r, "doc")
+            leave(p)
+            r.onLoop { p.win.model = DocModel().also { it.topLine = 95 }; p.win.changed = (0 until 200).associateWith { "Other $it" } }
+            front(r, "doc"); delay(1_500); r.settle("the other one, at its figure")
+            assertTrue(!p.bound(), "the figure in view")
+            r.fire(CfwModes.EV_DOWNROLL)
+            r.until("the other one on offer") { r.onLoop { r.shell.windowBoundForTest().first != null &&
+                true.also { assertTrue(r.shell.windowListBinding.staging !== ms, "on offer with the lines of the one before") } } }
+            r.windowBound("the other one"); r.done("the other one")
+            assertEquals(90, p.top())
+            lists.notch(r, CfwModes.EV_DOWNROLL, "a notch over its own lines")
+        } finally { r.close() }
+    }
+    @Test
+    fun anotherBookAtAFigureIsNeverOfferedWithTheParkedLines(): Unit = virtualTest { anotherAtTheFigure(paged = true) { p -> openBound(p.r, "ta") } }
+    @Test
+    fun anotherPaneAtAFigureIsNeverOfferedWithTheParkedLines(): Unit = virtualTest { anotherAtTheFigure(paged = false) { p -> openBound(p.r, "ta") } }
+    @Test
+    fun anotherBookAtAFigureIsNeverOfferedWithTheLinesKeptUnderMain(): Unit = virtualTest { anotherAtTheFigure(paged = true) { p -> toMain(p.r) } }
+
+    /** Another effect asked while the document is away — parked, or kept under Main — or while it stands at the figure: the first notch the
+     *  glasses draw after the figure plays that effect, on a link so slow that the notch off the figure comes before the new pans are counted.
+     *  The pans of the two are told apart by their steps: None's has one. */
+    private suspend fun effectAskedAtTheFigure(leave: suspend (Paged) -> Unit) {
+        val p = Paged(); val r = p.r
+        try {
+            p.toTheFigure()
+            val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            assertEquals("slide", r.onLoop { ms.motion?.effect?.id })
+            leave(p)
+            RowPaceShellTest.slowAcks(r, 400)
+            r.shell.updateSettings { it.copy(scrollEffect = "none") }
+            front(r, "doc")
+            assertTrue(!p.bound(), "the figure in view")
+            r.fire(CfwModes.EV_DOWNROLL)
+            r.until("on offer off the figure") { r.onLoop { (r.shell.windowBoundForTest().first != null).also { on ->
+                if (on) assertEquals("none", r.shell.windowListBinding.staging?.motion?.effect?.id, "on offer with the pans asked") } } }
+            r.until("RIGHT holds its entries") { r.entriesOn(Arm.RIGHT, 1).size >= 2 }
+            val s = r.fire(CfwModes.EV_DOWNROLL)
+            r.until("the first notch plays") { synchronized(r.sim) { r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.SLOT]?.tag == s } }
+            assertEquals(1, synchronized(r.sim) { r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.SLOT]!!.T }, "None: one step")
+            r.until("the notch adopted") { p.top() == 85 }
+            r.done("after it"); r.assertOracle("the first notch")
+            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "its pans re-made in place: ${r.notes("liststage").takeLast(3)}")
+        } finally { r.close() }
+    }
+    @Test
+    fun anEffectAskedWhileADocumentIsParkedPlaysAtItsFirstNotchOffAFigure(): Unit = virtualTest { effectAskedAtTheFigure { p -> openBound(p.r, "ta") } }
+    @Test
+    fun anEffectAskedUnderMainPlaysAtADocumentsFirstNotchOffAFigure(): Unit = virtualTest { effectAskedAtTheFigure { p -> toMain(p.r) } }
+    @Test
+    fun anEffectAskedAtAFigurePlaysAtTheFirstNotchOffIt(): Unit = virtualTest { effectAskedAtTheFigure { } }
+
+    /** A return onto a figure with its pixels: the compose sends it coarse and leaves the compare to the fill's, and a notch before the fill
+     *  takes that compose away. The document is on offer all the same — with the pans asked, and where its title is [another] than it was
+     *  parked with. */
+    private suspend fun notchBeforeTheFill(another: Boolean) {
         val win = DocumentFiguresShellTest.FigWin(200, pics = (20..31).toSet(), picW = 100).also { it.model.topLine = 22 }
         val list = TextWin("ta")
         val r = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = CodeFace(), extra = listOf(win, list), tweak = { it.copy(pageStaging = "off", scrollEffect = "slide") })
@@ -339,6 +419,7 @@ class ListReturnShellTest {
         try {
             r.up()
             val ms = openBound(r, "doc"); openBound(r, "ta")
+            if (another) win.titleNow = "Book, another page"
             val c = r.onLoop { r.shell.contentComposesForTest() }
             // the notch waits in the queue behind the act, ahead of the fill
             assertTrue(r.onLoop { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); r.shell.services.openWindow("doc", null); r.shell.docFillOwed }, "sent coarse, the fill owed")
@@ -349,6 +430,10 @@ class ListReturnShellTest {
             r.done("bound"); lists.notch(r, CfwModes.EV_UPROLL, "a notch in the figure")
         } finally { r.close() }
     }
+    @Test
+    fun aNotchBeforeACoarseReturnsFillLeavesTheDocumentOnOffer(): Unit = virtualTest { notchBeforeTheFill(another = false) }
+    @Test
+    fun aNotchBeforeACoarseReturnsFillLeavesADocumentOfAnotherTitleOnOffer(): Unit = virtualTest { notchBeforeTheFill(another = true) }
 
     /** A level's list back in front and not composed yet: not on offer, and nothing of it written, until a compose has compared it. */
     @Test
@@ -360,9 +445,9 @@ class ListReturnShellTest {
         try {
             r.up(); openBound(r, "sw"); show("up")
             r.onLoop { w.at = "a" }
-            r.until("up's entries cleared") { r.entriesOn(wm.damage.core.transport.Arm.RIGHT, 1).isEmpty() }
+            r.until("up's entries cleared") { r.entriesOn(Arm.RIGHT, 1).isEmpty() }
             delay(500)
-            assertEquals(emptyList(), r.entriesOn(wm.damage.core.transport.Arm.RIGHT, 1), "not on offer before it is composed")
+            assertEquals(emptyList(), r.entriesOn(Arm.RIGHT, 1), "not on offer before it is composed")
             show("a"); lists.notch(r, CfwModes.EV_UPROLL, "on a")
         } finally { r.close() }
     }

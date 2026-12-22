@@ -61,7 +61,8 @@ class DocumentFiguresShellTest {
         @Volatile var landed = false
         private val face = FontSpec(Face.SYSTEM, 18)
         fun picture(i: Int) = i in pics || landed && i in later
-        override fun title() = "Book"
+        @Volatile var titleNow = "Book"
+        override fun title() = titleNow
         @Volatile var actions = false
         private val actModel = wm.damage.core.shell.ListModel()
         override fun view(): WindowView = if (actions) WindowView.ListView(actModel, { 4 },

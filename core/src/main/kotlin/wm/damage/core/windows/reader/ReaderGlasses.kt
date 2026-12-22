@@ -108,7 +108,9 @@ class ReaderGlasses(
 
     private var level = Level_.LIBRARY
     private val libModel = ListModel()
-    private val docModel = DocModel()
+    /** The lines shown, a model of their own for every layout ([book]): the shell knows a document by its model, and lines the glasses hold of
+     *  one layout are not another's. */
+    private var docModel = DocModel()
     private val actModel = ListModel()
     private val chapModel = ListModel()
     /** Where the chapter picker returns on back: false = it was the first-open
@@ -201,6 +203,7 @@ class ReaderGlasses(
 
     override fun appSettings(): List<HostSetting> = settingsRows
     private var book: Loaded? = null
+        set(v) { field = v; docModel = DocModel() }
     /** Reading position per book id, as CHARACTER offsets (§9.1). */
     private val offsets = HashMap<String, Int>()
     /** One bookmark per book (C§12: the bookmark carries a book id). */
