@@ -374,8 +374,8 @@ class ScrollEffectChangeShellTest {
                 "a window's list plays ${w.plays} on ${if (list.textRows == null) "pictures" else "text rows"}, T ${list.t} P ${list.periodInForce}, moves ${w.moves()}; the row ${row.first} = \"${row.second}\", the app's \"$app\"")
             assertEquals(ScrollEffect.CRUSH to null, m.plays to main.textRows, "stage $stage: Crush itself, from pictures")
             assertEquals(ScrollEffect.SLIDE, w.plays, "stage $stage: Slide on a window's list")
-            assertEquals("Crush (apps: Slide)" to "default (plays Slide)", row.second to app, "stage $stage: the two rows' words")
-            for ((id, want) in listOf("flip" to "Flip (apps: Depth)", "depth" to "Depth (default)")) {
+            assertEquals("Crush (apps Slide)" to "default (plays Slide)", row.second to app, "stage $stage: the two rows' words")
+            for ((id, want) in listOf("flip" to "Flip (apps Depth)", "depth" to "Depth (default)")) {
                 r.shell.updateSettings { it.copy(scrollEffect = id) }; r.done(id)
                 assertEquals(want, r.onLoop { r.shell.settingsWindowForTest().rowsForTest("Animations", "Scroll").first().second }, "stage $stage")
             }
