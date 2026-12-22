@@ -90,6 +90,9 @@ object DamageMsg {
     /** `FIRMWARE.md` §13.10: bit 19 LINES (verb 10: the line, MESH, BOLT; on EFFECTS alone), and with bit 18 TILES' streak,
      *  overlay and bolt column. The phone sends them only with the bit. */
     const val FEATURE_LINES = 1 shl 19
+    /** `FIRMWARE.md` §8.7: bit 26 BEATS (mode 26 sub 10, §8.6: a Pulse schedule with a time and a depth for each beat;
+     *  needs 13). No flag bit of its own: flag bit 7, as PULSE. The phone sends it only with the bit. */
+    const val FEATURE_BEATS = 1 shl 26
     /** `FIRMWARE.md` §14.9: bit 20, the backdrop decay (0x22, §14.2) — the Trails row's backdrop; the phone sends it only
      *  with the bit. */
     const val FEATURE_DECAY = 1 shl 20
