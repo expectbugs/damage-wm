@@ -557,6 +557,8 @@ class BindTransportTest {
         StartRig(sim, scope, clock = clock, c1StageFile = recordFile, elapsed = elapsed ?: clock).also { it.localZone = java.time.ZoneOffset.UTC; collect(it) }
     private fun c2() = GlassFirmwareSim().apply { damageContract = 2; damageFeatures = 0x5ff }
     private val leftTimeout = "LEFT disconnected: supervision timeout"
+    /** Past the lease's 87.9 s and the 15 s margin (`CfwTransportBase.LEASE_FRESH_AFTER_MS`). */
+    private val pastTheLapse = 110_000L
 
     /** 2026-11-18 14:00 UTC, the tests' first clock. */
     private val day0 = 1_763_474_400_000L
@@ -817,31 +819,96 @@ class BindTransportTest {
     }
 
     /** §6.8, the same where one end is both: a start that got as far as ENGINE (stage 3 is what it armed) and lost LEFT
-     *  before BIND holds back once and keeps the stored 7. */
+     *  before BIND holds back once and keeps the stored 7. With a case-in after the last BIND arming (the day's first start)
+     *  the end is excused by it and holds nothing back: the stored 7 is armed again, not lowered by stages 1–3's rule. */
     @Test
     fun anEndOfLeftInMidArmingCostsOneStageOnly_6_8(): Unit = runBlocking {
+        for (caseIn in listOf(false, true)) {
+            notes.clear(); Files.deleteIfExists(recordFile)
+            var clock = day0
+            val sim = c4()
+            val t = rig(sim) { clock }
+            t.devProbe("c1", "7")
+            t.start(full)
+            assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+            if (caseIn) {
+                clock += 3_600_000L
+                sim.pushCase(inCase = 1)
+                waitUntil(10_000, message = { "the case-in is kept: ${stored()}" }) { stored().caseInAt == clock }
+            }
+            assertTrue(t.restartSession("test: the next session")); clock += 60_000L
+            val ended = java.util.concurrent.atomic.AtomicBoolean()
+            t.onWrite = { _, p ->
+                if (StartRig.damageOp(p) == DamageMsg.OP_FLAGS_SET && controlArg(p) and DamageMsg.FLAG_ENGINE != 0) {
+                    if (ended.compareAndSet(false, true)) scope.launch { t.endLink(leftTimeout) }
+                    null
+                } else p
+            }
+            assertTrue(runCatching { t.start(full) }.isFailure, "LEFT's link ended inside the start")
+            assertEquals(3, t.ladder.armed, "ENGINE's rung was the last one armed")
+            t.onWrite = null
+            clock += 15_000L
+            t.start(full)
+            assertEquals(7, stored().stage, "case-in $caseIn: the stored stage stays 7: ${said()}")
+            assertEquals(if (caseIn) 0xfc else 0x2c, t.state.value.flagsInForce, "case-in $caseIn: held back to stage 3, or excused: ${said()}")
+            if (caseIn) { saw("keeper", "after a case-in at 15:00 — nothing held back"); assertNull(stored().holdBackAt) }
+            t.stop()
+        }
+    }
+
+    /** §6.8's rule is a bit-10 build's: on one without it (an older image, a stored 7 and an old stage-4 arming in the
+     *  record) LEFT's restart 10 s after each arming lowers the stored stage as stages 1–3's rule does — 2, 1, 0, 0. */
+    @Test
+    fun aBuildWithoutLocalInputKeepsStages1To3sRule_5_8(): Unit = runBlocking {
+        Files.writeString(recordFile, LadderRecord(stage = 7, bindArmedAt = day0 - 3_600_000L).encode())
+        var clock = day0
+        val sim = GlassFirmwareSim().apply { damageContract = 2; damageFeatures = 0x1ff }
+        val t = rig(sim) { clock }
+        startKnownFresh(t) { clock += pastTheLapse }
+        assertEquals(0x2c, t.state.value.flagsInForce, "a stored 7 arms stage 3 on this build: ${said()}")
+        for (stage in listOf(2, 1, 0, 0)) {
+            leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+            assertEquals(stage, stored().stage, "the stored stage: ${said()}")
+            assertEquals(stage, t.ladder.armed, "the stage armed: ${said()}")
+        }
+        t.stop()
+    }
+
+    /** A stage 3 set by hand after a stage-7 arming, LEFT's link ending 10 s after that arming and before the next start:
+     *  that arming is not stages 1–3's to judge, so nothing is lowered and no hold-back is said. */
+    @Test
+    fun aStageSetByHandIsNotBlamedForTheEarlierArming_5_8(): Unit = runBlocking {
         var clock = day0
         val sim = c4()
         val t = rig(sim) { clock }
         t.devProbe("c1", "7")
         t.start(full)
         assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
-        assertTrue(t.restartSession("test: the next session")); clock += 60_000L
-        val ended = java.util.concurrent.atomic.AtomicBoolean()
-        t.onWrite = { _, p ->
-            if (StartRig.damageOp(p) == DamageMsg.OP_FLAGS_SET && controlArg(p) and DamageMsg.FLAG_ENGINE != 0) {
-                if (ended.compareAndSet(false, true)) scope.launch { t.endLink(leftTimeout) }
-                null
-            } else p
-        }
-        assertTrue(runCatching { t.start(full) }.isFailure, "LEFT's link ended inside the start")
-        assertEquals(3, t.ladder.armed, "ENGINE's rung was the last one armed")
-        t.onWrite = null
-        clock += 15_000L
-        t.start(full)
-        assertEquals(7, stored().stage, "the stored stage stays 7: ${said()}")
-        assertEquals(0x2c, t.state.value.flagsInForce, "held back to stage 3: ${said()}")
+        t.devProbe("c1", "3")
+        leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+        assertEquals(3, stored().stage, said())
+        assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 armed: ${said()}")
+        delay(300)
+        assertEquals(0, count("fault", "holdback: "), "nothing held back: ${said("fault")}")
         t.stop()
+    }
+
+    /** A start after a first start and a lapse of the lease ([pass] moves the clock past it), so that the stage's 256 KiB
+     *  size goes out and counts as stage 2's rung. */
+    private suspend fun startKnownFresh(t: StartRig, pass: () -> Unit) {
+        t.start(full)
+        assertTrue(t.restartSession("test: the session ends"))
+        pass()
+        t.start(full)
+    }
+
+    /** LEFT alone restarts 10 s after the last arming, and the next start comes 20 s after that; [pass] moves the clock
+     *  and returns it. */
+    private suspend fun leftRestartsAndTheStartFollows(sim: GlassFirmwareSim, t: StartRig, pass: (Long) -> Long) {
+        sim.rebootForTest(Arm.LEFT, pass(10_000L))
+        t.endLink(leftTimeout)
+        pass(20_000L)
+        t.start(full)
     }
 
     /** §6.8: a LEFT end inside stages 1–3's 120 s window after a stage-7 arming, with a case-in between: excused by it,

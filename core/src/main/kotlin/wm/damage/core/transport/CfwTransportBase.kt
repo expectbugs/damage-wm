@@ -1279,11 +1279,11 @@ abstract class CfwTransportBase(
      *  last arming left, LEFT's link ending as a restart would within [HOLD_BACK_MS] after it counts as a reset of that
      *  lens — RIGHT's uptime cannot show a restart of LEFT alone — unless LEFT was away [LEFT_ABSENCE_MS] or longer: that
      *  is an absence, said here. A shorter radio drop of LEFT inside the window reads as a restart and costs one stage
-     *  ([ladderHoldBack] says so; `c1=N` undoes it). While stage 4's hold-back is in force the end lowers nothing
-     *  (`FIRMWARE.md` §6.8: one stage, never more); an arming of stage 4 or more is that hold-back's to judge. */
+     *  ([ladderHoldBack] says so; `c1=N` undoes it). A stored stage 4–7 on a build that arms it is stage 4's hold-back's to
+     *  judge ([bindStageAtStart]), whatever part of it the last arming got to: LEFT's end never lowers that one. */
     private fun leftEndDue(end: LeftEnd, awayMs: Long): Boolean {
         val armedAt = lastArmedAtMs ?: return false
-        if (ladderArmedStage !in 1..C1_TOP_STAGE || record.let { it.stage >= BIND_STAGE && it.holdBackAt != null }) return false
+        if (ladderArmedStage !in 1..C1_TOP_STAGE || (record.stage >= BIND_STAGE && hasBind(damageCaps))) return false
         if (end.atMs < armedAt || end.atMs - armedAt >= HOLD_BACK_MS) return false
         if (awayMs < LEFT_ABSENCE_MS) return true
         emitNote("keeper", "LEFT's link ended as a restart of that lens would (${end.reason}) ${(end.atMs - armedAt) / 1000} s after " +
