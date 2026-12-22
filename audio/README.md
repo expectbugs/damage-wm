@@ -151,18 +151,22 @@ have to agree on the bytes. The Kotlin side of the bridge is
 
 ```
 align.py <audio file> <lyric file> [-o OUT]     # JSON on stdout unless -o is given
-align.py --trial LIST --report FILE             # one Markdown report, no other file
+align.py --trial LIST --report FILE             # one Markdown report
 ```
 
 The lyric text is known, so nothing is transcribed. A speech model says, for every 80 ms of sound, how likely each
 piece of a word is, and the best path of the text through those frames (CTC forced alignment) gives each word's start.
-The text is LRC or plain, read as `LyricsSync.parse` reads it. A stamped text is held to within 2 s of its own line
-stamps; a plain one is laid over the whole sound. The output's form is at the head of the file. **A word that cannot be
-placed has `"ms": null`** (a script the model does not know, no letters, a low score); no time is filled in from its
-neighbours. Word ends are not given.
+The text is LRC or plain, read by the rules of `LyricsSync.parse`, with two differences that the script's own `parse`
+names. A stamped text is held to within 2 s of its own line stamps; a plain one is laid over the whole sound. The
+output's form is at the head of the file. **A word that cannot be placed has `"ms": null`** (a script the model does not
+know, no letters, a low score); no time is filled in from its neighbours. Word ends are not given.
 
 * **The model** is the word-timing model inside NVIDIA's `canary-1b-v2.nemo` (CTC, 25 European languages), read in place
   from `~/.cache/huggingface`. The script goes offline before it loads anything and says so if the model is not there.
+* **It writes** the JSON or the trial's report. While the model loads, three small tokenizer files stand in the system's
+  temp folder, since the library reads them as files; they are removed once it is loaded. No other file is written.
+* **A damaged sound file** that ffmpeg can still read is aligned; what ffmpeg wrote about it goes to stderr with the
+  file's path. The words after the damaged place are then early by the sound that is missing.
 * **Measured** on made-up speech, on this PC's processor at 8 threads: about 12 s to load, 3.9 GB of memory at the
   peak, 23–26 s in all for a song of 2.5 minutes. Connected speech over a backing as loud as the voice: a median of
   41–46 ms from the true start, 79–84 % of the words within 100 ms.

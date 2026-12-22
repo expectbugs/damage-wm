@@ -19,6 +19,8 @@ About two minutes; it needs `flite`, `ffmpeg` and the model in the local cache.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import itertools
 import json
 import os
@@ -167,6 +169,31 @@ def text_cases() -> None:
     check(not stamped and lines == [{"ms": None, "text": "first line"}, {"ms": None, "text": "second"}],
           f"plain text ({lines})")
 
+    print("[case] the report's distances: the median, the 90th percentile, the share within 100 ms, the signed median")
+    row = align._table_row("a", "1:00", 4, 3, 3, [0, 100, 50])
+    check(row.endswith("| 50 | 90 | 100 % | +50 |"), f"0, 100 and 50 ms after the stamps ({row})")
+
+
+def damaged_case(song: str, work: str) -> None:
+    print("[case] a damaged sound file is said on stderr, though ffmpeg exits 0")
+    with open(song, "rb") as f:
+        data = bytearray(f.read())
+    third = len(data) // 3
+    data[third:2 * third] = b"\x55" * third
+    damaged = os.path.join(work, "damaged.flac")
+    with open(damaged, "wb") as f:
+        f.write(data)
+    got = []
+    for path in (song, damaged):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            got.append((align.decode(path).size / SR, err.getvalue()))
+    (whole, quiet), (short, said) = got
+    check(quiet == "", f"the whole file: {whole:.1f} s, nothing said")
+    head = f"align: ffmpeg on {damaged}: "
+    check(short < whole and said.startswith(head) and len(said.strip()) > len(head),
+          f"its middle overwritten: {short:.1f} s, said with the path ({said.strip()!r})")
+
 
 def main() -> int:
     work = tempfile.mkdtemp(prefix="damage-align-test-")
@@ -177,6 +204,7 @@ def main() -> int:
         song = os.path.join(work, "song.flac")
         print(f"[fixture] {len(SONG)} spoken lines over a made-up backing → {song}")
         truth = make_song(song, SONG, "slt", work)
+        damaged_case(song, work)
 
         print("[case] a stamped text: every word near its true start")
         # One line in capitals, one with word stamps, a gap line, a line nobody
@@ -253,7 +281,8 @@ def main() -> int:
         proc = run_align("--trial", listed, "--report", report)
         check(proc.returncode == 1 and proc.stdout == b"", f"exit 1 for the track that is gone (got {proc.returncode})")
         after = {n: os.stat(os.path.join(work, n)).st_mtime_ns for n in os.listdir(work)}
-        check(after.pop("report.md", None) is not None and after == before, "the report is the only file written")
+        check(after.pop("report.md", None) is not None and after == before,
+              "the report is the only file written in the songs' folder")
         with open(report, encoding="utf-8") as f:
             text = f.read()
         free, held = (([c.strip() for c in r.strip("|").split("|")] for r in part.splitlines() if r.startswith("| "))

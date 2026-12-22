@@ -28,8 +28,11 @@ word is recognised, not how long it is held.
 
 The trial (`--trial`) reads a list, one JSON object a line, `{"audio": path,
 "lyrics": text}`, and writes one Markdown report: how far each line's first
-word falls from that line's own stamp, and the share of words placed. It
-writes no other file.
+word falls from that line's own stamp, and the share of words placed.
+
+Beside that report, or the file `-o` names, three small tokenizer files stand
+in the system's temp folder while the model loads (the library reads them as
+files); they are removed once it is loaded. No other file is written.
 
 The model is the word-timing model inside NVIDIA's `canary-1b-v2.nemo` (CTC,
 25 European languages), read from the local model cache; nothing is fetched.
@@ -37,6 +40,8 @@ It runs on the processor.
 
 Failures are loud: a reason on stderr and a non-zero exit (2 = bad arguments
 or a missing file, 1 = the work failed). Nothing is written to stdout then.
+A damaged sound file that ffmpeg can still read is aligned, and what ffmpeg
+wrote about it goes to stderr with the file's path.
 """
 
 from __future__ import annotations
@@ -101,8 +106,11 @@ def _ms(m: re.Match) -> int:
 
 def parse(text: str) -> tuple[list[dict], bool]:
     """(lines as {ms, text}, stamped). Stamped text gives `LyricsSync.parse`'s
-    lines in its order; word stamps already in it are dropped. Plain text gives
-    every line that has something on it, `ms` null."""
+    lines in its order; word stamps already in it are dropped. A line's text
+    differs from that parser's in two cases: text before the line's first word
+    stamp is kept here and dropped there, and a run of white space inside a
+    line is one space here and kept as it is there. Plain text gives every line
+    that has something on it, `ms` null."""
     out = []
     for raw in text.split("\n"):
         line = raw.rstrip("\r")
@@ -137,6 +145,10 @@ def decode(path: str):
     if res.returncode != 0:
         raise RuntimeError(f"ffmpeg rc={res.returncode} on {path}: "
                            f"{res.stderr.decode(errors='replace').strip()[:300]}")
+    # ffmpeg passes over damaged sound and still exits 0; the words after the gap are then early.
+    if res.stderr:
+        print(f"align: ffmpeg on {path}: {res.stderr.decode(errors='replace').strip()}",
+              file=sys.stderr, flush=True)
     y = np.frombuffer(res.stdout, dtype=np.float32)
     if y.size == 0:
         raise RuntimeError(f"{path}: decoded 0 samples — the file or its container is unusable")
@@ -276,7 +288,7 @@ def best_path(said, blank, same):
     return begins, ends
 
 
-def place(aligner: Aligner, y, lines: list[dict], heard, held: bool) -> list[list[dict]]:
+def place(lines: list[dict], heard, held: bool) -> list[list[dict]]:
     """Each line's words with their times. `heard` is `listen`'s."""
     import numpy as np
 
@@ -332,7 +344,7 @@ def align(audio: str, text: str) -> dict:
         raise RuntimeError("the lyric text has no words")
     y = decode(audio)
     aligner = Aligner()
-    rows = place(aligner, y, lines, listen(aligner, y, lines), stamped)
+    rows = place(lines, listen(aligner, y, lines), stamped)
     words, placed = counted(rows)
     print(f"align: {os.path.basename(audio)} — {y.size / SR:.1f} s, {len(lines)} lines, "
           f"{placed} of {words} words placed", file=sys.stderr, flush=True)
@@ -385,7 +397,7 @@ def trial(tracks: list[dict], report: str) -> int:
             heard = listen(aligner, y, lines)
             secs = int(y.size / SR)
             for mode in MODES if stamped else MODES[:1]:
-                rows = place(aligner, y, lines, heard, mode == "held")
+                rows = place(lines, heard, mode == "held")
                 firsts, off = _first_words(lines, rows)
                 figures = (*counted(rows), firsts, off)
                 table[mode].append(_table_row(name, f"{secs // 60}:{secs % 60:02d}", *figures))
@@ -459,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--trial", metavar="LIST", default=None,
                     help='one JSON object a line, {"audio": path, "lyrics": text}; needs --report')
     ap.add_argument("--report", metavar="FILE", default=None,
-                    help="where the trial's report goes, the only file it writes")
+                    help="where the trial's report goes")
     args = ap.parse_args(argv)
 
     one = args.audio is not None and args.lyrics is not None and args.report is None
