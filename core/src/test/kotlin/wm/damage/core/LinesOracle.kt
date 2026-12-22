@@ -33,22 +33,18 @@ internal object LinesOracle {
     /** One step's lines of one record: [visits] made so far, none past 16·[vb]. */
     class Pen(val area: Rect, val vb: Int, val ink: (Int, Int, Int) -> Unit) {
         var visits = 0L
-        /** The visit the last [line] was cut at (−1: it was drawn whole). */
-        var cutAt = -1
         fun line(ax: Long, ay: Long, bx: Long, by: Long, level: Int) {
-            cutAt = -1
             if (level == 0) return
             val p = longArrayOf(ax + 16L * area.x, ay + 16L * area.y); val q = longArrayOf(bx + 16L * area.x, by + 16L * area.y)
             val m = if (Math.abs(q[0] - p[0]) >= Math.abs(q[1] - p[1])) 0 else 1          // the major axis: 0 x, 1 y
             val (s, e) = if (p[m] <= q[m]) p to q else q to p
             val run = e[m] - s[m]
             val slope = if (run == 0L) 0L else big(e[1 - m] - s[1 - m]).multiply(big(65_536)).divide(big(run)).toLong()
-            var made = 0
             for (c in 0 until (if (m == 0) 640 else 480)) {
                 if (c < (if (m == 0) area.x else area.y) || c >= (if (m == 0) area.right else area.bottom)) continue
                 if (c < Math.floorDiv(s[m], 16L) || c > Math.floorDiv(e[m], 16L)) continue
-                if (visits == 16L * vb) { cutAt = made; return }
-                visits++; made++
+                if (visits == 16L * vb) return
+                visits++
                 val at = (16L * c + 8).coerceAtLeast(s[m]).coerceAtMost(e[m])
                 val centre = s[1 - m] + down(big(slope).multiply(big(at - s[m])), 16) - 8
                 val near = Math.floorDiv(centre, 16L); val part = Math.floorMod(centre, 16L).toInt()

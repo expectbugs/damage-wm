@@ -1009,10 +1009,9 @@ class ConformanceVectorTest {
 
     /** Build C4 (`FIRMWARE.md` §8.10, `v6-rows-pic`): a vector's `"same"` key names pairs of its steps whose answers are
      *  equal — each lens's shadow and panel, at each of its feature sets — here on the model, every step run whether
-     *  filled or not (§8.5's claim is the model's as much as the C's). No repo vector carries the key until the fork fills
-     *  the v6 set; `DAMAGE_VECTOR_DIR` points the class at the inputs. Every step of a `v6-` vector is run too (an op the
-     *  runner does not know is a problem), and RIGHT's return codes and refusal record per step are printed: what the
-     *  model answers to the inputs, for the record until the C answers them. */
+     *  filled or not (§8.5's claim is the model's as much as the C's); `v6-rows-pic` and `v6-rows-place` carry the key.
+     *  `DAMAGE_VECTOR_DIR` points the class at another set's inputs. Every step of a `v6-` vector is run too (an op the
+     *  runner does not know is a problem), and RIGHT's return codes and refusal record per step are printed. */
     @Test
     fun theSameKeysStepsAnswerAlike_8_10() {
         val problems = ArrayList<String>()
@@ -1281,7 +1280,7 @@ class ConformanceVectorTest {
                 listOf("random", "sweep", "radial").flatMap { f -> listOf("v7-tiles-fold-$f-a", "v7-tiles-fold-$f-b") } +
                 listOf("flock", "drift", "radial", "twinkle").flatMap { f -> listOf("v7-tiles-specks-fold-$f-a", "v7-tiles-specks-fold-$f-b") })
                 .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" } +
-            (listOf("table", "wu", "mesh", "bolt", "bound", "order", "budget", "streak").map { "v7-lines-$it" } + "v7-tiles-overlay" +
+            (listOf("table", "wu", "mesh", "bolt", "bound", "order", "budget", "streak", "readings").map { "v7-lines-$it" } + "v7-tiles-overlay" +
                 listOf("mesh", "bolt", "arc", "streak", "overlay", "column").flatMap { f -> listOf("v7-lines-fold-$f-a", "v7-lines-fold-$f-b") })
                 .associateWith { "LINES and TILES' streak, overlay and bolt column are refused 5 on a build without bit 19 (§13.10)" } +
             listOf("v7-rows-scale", "v7-rows-scale-pic", "v7-rows-scale-order", "v7-rows-scale-budget")

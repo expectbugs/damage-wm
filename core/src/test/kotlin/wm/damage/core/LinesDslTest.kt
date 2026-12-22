@@ -162,14 +162,14 @@ class LinesDslTest {
                     overlay: Overlay? = null, sb: Int = 0, tw: Int = 4, th: Int = 4, g: Int = 0) =
         TileRecord(1900, tw, th, flags, schedule, path, draw, lift0 = 1, land0 = 3, cx = cx, cy = cy, slag = slag, vb = vb, sb = sb, g = g, overlay = overlay)
     private fun boltOver(rec: Bolt = boltRec(), dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null, p0: Int = 0, p1: Int = 4096, lvl0: Int = 8, lvl1: Int = 15) =
-        Overlay.bolt(1950, rec, 320, 0, 300, 199, dx, dy, xR, dxR, p0, p1, lvl0, lvl1, seed = 0x4321, mixTag = true)
+        Overlay.bolt(1950, rec, 320, 0, 300, 199, dx, dy, xR, dxR, p0, p1, lvl0, lvl1, seed = 0x4321)
 
     /** §13.8 the overlay: 40 B, verb 10, its steps, ease, table and prefs 0, named by `ov`; it and its record are tables of the
      *  program, inside the first read range; a streak's slag and `vb` at their places. */
     @Test
     fun theDslLaysTheOverlayAndTheStreakOut_13_3_13_8() {
         val o = boltOver(boltRec(3300), dx = 5, dy = -6, xR = 300, dxR = 7)
-        assertContentEquals(LinesSimTest.seg(1, n = 0, src = 3300, xL = 320, xR = 300, y = 0, dxL = 5, dxR = 7, dy = -6, lvl0 = 8, lvl1 = 15, w0 = 0, w1 = 4096, a0 = 300, a1 = 199, h0 = 0x4321, opt = 0x80), o.bytes, "a BOLT's")
+        assertContentEquals(LinesSimTest.seg(1, n = 0, src = 3300, xL = 320, xR = 300, y = 0, dxL = 5, dxR = 7, dy = -6, lvl0 = 8, lvl1 = 15, w0 = 0, w1 = 4096, a0 = 300, a1 = 199, h0 = 0x4321), o.bytes, "a BOLT's")
         val m = Overlay.mesh(1950, contours(), 320, 176, scale0 = 51, scale1 = 256, angle0 = -1024, angle1 = 1024, lvl0 = 15, lvl1 = 0)
         assertContentEquals(LinesSimTest.seg(0, n = 0, src = 2000, xL = 320, xR = 320, y = 176, lvl0 = 15, lvl1 = 0, w0 = 51, w1 = 256, a0 = -1024, a1 = 1024, h0 = 0), m.bytes, "a MESH's")
         val r = rec(draw = TilesSim.STREAK, slag = 9, vb = 0x1234, overlay = o)
@@ -243,7 +243,7 @@ class LinesDslTest {
                 val moves = if (sched == 3 && r.nextInt(8) > 0) 0 else v(0, 9)
                 val xR = if (perLens) v(0, 300) else null; val dxR = if (perLens) moves else null
                 val over = if (r.nextInt(3) == 0) Overlay.mesh(1950, contours(depth = v(0, 9), cstep = v(0, 2), vb = v(0, 500)), v(0, 300), v(0, 200), v(-9, 9), v(-9, 9), xR, dxR, scale1 = v(0, 8400), lvl1 = v(0, 15), angle1 = v(-900, 900))
-                    else Overlay.bolt(1950, boltRec(d = v(1, 5), br = v(0, 3), vb = v(0, 500), bd = v(-16, 16)), v(0, 300), v(0, 200), v(0, 300), v(0, 200), moves, moves, xR, dxR, progress0 = v(0, 4200), lvl0 = v(0, 15), seed = v(0, 65_535), mixTag = r.nextBoolean())
+                    else Overlay.bolt(1950, boltRec(d = v(1, 5), br = v(0, 3), vb = v(0, 500), bd = v(-16, 16)), v(0, 300), v(0, 200), v(0, 300), v(0, 200), moves, moves, xR, dxR, progress0 = v(0, 4200), lvl0 = v(0, 15), seed = v(0, 65_535))
                 val rec = rec(sched, if (streak) TilesSim.STREAK else TilesSim.DOT, v(0, 2), cx = if (sched == 0) 0 else v(-1, 90), cy = if (sched == 0) 0 else v(0, 90), slag = if (streak) v(0, 9) else 0, vb = if (streak) v(0, 900) else 0,
                     sb = v(0, 900), overlay = if (sched == 3 || r.nextBoolean()) over else null, tw = listOf(4, 8)[v(0, 1)])
                 if (rec.overlay == null && !streak) return@repeat

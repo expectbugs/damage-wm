@@ -1786,7 +1786,7 @@ FEATURES_C5T = 0x17FDFF                    # §13.10 (ruled): 0x13fdff with bit 
 V7_TILES_SETS = [FEATURES_C5T]             # a v7 input that holds TILES (§13.3): the build with bit 18 (verb 9 is 5 without it)
 FEATURES_C5L = 0x1FFDFF                    # §13.10: 0x17fdff with bit 19 (LINES) — the set a build with both bits reports
 V7_LINES_SETS = [FEATURES_C5L]             # a v7 input that holds LINES (§13.8), or TILES with its streak, overlay or bolt column
-V7_NOLINES_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5, FEATURES_C5T]   # `-c5t`: the four on the builds without bit 19 (5)
+V7_NOLINES_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5, FEATURES_C5T]   # `-c5t`: the verbs refused on the builds without bit 19 (5)
 FEATURES_ROWSCALE = 0x61FFDFF              # §8.10: 0x1ffdff with bits 25 (ROWS' scale) and 26 (BEATS) — the first build that reports them
 V7_SCALE_SETS = [FEATURES_ROWSCALE]        # a v7 input that holds ROWS' scale (§8.5): the build with bit 25
 V7_NOSCALE_SETS = V7_NOLINES_SETS + [FEATURES_C5L]   # `v7-rows-scale-c5f`: opt bit 0 on the builds without bit 25 (5)
@@ -5608,7 +5608,9 @@ def vectors_v6_rows(kf):
 
     # -------------------------------------------------------------------------------------------------------------------
     # v6-rows-fail — §8.4's refusals, one a step: each malformed field of the table, a record or its items (5, at the
-    # walk), each segment field (5), n − N = 0 (12) and a RETARGET of a ROWS instance (12, verb ≥ PIECES).
+    # walk), each segment field (5), n − N = 0 (12) and a RETARGET of a ROWS instance (12, verb ≥ PIECES). At its end, from
+    # records written then: an alphabet's glyph taller than the band, which no RUN names (5 with role 1; taken with role 0,
+    # whose walk does not read the alphabet), and n − N = 1 (taken) at every step.
     c = Cache2(); fnt, gl, _ = font(c, 671)
     al = c.add(alphabet(range(65, 71)))
     pic = c.add(image2(6, 8, pattern(6, 8, 672)))
@@ -5661,6 +5663,15 @@ def vectors_v6_rows(kf):
     st += [step(tk(t), msg(play(0, P, ok, 0x79A0))), step(tk(t + P), wake()),
            step(tk(t + P + 5), msg(retarget(0))),                           # a RETARGET of a ROWS instance: 12
            step(tk(t + 2 * P), wake())]
+    t += 20 * P
+    held = len(c.entries)                                                   # what the steps above were sent stays as it was
+    low = c.add(tab_([c.add(rec_(0, 9, run_(fnt, 2, 0, text("B"))))], alpha=al))   # code 66 (8 rows) in 9; the alphabet's 67 has 13
+    inkA = c.add(prog2(track(rect(20, 20, 300, 60), 1, rws(4, low, 1, role=1, noise=1, x=24, y=22)), bad=True))
+    ink0 = c.add(prog2(track(rect(20, 20, 300, 60), 1, rws(4, low, 1, x=24, y=22))))
+    nN1 = c.add(prog2(track(rect(20, 20, 300, 60), 1, rws(4, ok_tab, 2, role=2, noise=3, x=24, y=22))))
+    st += [step(tk(t), msg(cache_write2(*c.entries[held:]))), step(tk(t + 10), msg(play(3, P, inkA, 0x79A1))),   # 5
+           step(tk(t + 20), msg(play(3, P, ink0, 0x79A2))), step(tk(t + 20 + P), wake())]                          # taken
+    st += play_to_end(3, nN1, 0x79A3, t + 20 * P, 4)                                                               # taken
     vec("v6-rows-fail", st)
 
     # -------------------------------------------------------------------------------------------------------------------
@@ -5826,7 +5837,10 @@ def vectors_v6_rows(kf):
     # v6-pulse-play — its first engine message is a PULSE (§8.10's host pin); a two-beat schedule (400 ticks a beat, attack
     # 64, decay 128) woken on and off the grid, a late wake that skips grid points, the post rule's E, the end's restore;
     # a PULSE in a batch with a fill; a dip at brightness 100 through its end (its levels, then 100 once) and one at 2
-    # that posts nothing; W with a schedule beside a drawing instance.
+    # that posts nothing; W with a schedule beside a drawing instance; a swell at brightness 90 that asks for more than
+    # 100 (100 posted once, then down to 90), the same at 100 (nothing posted); a dip at a stock byte of 1 (the floor's 2,
+    # then 1); the limits played: 256 beats with t0 -65,536, woken in the 192nd, in the last and at the end, and two beats
+    # of the longest period with t0 65,536. The lease is renewed before each of those two, and T0 stays above tick 0.
     c = Cache2(); fnt, gl, _ = font(c, 801)
     tb = c.add(tab_([c.add(rec_(0, 14, run_(fnt, 2, 0, text(w_)))) for w_ in ("FACE", "BEAD")]))
     pd = c.add(prog2(track(rect(20, 20, 200, 40), 1, rws(6, tb, 2, x=24, y=22, dy=4))))
@@ -5840,10 +5854,21 @@ def vectors_v6_rows(kf):
     st += wakes(5032, 5064, 5128)
     st += [step(tk(6000), {"brightness": 50}), step(tk(6000), msg(pulse(0, 102_400, 3, 15, 100, 200)), msg(play(0, P, pd, 0x7C00)))]
     st += wakes(*[6000 + P * k for k in range(1, 8)], 6300, 6420, 6900, 7300)
+    st += [step(tk(8000), {"brightness": 90}), step(tk(8000), msg(pulse(0, 102_400, 1, 25, 64, 128)))]
+    st += wakes(8032, 8064, 8096, 8160, 8224)
+    st += [step(tk(9000), {"brightness": 100}), step(tk(9000), msg(pulse(0, 102_400, 1, 25, 64, 128)))]
+    st += wakes(9032, 9064, 9224)
+    st += [step(tk(10_000), {"brightness": 1}), step(tk(10_000), msg(pulse(0, 102_400, 1, -25, 64, 128)))]
+    st += wakes(10_032, 10_064, 10_224)
+    st += [step(tk(70_000), {"brightness": 50}, {"lease": "acquire"}), step(tk(70_000), msg(pulse(-65_536, 87_807, 256, 25, 32, 192)))]
+    st += wakes(*[70_000 + d for d in (0, 128, 160, 21_952, 21_984, 22_176)])
+    st += [step(tk(100_000), {"lease": "acquire"}), step(tk(100_000), msg(pulse(65_536, 1_048_576, 2, 25, 32, 192)))]
+    st += wakes(*[100_000 + d for d in (65_568, 65_792, 69_664, 69_888)])
     vec("v6-pulse-play", st)
 
     # v6-pulse-replace — a PULSE that replaces a schedule mid-swell; count 0 mid-swell (the restore at the next wake); a
-    # brightness change mid-swell, followed by the next wakes.
+    # brightness change mid-swell, followed by the next wakes; a stock byte that becomes the posted level, so that the end's
+    # wake posts nothing and the mark clears without a post: the byte changed again, the next wake posts nothing.
     st = [arm_p(1000), step(tk(2000), msg(pulse(0, 102_400, 3, 10, 64, 128)))]
     st += wakes(2032, 2064)
     st += [step(tk(2070), msg(pulse(0, 128_000, 2, -15, 32, 64)))]
@@ -5854,11 +5879,14 @@ def vectors_v6_rows(kf):
     st += wakes(3064)
     st += [step(tk(3070), {"brightness": 80})]
     st += wakes(3096, 3160, 3200, 3432, 3600)
+    st += [step(tk(5000), {"brightness": 50}), step(tk(5000), msg(pulse(0, 102_400, 1, 20, 64, 128)))] + wakes(5064)
+    st += [step(tk(5070), {"brightness": 60})] + wakes(5200) + [step(tk(5300), {"brightness": 70})] + wakes(5300)
     vec("v6-pulse-replace", st)
 
     # v6-pulse-release — §8.6 "every release point clears the schedule": a lapse noticed by a message, FB_RELEASE, a fresh
     # acquire (after a lapse no message noticed), mode 11 — each ends it, and the wake after it posts the restore once with
-    # the flags clear; a renewal and a page rebuild's live keyframe mid-schedule end nothing. Each case: a PULSE at T0
+    # the flags clear; the lapse noticed by a PULSE (refused 3: neither schedule plays); a renewal and a page rebuild's live
+    # keyframe mid-schedule end nothing. Each case: a PULSE at T0
     # (attack 64, decay 192, depth 25), a wake in its swell, the act, then wakes where a schedule that plays on posts
     # another level and one that ended posts b.
     def case(T0, act, w=(32,), after=(64, 96)):
@@ -5874,12 +5902,14 @@ def vectors_v6_rows(kf):
     st += case(96_900, step(tk(97_050), msg(fill(rect(0, 0, 8, 8), 3))), (32, 64), (160, 192))                    # the lapse (7,000 + 90,000) noticed by a message: ends
     st += [arm_p(100_000)]
     st += case(189_900, step(tk(190_050), {"lease": "acquire"}), (32, 64), (160, 192))                           # a fresh acquire after an unnoticed lapse: ends
+    st += [arm_p(200_000)]
+    st += case(289_900, step(tk(290_050), msg(pulse(0, 102_400, 10, -25, 64, 192))), (32, 64), (160, 192))          # the lapse noticed by a PULSE: 3, ends
     vec("v6-pulse-release", st)
 
     # v6-pulse-fail — length short and long (1); ENGINE clear and PULSE clear (15); each value at its limit (taken) and
     # one past (12), depth 0 among them and the end bound at 90,000 and 90,001; count 0 with every other field out of
-    # range (taken); sub 9 in a self-test step (8); a FLAGS_SET of bit 7 without the lease (status 3); a disarm
-    # mid-schedule (it plays on).
+    # range (taken); sub 9 in a self-test step (8); a FLAGS_SET of bit 7 without the lease (status 3); two refused PULSEs
+    # mid-swell, one by its depth (12) and one by its length (1), then a disarm: the schedule plays on through all three.
     ok_ = pulse(0, 102_400, 1, 5, 10, 10)
     st = [arm_p(1000), step(tk(2000), msg(bad(ok_[:15]))), step(tk(2010), msg(bad(ok_ + b"\0")))]
     st += [step(tk(2100), flags((FULL5 & ~ENGINE) | PF)), step(tk(2110), msg(ok_)),
@@ -5897,6 +5927,7 @@ def vectors_v6_rows(kf):
     st += [step(tk(2700), msg(bytes([16, 0]))), step(tk(2700), msg(bytes([16, 1]) + ok_)), step(tk(2700), msg(bytes([16, 2])))]
     st += [step(tk(2800), {"lease": "release"}), step(tk(2810), flags(PF)), arm_p(2900)]
     st += [step(tk(3000), msg(pulse(0, 102_400, 3, 10, 64, 128)))] + wakes(3032)
+    st += [step(tk(3034), msg(pulse(0, 102_400, 3, -26, 64, 128))), step(tk(3036), msg(bad(pulse(0, 102_400, 3, -10, 64, 128) + b"\0")))]
     st += [step(tk(3040), flags(FULL5))] + wakes(3064, 3096, 3432, 3800, 4000)                 # disarmed: it plays on
     vec("v6-pulse-fail", st)
 
@@ -5954,7 +5985,7 @@ def vectors_v7(kf, v5):
     ([0xdff, 0x3dff, 0xfdff]). §14's backdrop decay (0x22, bit 20) adds `v7-decay`, its fold pair and `v7-decay-budget`, which
     list the builds with bit 20 ([0x11fdff, 0x13fdff]), and `v7-decay-order`, refusals every build answers 5 (the v7 sets). §13's
     TILES (bit 18) adds `v7-tiles-*` and `v7-tl-*` ([0x17fdff]); LINES (bit 19) `v7-lines-*` and `v7-tiles-overlay` ([0x1ffdff]) and
-    `v7-tl-order-c5t`, the four refused on the builds without the bit. §8.5's scale (bit 25) adds `v7-rows-scale*` ([0x61ffdff],
+    `v7-tl-order-c5t`, the verbs refused on the builds without the bit. §8.5's scale (bit 25) adds `v7-rows-scale*` ([0x61ffdff],
     `-c5f` the builds without the bit); its two files with steps that must answer alike carry `v6-rows-pic`'s "same" key. Every
     input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a`
     every step, `-b` folded). `v5` is vectors_v5's output (`v7-shrink-path` replays v5-shrink's inputs).
@@ -7025,7 +7056,7 @@ def vectors_v7(kf, v5):
 
     # ---------------------------------------------------------------------------------------------------------------
     # §13.8 (bit 19), LINES, verb 10 — the line, MESH and BOLT — and TILES' pieces that need the bit: the streak, the overlay
-    # and the bolt column. Each lists the build with both bits alone (0x1ffdff) but `v7-tl-order-c5t`, the four refused (5) on
+    # and the bolt column. Each lists the build with both bits alone (0x1ffdff) but `v7-tl-order-c5t`, the verbs refused (5) on
     # the builds without bit 19. A LINES track here paints the shadow's picture (backdrop `new`) and its lines over it at every
     # step; lines run past each side of the clip and of the panel, ends lie at sixteenths and at the clamp (±2^24).
     WHOLE = rect(0, 0, 640, 480)
@@ -7392,6 +7423,23 @@ def vectors_v7(kf, v5):
         return build
     for what in ("mesh", "bolt", "arc", "streak", "overlay", "column"):
         pair(f"v7-lines-fold-{what}", f_line(what), 10, (3, 7, 9), feats=V7_LINES_SETS)
+
+    # v7-lines-readings — five programs, each for a rule of §13.8 (and §13.9's values) that the files above answer alike when it is
+    # read otherwise: the order of CONTOURS' lines, seen where `vb` stops them (loop by loop: a point's front line, its back line,
+    # its connector); the order of BOLT's branches, `vb` stopping inside the second of three; a midpoint's `>> 1` of a negative odd
+    # sum (a channel along x 0: the floor, not the quotient); the offset axis from this step's start, not the first step's (the
+    # start crosses |dx| = |dy| at its fourth step: x, then y); the scale checked at every step (a table past 8,192 at its middle
+    # alone, both ends inside: 12).
+    c, ok, sd, over = ln_cache()
+    TWO = [[(-60, -40), (10, -46), (-4, 30), (-52, 38)], [(20, -40), (70, -30), (58, 36), (16, 28)]]
+    CO = lambda vb: c.add(mesh_rec(TWO, f=1000, near=100, dist=1000, eye=3, tilt=40, depth=24, cstep=1, vb=vb))
+    good = [(over(lmesh(6, CO(44), 150, 100, a=(40, 200))), 6),
+            (over(lbolt(6, c.add(bolt_rec(d=4, br=3, amp=160, bd=2, vb=21)), 150, 0, (140, 199), seed=0x7F83)), 6),
+            (over(lbolt(6, c.add(bolt_rec(d=4, br=1, amp=201, vb=900)), 0, 0, (0, 199), seed=0x5A2C)), 6),
+            (over(lbolt(6, c.add(bolt_rec(d=4, br=1, fl=2, halo=3, amp=160, vb=900)), 150, 10, (160, 120), dx=-120, dy=90, seed=0x5A01)), 6)]
+    st, t = plays(good, tag=0x7600, seed=sd)
+    s2, t = refused(ok, [play(0, P, over(lmesh(4, CO(900), 150, 100, w=(0, 8000), ease=TABLE, table=c.add(easing([2000, 5000, 4500, 4096])))), 0x7E78)], t, codes=[12]); st += s2
+    vec("v7-lines-readings", [arm(c)] + st, feats=V7_LINES_SETS)
 
     # v7-tl-order-c5t — §13.10 on the builds without bit 19: verb 10 (a MESH, a BOLT) and TILES with a streak, an overlay and the bolt
     # column, each well formed, refused (5).

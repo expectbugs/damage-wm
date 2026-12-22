@@ -88,7 +88,7 @@ class TilesLinesTest {
         for ((at, want) in listOf(16_374 to 0, 16_375 to 5, 0xFFFE to 5)) Rig(BOTH).run {
             val (s, r) = ovBolt()
             write(OREC4, r); write(REC4, tile().also { TilesSimTest.u16(at).copyInto(it, 26) })
-            write(16_374, s + ByteArray(0)); write(PROG4, prog(6))
+            write(16_374, s); write(PROG4, prog(6))
             assertEquals(want, start(), "an overlay at off4 $at")
         }
     }
@@ -161,7 +161,6 @@ class TilesLinesTest {
      *  whole (the drawn bolt flickers and grows), the right lens's channel after `bd`; rows no segment meets last (ζ 4,095). */
     @Test
     fun theBoltColumnIsTheTextsOnBothLenses_13_5() {
-        val sizes = HashSet<Int>()
         for (c in listOf(
                 Case("down the area, by distance", column(cx = 0, cy = 60, span = 9, lspan = 9), ov = ovBolt(r = bolt(d = 4, br = 2, fl = 1, halo = 5, amp = 200, bd = 6), w0 = 0)),
                 Case("top to bottom, then outward", column(cx = 40, cy = 25, span = 12, lspan = 7, jit = 2), ov = ovBolt(r = bolt(d = 5, br = 0, fl = 2, halo = 0, amp = 90), xL = 60, a0 = 20)),
@@ -169,10 +168,8 @@ class TilesLinesTest {
                 Case("a channel across", column(cx = 9, cy = 200, span = 9, lspan = 9), ov = ovBolt(xL = 3, y = 24, a0 = 92, a1 = 20, r = bolt(d = 5, amp = 180, bd = -16))),
                 Case("per lens", column(cx = 10, cy = 40, span = 9, lspan = 9), rects = AREA to Rect(120, 100, 96, 48), ov = ovBolt(xL = 20, xR = 80, r = bolt(d = 4, amp = 120, bd = 2))),
                 Case("its seed with the tag", column(cx = 0, cy = 60, span = 9, lspan = 9), ov = ovBolt(opt = 0x80, r = bolt(d = 5, amp = 300))),
-                Case("off the area", column(cx = 0, cy = 20, span = 6, lspan = 6), ov = ovBolt(xL = -300, y = -90, a0 = 900, a1 = 200, r = bolt(d = 2, amp = 9))))) {
-            run(c); sizes += c.hashCode()
-        }
-        assertEquals(7, sizes.size)
+                Case("off the area", column(cx = 0, cy = 20, span = 6, lspan = 6), ov = ovBolt(xL = -300, y = -90, a0 = 900, a1 = 200, r = bolt(d = 2, amp = 9)))))
+            run(c)
     }
 
     /** §13.3's clock and §7.2's fold with all three: through a leading and a trailing WAIT (τ0 before the segment, τ0 + n after
@@ -225,14 +222,12 @@ class TilesLinesTest {
             write(at, ByteArray(4))
             assertEquals(closes, sim.motionForTest(arm).slots[0] == null, what)
         }
-        // the overlay's segment and its record lie before the program and the record: the range starts at them
-        for (at in listOf(2, 11)) Rig(BOTH).run {
-            val (s, r) = ovBolt(src = 11)
-            write(2, s.copyOf(36)); write(11, r)                      // two places, not overlapping: the segment at 2, its record at 12
-            write(2, s); write(12, r)
-            write(2, s.also { TilesSimTest.u16(12).copyInto(it, 4) }); write(REC4, tile().also { TilesSimTest.u16(2).copyInto(it, 26) }); write(PROG4, prog(6))
+        // the overlay's segment (words 2 to 11) and its record (12 to 15) before the program and the tile record: the range starts at them
+        for (at in listOf(2, 15)) Rig(BOTH).run {
+            val (s, r) = ovBolt(src = 12)
+            write(2, s); write(12, r); write(REC4, tile().also { TilesSimTest.u16(2).copyInto(it, 26) }); write(PROG4, prog(6))
             assertEquals(0, start())
-            write(if (at == 2) 2 else 15, ByteArray(4))
+            write(at, ByteArray(4))
             assertTrue(sim.motionForTest(arm).slots[0] == null, "a write at $at")
         }
     }

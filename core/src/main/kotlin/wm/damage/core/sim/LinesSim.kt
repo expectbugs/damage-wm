@@ -58,7 +58,8 @@ object LinesSim {
     /** The rule [walk] refuses the record by, in words (null: taken) — the DSL's message. */
     fun refusal(cache: ByteArray, off: Int, kind: Int): String? = read(cache, off, kind).second
 
-    private fun read(cache: ByteArray, off: Int, kind: Int): Pair<Record?, String?> = if (kind == MESH) readMesh(cache, off) else readBolt(cache, off)
+    /** Both answers of one read: the record, or why it is refused. */
+    internal fun read(cache: ByteArray, off: Int, kind: Int): Pair<Record?, String?> = if (kind == MESH) readMesh(cache, off) else readBolt(cache, off)
 
     private fun readBolt(cache: ByteArray, off: Int): Pair<Record?, String?> {
         fun no(why: String) = null to why
