@@ -97,8 +97,10 @@ is not obvious — the body is the build's record; no review-round suffix chains
 Full text: `DAILY.md`, Running builds on this machine. The short form binds every session:
 
 - **Memory** (on 2026-11-16 a test process allocated without bound and the PC stopped responding for five hours):
-  before anything heavy `cat /proc/self/cgroup` says `claude-work`; one heavy JVM at a time, through
-  `private/tools/jvm` or `private/tools/gate`; a run with a guard disabled goes one variant at a time under
+  before anything heavy `cat /proc/self/cgroup` says `claude-work`; every JVM through `private/tools/jvm` or
+  `private/tools/gate`, whole-suite runs two at a time (Adam, 2026-12-22: "Yes two at a time is ok. However many
+  is optimal, just don't run out of RAM and freeze the PC"; a count is raised only on measured memory); a run with
+  a guard disabled goes one variant at a time under
   `ulimit -v` and an outer bound, and one ended by the limit "ran away", never "caught"; after any oddity read
   `/var/log/kern.log` for `oom`. Scratch, worktrees and briefs live under `private/`, never `/tmp`; work in progress
   is committed at every stage boundary.

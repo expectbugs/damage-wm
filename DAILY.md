@@ -465,8 +465,11 @@ These rules followed. (Agents are Claude Opus at xhigh effort only: `CLAUDE.md`.
 - **After any oddity a stage reports about the machine** (a file's time changed, swap in use, a slow run, a process
   ended with no reason): read `/var/log/kern.log` for `oom` before ruling anything.
 - **Scratch, worktrees and briefs live under `private/`** (gitignored), never `/tmp` (wiped at boot); work in
-  progress is committed at every stage boundary. One heavy JVM job at a time (`private/tools/jvm`); the build lock
-  has four light slots (2026-12-02, on measured memory; raised only on a measured figure).
+  progress is committed at every stage boundary. Every JVM job goes through `private/tools/jvm`: the build lock
+  has five slots (on measured memory), and whole-suite runs take at most two of them (Adam, 2026-12-22: "Yes two at
+  a time is ok. However many is optimal, just don't run out of RAM and freeze the PC"; a whole core suite measured
+  2.3 GiB that day, on the PC); `jvm alone` keeps the machine for the battery's desktop checks. A count is raised only
+  on a measured figure.
 - **Working ahead:** building and reviewing ahead on branches is wanted (Adam, 2026-11-19: "you should be working on
   whatever future work is safe to start working on regardless of C2"): while a build waits on him, the next planned
   work that does not depend on it starts. What goes onto his devices stays at most one build ahead of what he has
