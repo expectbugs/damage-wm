@@ -711,7 +711,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        return C1_TOP_STAGE\n",
+    "        return heldStage(at)\n",
     "        return stage\n"
    ]
   ],
@@ -722,7 +722,7 @@
    "aResetDuringWearHoldsStage4BackAndSaysSoOnce_6_8",
    "aC2BuildAtStage4WritesStage3sStartPlusItsBindRung_6_2"
   ],
-  "note": "a hold-back in force arms stage 4 anyway [re-pointed at the 0.83 integration, part 2: C3: a held-back stage 4 or 5 arms C1_TOP_STAGE (3)]",
+  "note": "a hold-back in force arms stage 4 anyway [re-pointed at the 0.83 integration, part 2: C3: a held-back stage 4 or 5 arms C1_TOP_STAGE (3)] [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "DP1"
  },
  {
@@ -748,7 +748,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "if (ladderArmedStage >= BIND_STAGE && (resetAt != null || leftEnd != null)) {",
+    "if (ladderArmedStage >= BIND_STAGE && resetAt != null) {",
     "if (false) {"
    ]
   ],
@@ -758,7 +758,7 @@
   "expect": [
    "aResetSoonAfterTheArmingCostsOneStageAndKeepsTheStoredStage_6_8"
   ],
-  "note": "C1's 120-s rule lowers a stage-4 arming's stored stage [re-pointed at the 0.83 integration, part 2: C3: stage 4 or 5 (>= BIND_STAGE)]",
+  "note": "C1's 120-s rule lowers a stage-4 arming's stored stage [re-pointed at the 0.83 integration, part 2: C3: stage 4 or 5 (>= BIND_STAGE)] [re-pointed at KPR-2: an end of LEFT is no longer read on this line, the same intent]",
   "from": "DP1"
  },
  {
@@ -766,7 +766,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "if (r.caseInAt != null && r.caseInAt >= armed && r.caseInAt <= at) {",
+    "if (r.caseInAt != null && r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at) {",
     "if (r.caseInAt != null && false) {"
    ]
   ],
@@ -776,7 +776,7 @@
   "expect": [
    "aResetAfterACaseInHoldsNothingBack_6_8"
   ],
-  "note": "a reset after a case-in holds back",
+  "note": "a reset after a case-in holds back [re-pointed at KPR-2: the case-in is compared with the last arming of any rung, the same intent]",
   "from": "DP1"
  },
  {
@@ -6879,7 +6879,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        // armed; the stored stage stays and every lift restores it\n        return C1_TOP_STAGE",
+    "        // armed; the stored stage stays and every lift restores it\n        return heldStage(at)",
     "        // armed; the stored stage stays and every lift restores it\n        return minOf(stage, buildTop(caps)) - 1"
    ]
   ],
@@ -6890,7 +6890,7 @@
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9",
    "stage5AppendsTheEffectsRungOnABit11BuildAndArms4Elsewhere_7_9"
   ],
-  "note": "C3-X2D: D-1 unfixed: a stage-5 hold-back arms stage 4 (lane row `d1-holdback-4`)",
+  "note": "C3-X2D: D-1 unfixed: a stage-5 hold-back arms stage 4 (lane row `d1-holdback-4`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -6916,7 +6916,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "r.holdBackAt != null) C1_TOP_STAGE else r.stage }",
+    "r.holdBackAt != null) heldStage(r.holdBackAt) else r.stage }",
     "r.holdBackAt != null) r.stage - 1 else r.stage }"
    ]
   ],
@@ -6926,7 +6926,7 @@
   "expect": [
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9"
   ],
-  "note": "C3-X2D: D-1 class: effectiveStage a stage below the stored one (lane row `d1-effective`)",
+  "note": "C3-X2D: D-1 class: effectiveStage a stage below the stored one (lane row `d1-effective`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -6952,7 +6952,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "\"held back until tomorrow: stage 3 armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}\"",
+    "\"held back until tomorrow: stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}\"",
     "\"held back until tomorrow: ${r.holdBackWhy}\""
    ]
   ],
@@ -6963,7 +6963,7 @@
    "aResetDuringWearHoldsStage4BackAndSaysSoOnce_6_8",
    "stage5sHoldBackLiftsAtACaseInTheNextDayAndByEitherProbe_7_9"
   ],
-  "note": "C3-X2D: D-2 unfixed: the row's words (lane row `d2-row-words`)",
+  "note": "C3-X2D: D-2 unfixed: the row's words (lane row `d2-row-words`) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "C3-X2D"
  },
  {
@@ -17382,7 +17382,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left\n        // armed; the stored stage stays and every lift restores it\n        return C1_TOP_STAGE",
+    "        // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left\n        // armed; the stored stage stays and every lift restores it\n        return heldStage(at)",
     "        // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left\n        // armed; the stored stage stays and every lift restores it\n        return if (stage >= ROWS_STAGE) EFFECTS_STAGE else C1_TOP_STAGE"
    ]
   ],
@@ -17392,7 +17392,7 @@
   "expect": [
    "stage6SendsStage5sBytesAndArmsTextRowsOnlyOnABit12Build_8_7"
   ],
-  "note": "§8.7: a reset after stage 6 lands at stage 3, as 4 and 5 do (mutant: at 5)",
+  "note": "§8.7: a reset after stage 6 lands at stage 3, as 4 and 5 do (mutant: at 5) [re-pointed at KPR-2: the stage armed under a hold-back is heldStage, the same intent]",
   "from": "K3b"
  },
  {
@@ -35677,5 +35677,605 @@
   ],
   "note": "ANIM AK3c, §13.8 LINES and TILES' bit-19 pieces: the branches drawn from the last to the first",
   "from": "ANIM-AK3c"
+ },
+ {
+  "id": "KPR2-absence-held-back",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "weighed && awayMs >= LEFT_ABSENCE_MS -> absenceSays(awayMs)",
+    "weighed && false -> absenceSays(awayMs)"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anAbsenceOfLeftHoldsNothingBack_6_8*",
+   "*BindTransportTest.aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8*",
+   "*BindTransportTest.aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftHoldsNothingBack_6_8",
+   "aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8",
+   "aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8"
+  ],
+  "note": "KPR-2: stage 4's hold-back: an absence of LEFT is held back as a restart (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-absence-boundary",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "weighed && awayMs >= LEFT_ABSENCE_MS",
+    "weighed && awayMs > LEFT_ABSENCE_MS"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anAbsenceOfLeftHoldsNothingBack_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftHoldsNothingBack_6_8"
+  ],
+  "note": "KPR-2: an end exactly 60 s old is held back",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-absence-short",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "LEFT_ABSENCE_MS = 60_000L",
+    "LEFT_ABSENCE_MS = 10_000L"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftUnder60SecondsOldHoldsBack_6_8*",
+   "*MotionTransportTest.aRestartOfLeftAloneAfterEachArmingStepsTheLadderDownToZero_BS1*"
+  ],
+  "expect": [
+   "anEndOfLeftUnder60SecondsOldHoldsBack_6_8",
+   "aRestartOfLeftAloneAfterEachArmingStepsTheLadderDownToZero_BS1"
+  ],
+  "note": "KPR-2: a restarted lens back after 15 or 20 s reads as an absence",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-absence-long",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "LEFT_ABSENCE_MS = 60_000L",
+    "LEFT_ABSENCE_MS = 200_000L"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anAbsenceOfLeftHoldsNothingBack_6_8*",
+   "*MotionTransportTest.anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftHoldsNothingBack_6_8",
+   "anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8"
+  ],
+  "note": "KPR-2: an absence of 180 s reads as a restart",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-any-hold-back-weighed",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "val weighed = end != null && end.atMs == at",
+    "val weighed = end != null"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.rightsResetHoldsBackHoweverLongLeftWasAway_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8",
+   "rightsResetHoldsBackHoweverLongLeftWasAway_6_8"
+  ],
+  "note": "KPR-2: a later absence lifts a hold-back an earlier start decided on, or RIGHT's",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-end-not-taken",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "leftEnd.also { leftEnd = null }",
+    "leftEnd"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftUnder60SecondsOldHoldsBack_6_8*",
+   "*MotionTransportTest.aLeftEndHoldsBackOnceWhenTheStartAfterItArmsNothing_R6_B65*"
+  ],
+  "expect": [
+   "anEndOfLeftUnder60SecondsOldHoldsBack_6_8",
+   "aLeftEndHoldsBackOnceWhenTheStartAfterItArmsNothing_R6_B65"
+  ],
+  "note": "KPR-2: the end stays to be weighed by every later start",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-second-end-counts",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (arm == Arm.LEFT && leftEnd == null) {",
+    "if (arm == Arm.LEFT) {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8*"
+  ],
+  "expect": [
+   "aSecondEndInOneAbsenceDoesNotStartTheCountAgain_6_8"
+  ],
+  "note": "KPR-2: a second end in one absence starts the count again",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-wall-clock",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "elapsedMs() - end.elapsedMs",
+    "nowMs() - end.atMs"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8*"
+  ],
+  "expect": [
+   "aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8"
+  ],
+  "note": "KPR-2: the seconds LEFT was away read on the wall clock",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-hold-back-own-read",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "holdBackAt = if (left) at else nowMs()",
+    "holdBackAt = nowMs()"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8*"
+  ],
+  "expect": [
+   "aWallClockStepTurnsNeitherAnAbsenceNorARestartIntoTheOther_6_8"
+  ],
+  "note": "KPR-2: the hold-back's time is a second read of the clock, so the start never knows it as the end's",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-right-not-over-left",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (r.holdBackAt != null && r.holdBackAt != synchronized(leaseLog) { leftEnd }?.atMs) return",
+    "if (r.holdBackAt != null) return"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetHoldsBackHoweverLongLeftWasAway_6_8*"
+  ],
+  "expect": [
+   "rightsResetHoldsBackHoweverLongLeftWasAway_6_8"
+  ],
+  "note": "KPR-2: RIGHT's reset leaves an unweighed end of LEFT in the record, and the absence lifts it",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-further-end-lowers",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "val held = if (bindJudges()) record.holdBackAt else null",
+    "val held: Long? = null"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8",
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8",
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: a further restart under a hold-back lowers the stored stage (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-c1-rule-above-stage3",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (ladderArmedStage !in 1..C1_TOP_STAGE ||",
+    "if (ladderArmedStage == 0 ||"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aStageSetByHandIsNotBlamedForTheEarlierArming_5_8*"
+  ],
+  "expect": [
+   "aStageSetByHandIsNotBlamedForTheEarlierArming_5_8"
+  ],
+  "note": "KPR-2 F1: stages 1-3's 120 s rule judges an end after a stage-7 arming",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-c1-absence-drops",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (awayMs < LEFT_ABSENCE_MS) return true",
+    "return true"
+   ]
+  ],
+  "tests": [
+   "*MotionTransportTest.anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8*"
+  ],
+  "expect": [
+   "anAbsenceOfLeftAfterAStage3ArmingDropsNoStage_6_8"
+  ],
+  "note": "KPR-2: stages 1-3: an absence of LEFT drops a stage (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2-c1-absence-over-right",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "end?.takeIf { resetAt == null && leftEndDue(it, awayMs) }",
+    "end?.takeIf { leftEndDue(it, awayMs) }"
+   ]
+  ],
+  "tests": [
+   "*MotionTransportTest.rightsResetDropsAStageHoweverLongLeftWasAway_6_8*"
+  ],
+  "expect": [
+   "rightsResetDropsAStageHoweverLongLeftWasAway_6_8"
+  ],
+  "note": "KPR-2: stages 1-3: the start says an absence beside RIGHT's reset, which it holds back for",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-left-lowers-stored",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "record.holdBackAt.let { it == null || it != heldBackTo?.first }",
+    "record.holdBackAt.let { it != heldBackTo?.first }"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftInMidArmingCostsOneStageOnly_6_8*"
+  ],
+  "expect": [
+   "anEndOfLeftInMidArmingCostsOneStageOnly_6_8"
+  ],
+  "note": "KPR-2 F1: an end of LEFT with no hold-back in force lowers a stored 4-7 (M1 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-setting-end-lowers",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "record.holdBackAt.let { it == null || it != heldBackTo?.first }",
+    "record.holdBackAt.let { it == null }"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftInMidArmingCostsOneStageOnly_6_8*"
+  ],
+  "expect": [
+   "anEndOfLeftInMidArmingCostsOneStageOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the end of LEFT that set the hold-back lowers the stage armed as well",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-no-step-down",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "(bindJudges() && record.holdBackAt.let { it == null || it != heldBackTo?.first })",
+    "bindJudges()"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*",
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8",
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a restart of LEFT under the hold-back arms stage 3 again (S1 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-judges-any-build",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "private fun bindJudges(): Boolean = record.stage >= BIND_STAGE && hasBind(damageCaps)",
+    "private fun bindJudges(): Boolean = record.stage >= BIND_STAGE"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aBuildWithoutLocalInputKeepsStages1To3sRule_5_8*"
+  ],
+  "expect": [
+   "aBuildWithoutLocalInputKeepsStages1To3sRule_5_8"
+  ],
+  "note": "KPR-2 F1: a build without bit 10 loses LEFT's rule of stages 1-3 (C1 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-judges-any-stage",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "private fun bindJudges(): Boolean = record.stage >= BIND_STAGE && hasBind(damageCaps)",
+    "private fun bindJudges(): Boolean = hasBind(damageCaps)"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aStored3KeepsStages1To3sRuleOnABuildWithLocalInput_5_8*"
+  ],
+  "expect": [
+   "aStored3KeepsStages1To3sRuleOnABuildWithLocalInput_5_8"
+  ],
+  "note": "KPR-2 F1: a stored 1-3 on a bit-10 build loses LEFT's rule",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-said-every-start",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "if (heldBackTo?.first != at) {",
+    "if (true) {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*",
+   "*BindTransportTest.anEndOfLeftUnder60SecondsOldHoldsBack_6_8*"
+  ],
+  "expect": [
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8",
+   "anEndOfLeftUnder60SecondsOldHoldsBack_6_8"
+  ],
+  "note": "KPR-2 F1: every start says the hold-back again and arms stage 3 again",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-level-outlives",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "heldBackTo?.takeIf { it.first == at }?.second",
+    "heldBackTo?.second"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the lowered level is read for a later hold-back",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-level-not-armed",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "        return heldStage(at)\n",
+    "        return C1_TOP_STAGE\n"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: the start after a step-down arms stage 3",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-probe-past-the-level",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.holdBackAt != null) heldStage(r.holdBackAt) else r.stage }",
+    "r.holdBackAt != null) C1_TOP_STAGE else r.stage }"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: a hand flags= probe arms past the lowered level",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-row-says-3",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat",
+    "stage 3 armed, ${heldBackWhat"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the Settings row says stage 3 where a lower one is armed",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-further-end-silent",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "} else if (end != null) {",
+    "} else if (end != null && false) {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a further end that lowers nothing is not said (S2 unfixed)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-further-end-twice",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "        if (bindJudges()) return false\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a further absence is said twice, once as \"nothing is held back\"",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-further-end-verdict",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "(if (awayMs >= LEFT_ABSENCE_MS) absenceSays(awayMs) else restartSays(awayMs)) + \"; the",
+    "restartSays(awayMs) + \"; the"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F1: a further absence is said as a restart",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2F-step-down-words",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "\"until the hold-back set at ${hhmm(held)} is lifted; stage $c1Stage stays stored\"",
+    "\"(probe c1=$was to try again)\""
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8*"
+  ],
+  "expect": [
+   "restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8"
+  ],
+  "note": "KPR-2 F1: the step-down under a hold-back does not name the stored stage",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2G-case-in-outlives-an-arming",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at",
+    "r.caseInAt >= armed && r.caseInAt <= at"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.anEndOfLeftInMidArmingCostsOneStageOnly_6_8*",
+   "*BindTransportTest.aFaultBeforeBindAfterACaseInStepsTheArmedStageDown_6_8*",
+   "*BindTransportTest.rightsResetInMidArmingAfterACaseInKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "anEndOfLeftInMidArmingCostsOneStageOnly_6_8",
+   "aFaultBeforeBindAfterACaseInStepsTheArmedStageDown_6_8",
+   "rightsResetInMidArmingAfterACaseInKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F2: a case-in excuses every end until the next BIND arming (the unfixed form)",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2G-new-process-any-case-in",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at",
+    "r.caseInAt >= (lastArmedAtMs ?: 0L) && r.caseInAt <= at"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8*"
+  ],
+  "expect": [
+   "aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8"
+  ],
+  "note": "KPR-2 F2: a new process lets a case-in older than the stored arming excuse an end",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2G-new-process-no-case-in",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "r.caseInAt >= (lastArmedAtMs ?: armed) && r.caseInAt <= at",
+    "lastArmedAtMs.let { it != null && r.caseInAt >= it } && r.caseInAt <= at"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8*"
+  ],
+  "expect": [
+   "aNewProcessReadsTheCaseInAgainstTheStoredArming_6_8"
+  ],
+  "note": "KPR-2 F2: a new process lets no case-in excuse an end before its first arming",
+  "from": "KPR-2"
+ },
+ {
+  "id": "KPR2H-level-rises",
+  "file": "transport/CfwTransportBase.kt",
+  "edits": [
+   [
+    "else minOf(heldStage(held), was - 1).also {",
+    "else (was - 1).also {"
+   ]
+  ],
+  "tests": [
+   "*BindTransportTest.rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8*"
+  ],
+  "expect": [
+   "rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8"
+  ],
+  "note": "KPR-2 F3: RIGHT's reset first seen in the first held-back start's arming raises the stage armed under the hold-back to 6 (the unfixed form)",
+  "from": "KPR-2"
  }
 ]
