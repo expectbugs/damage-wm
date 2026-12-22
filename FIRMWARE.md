@@ -3574,10 +3574,10 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
 
 ### 8.10 Conformance vectors: the v6 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
-Every v6 vector carries `"features"`: `0x3dff`, and every v1–v5 vector answers on a C4 build exactly as on C3:
+Every v6 vector's `"features"` list names `0x3dff` beside later builds' sets (§12.13), and every v1–v5 vector answers on a C4 build exactly as on C3:
 `make_vectors.py` adds `0x3dff` to the `features` list of every v3–v5 vector, as C3 did (E.4 A16; a vector runs only on
 a build whose bits equal one of its sets, §9), and their expectations come back byte-identical (no expectation is
-edited by hand: the runner fills the v6 set, and every vector not touched comes back byte-identical). No committed
+edited by hand: the runner fills the v6 set, and every vector not touched comes back byte-identical). No v1–v5
 vector sets flag bit 7 or reads telemetry, so 42 and 43 change no v1–v5 expectation.
 That includes `make_vectors.py` 2861's GLYPHS kind 2 with aux1 0, which a C4 build refuses 5 for m = 0, as C3 refuses
 kind 2 — the same 114 body. **The harness gains** one op and one key, both for PULSE: `{"brightness": n}` sets both
@@ -3605,6 +3605,7 @@ and a step's `"B"` (`{L, R}`: the levels the lens posted during the step, in ord
 | `v6-pulse-replace` | a PULSE that replaces a schedule mid-swell; count 0 mid-swell (the restore at the next wake); a `brightness` change mid-swell followed |
 | `v6-pulse-release` | a lapse noticed by a message, FB_RELEASE, a fresh acquire, mode 11: each ends the schedule, and the wake it gives posts the restore once with the flags clear; a renewal and a page rebuild's live keyframe mid-schedule end nothing (it plays on) |
 | `v6-pulse-fail` | length short and long (1), ENGINE clear and PULSE clear (15), each value at its limit and one past (12: depth 0 among them, and the end bound at 90,000 and 90,001), count 0 with every other field out of range (taken), sub 9 in a self-test step (8), a FLAGS_SET of bit 7 without the lease (status 3), a disarm mid-schedule (it plays on) |
+| `v6-pulse-ahead` | t0 on both sides of the handling, the phone's swell (attack 32, decay 192) on a period of no whole number of ticks (157,627): a first beat named ahead with nothing running (no level before T0); the next stretch naming the beat whose swell has ended (t0 < 0: not played again); a t0 > 0 that replaces a schedule mid-swell (b until its T0, then a dip); a count 0 before a schedule's T0 (nothing plays); a schedule that lands after some of its beats, and one wholly past at its handling |
 | `v6-rows-ask` | an ask's rows bound as list 3 (§8.9 "An ask's rows"): slot 0, entries 3 and 4, the report-only tap 5, over four lines at pitch 20, three rows (the last two lines tall); one program for both entries, a level-0 backdrop and every rest line with one ROWS segment inside it, of one row (the cursor's, at its item table's y); fires down to the last row, an edge past it, back up, an edge past the first; a COMMIT adopts a drawn fire, a DISCARD names a row; written by `make_vectors.py` |
 | `v6-pan-page-352` | a scrolled body bound as a list (§7.11 "A document", §8.9 "A document on text rows"): list 1 in slot 0, entries 3 and 4 stepping the top line, one track and one ROWS segment of the visible lines plus a step's over a level-0 backdrop; a page at 352; features `0x3dff`, `0x11fdff`, `0x13fdff`; no writer for the eight `v6-pan-*` inputs is in the tree |
 | `v6-pan-pane-480` | the same: a pane at 480 |
@@ -5007,9 +5008,9 @@ Main's bound pan at 352, P 16, T 19, Depth or Slide on text rows (§8.9's three 
 Every §14 vector carries the feature sets of the builds it can run on (`0x1fffdff`, and each set a build that has its
 bits reports; the decay's carry `0x11fdff` and `0x13fdff` today, and the second word's vectors come with the image that offers it); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
 back byte-identical: nothing of §14 is reachable without its bits. Two inputs are named so that this holds:
-`make_vectors.py` 2987's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`'s
-opt-bit steps, which are sent in forms every build refuses 5 (bits 2 and 4 with role 0, bit 5 with w0 = 0, bit 6 with
-role 1). Each vector below is played at every step; the decay's as a `"pair"` too.
+`make_vectors.py` 2987's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`,
+whose one step with a reserved opt bit on a ROWS segment sends bit 0, and none sends bits 2, 4, 5 or 6 (each without
+its build's bit: `v7-rows-order`). Each vector below is played at every step; the decay's as a `"pair"` too.
 
 | vector | what it exercises |
 |---|---|
