@@ -1794,7 +1794,7 @@ class ScrollEffectsTest {
         val depth = rig.staging(ScrollEffect.DEPTH, region256.first, region256.last + 1)
         for (e in ScrollEffect.entries) {
             val want = if (e in ScrollEffects.WINDOW_EFFECTS) e else if (e == ScrollEffect.CRUSH) ScrollEffect.SLIDE else ScrollEffect.DEPTH
-            val words = if (want == e) "" else "plays ${want.word}"
+            val words = if (want == e) "" else "as ${want.word}"
             for (token in listOf(fx, null)) {
                 val p = ScrollEffects.playsFor(e, ListForm.STRIP_WINDOWS, token)
                 assertEquals(want, p.effect, "${e.word} on a window list (token ${token != null})")

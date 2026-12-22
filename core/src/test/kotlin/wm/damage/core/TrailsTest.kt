@@ -385,8 +385,8 @@ class TrailsTest {
         }
     }
 
-    /** Pin: the `Trails` row says where it does not draw — with Depth on Main at stage 5 (version-1 pans) "not on Main's
-     *  Depth here", at stage 6 on text rows (version 2, trailed) nothing; nothing with the row off or without bit 20. */
+    /** Pin: the `Trails` row says where it does not draw — with Depth on Main at stage 5 (version-1 pans) "not on Main",
+     *  at stage 6 on text rows (version 2, trailed) nothing; nothing with the row off or without bit 20. */
     @Test
     fun theTrailsRowSaysWhereItDoesNotDraw_TRF1() {
         val m = MainLocalCheck.MainRig(text, 352, MainLocalCheck.sampleRows(), cached = true)
