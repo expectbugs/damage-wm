@@ -761,8 +761,8 @@ this row and says what it plays on a window's list); Select and Close / Back —
 row per effect (Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT, Depth on); Lock
 Screen — the same with Fade · Build · Matrix · Encode · Glitch · Explode · The Batman · CRT, Fade on; in every tier then
 Melt · Wobble where the glasses report DamageCaps bit 14, Fire where they report bits 14 and 16, Squeeze-pop where
-they report bits 14 and 15 and Shatter where they report bits 14 and 17, off by default
-(`FIRMWARE.md` §12.11; a tier's row reads what plays: the checked effects the session offers, or its default where it
+they report bits 14 and 15, Shatter where they report bits 14 and 17 and Swarm · Dust · Hologram where they report
+bit 18, off by default (`FIRMWARE.md` §12.11, §13.11; a tier's row reads what plays: the checked effects the session offers, or its default where it
 offers none of them); Popups — Length (300), Frames (auto), Unfurl (on),
 Fade, Slide (off); and at stage 5, on the page itself after the tiers, `Switcher` — Drum (default) · None (§4.3).
 

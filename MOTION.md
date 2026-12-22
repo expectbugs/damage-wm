@@ -435,11 +435,12 @@ is built, the transition tiers shown at ladder stage 5 and up: Select and Close 
 Glitch, Encode, Matrix, Explode, The Batman and CRT off/on; Lock Screen offers Fade, Build, Matrix, Encode, Glitch,
 Explode, The Batman and CRT off/on (`Transitions.effectsOf`); every tier then offers Melt and Wobble where the
 glasses report DamageCaps bit 14, Fire where they report bits 14 and 16, and Squeeze-pop where they report bits 14
-and 15, and Shatter where they report bits 14 and 17 (all four, and bit 20 for `Trails` below, are in the image flashed
+and 15, and Shatter where they report bits 14 and 17, then Swarm, Dust and Hologram where they report bit 18 (`FIRMWARE.md` §13.12; the first four's bits, and bit 20 for `Trails` below, are in the image flashed
 2026-12-20; `Transitions.offered`, `FIRMWARE.md` §12.11: a check stored where one is offered is kept where it is not, each act's pick leaves it out and says why, and
 the tier's row reads what plays — its default where none of its checks is offered;
-Close / Back and leaving the clock play their forward form; their frames under `Auto` are the length's, not rounded to
-even; Shatter's are under his 19 at 225 ms under `Auto` and at `Frames` 20–28, 14, and at every `Frames` below 19, modeled). Scroll's effect is a Global row, and at ladder stage 5 each app has its own `Scroll effect` row in its Settings
+Close / Back and leaving the clock play their forward form, Dust's from the other side; their frames under `Auto` are the length's, not rounded to
+even; Shatter's are under his 19 at 225 ms under `Auto` and at `Frames` 20–28, 14, and at every `Frames` below 19, modeled; Swarm's,
+Dust's and Hologram's follow the tiles the two screens light, on the finest grid that plays 19, `TilePick`). Scroll's effect is a Global row, and at ladder stage 5 each app has its own `Scroll effect` row in its Settings
 category ("default" follows the Global row). Main's bound list plays the Global choice; a window's own list, bound at
 stage 5 on a 256 KiB session, plays its app's — None, Depth, Slide or Fall, and asked for Crush it plays Slide, for Flip, Matrix or
 Scramble Depth, the row saying so (`FIRMWARE.md` §7.11). Main's list also plays Matrix and Scramble at stage 5, their records staged
@@ -485,7 +486,8 @@ sounds great! It's a go!"
 | **Hologram** | the new screen sparkles into being. |
 | **Wobble** | the new screen arrives jiggling like jelly and settles. |
 
-In Close / Back, Melt, Fire, Wobble, Shatter and Squeeze-pop play their forward form, as in Select (`FIRMWARE.md` §12.16).
+In Close / Back, Melt, Fire, Wobble, Shatter, Squeeze-pop, Swarm and Hologram play their forward form, as in Select
+(`FIRMWARE.md` §12.16, §13.11); Dust's wind blows from the other side.
 
 **Six scroll effects** (Scroll's rule stands: ONE per app, never random):
 
