@@ -443,7 +443,8 @@ Close / Back and leaving the clock play their forward form; their frames under `
 even; Shatter's are under his 19 at 225 ms under `Auto` and at `Frames` 20–28, 14, and at every `Frames` below 19, modeled). Scroll's effect is a Global row, and at ladder stage 5 each app has its own `Scroll effect` row in its Settings
 category ("default" follows the Global row). Main's bound list plays the Global choice; a window's own list, bound at
 stage 5 on a 256 KiB session, plays its app's — None, Depth, Slide or Fall, and asked for Crush it plays Slide, for Flip, Matrix or
-Scramble Depth, the row saying so (`FIRMWARE.md` §7.11). Main's list also plays Matrix and Scramble at stage 5, their records staged
+Scramble Depth, the app's row saying so (`FIRMWARE.md` §7.11), and the Global row beside its own word where the two
+differ: "Crush (apps Slide)", "Flip (apps Depth)". Main's list also plays Matrix and Scramble at stage 5, their records staged
 with it (`FIRMWARE.md` §6.9, §7.11); Glitch is not built as a scroll effect. At ladder stage 6 (C4) the glasses draw the
 rows of Main's list and of every window's list from text records: None, Depth, Slide, Fall, Scramble and Matrix play on
 every list there (an app's row offers Scramble and Matrix), and Crush and Flip keep Main's stage-5 pictures and on a

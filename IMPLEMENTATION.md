@@ -1376,7 +1376,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   (`ListForm.STRIP_WINDOWS`, no press), laid downward into the space the map gives it. **Resident lists**
   (`shell/ResidentRows.kt`, `Shell.WindowListBind`): the window lists staged since the session's start stay
   between the end of Main's staging and the wheel's block; a return to one writes nothing — it is offered as it
-  stands once counted, a row changed while away written in place; a new list takes the highest gap or evicts the
+  stands once counted; where a row on screen changed while it was away, or its pans are another motion's, it is offered
+  once that row is written and the pans re-made (`WindowListBind.returned`, `ListBinding.hold`; `ListReturnShellTest`); a new list takes the highest gap or evicts the
   fewest, never the one used last and never one whose motion may still draw (`ResidentRows.place`); a stage-lane
   write that meets a list whose report said it drew waits for RIGHT's 114 body, the slot's next fire or the ack of a
   flush sent with no burst open (`ResidentRows.holds`); after a session start the lists are staged again behind Main,
@@ -1390,7 +1391,7 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   budget term) on a build reporting bit 12 (`GlassFirmwareSim.FEATURE_ROWS`); `Version2MotionTest` rebuilds every v6
   ship vector's row records through the DSL. `RowRecordsTest`, `RowsDslTest`, `RowsSimTest`, `MainTextRowsTest`,
   `MainTextRowsShellTest`, `MainFinalLayoutTest`, `WindowRowsTest`, `WindowRowsShellTest`, `ResidentRowsTest`,
-  `ResidentListsShellTest`, `ShipRowsTest` (with `ShipRowsListTest`, `ShipRowsRingTest`, `ShipRowsResidentTest`),
+  `ResidentListsShellTest`, `ListReturnShellTest`, `RowPaceShellTest`, `ShipRowsTest` (with `ShipRowsListTest`, `ShipRowsRingTest`, `ShipRowsResidentTest`),
   `--local-check`'s and `--motion-check`'s stage-6 cases, the `v6-ship-*` vectors.
 - **A window's scrolled document** (S2–S5; `FIRMWARE.md` §7.11 "A document", §8.9 "A document on text rows";
   `WindowView.DocView`, `Shell.WindowListBind`, `ListStaging`): at stage 6, where text rows are in force, a document
