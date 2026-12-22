@@ -194,7 +194,9 @@ private fun Shell.transitionRunOf(st: LinkState, tier: wm.damage.core.motion.Tra
             wm.damage.core.motion.Transitions.Glyphs(leaving = leaving, arriving = arriving, reserveAt4 = at / 4, reserveRoom = res.last + 1 - at)
         }
     }
+    val picked = time.nanos()
     val tiles = if (effect.tiles) tilePick(tier, effect, reversed, area, k and 0xFFFF) else null
+    val pickMs = if (tiles != null) (time.nanos() - picked) / 1e6 else null
     val timing = tiles?.timing ?: wm.damage.core.motion.Transitions.timingFor(effect, settings.lengthOf(tier), settings.framesOf(tier), area, glyphs?.cells ?: 0)
     val emblem = if (effect.resident) emblemSource(st, effect) else null   // counted this session, or left out
     val b = wm.damage.core.motion.Transitions.build(fx, effect, reversed, area, timing, at4, CfwModes.TRANSITION_SLOT,
@@ -221,13 +223,14 @@ private fun Shell.transitionRunOf(st: LinkState, tier: wm.damage.core.motion.Tra
     val together = inWrite?.let { CfwModes.cacheUpdate2(outAndRecords + it, st.cacheSize) }
         ?.takeIf { it.size - 1 <= CfwModes.ZWRITE_MAX && transport.nextListDeflates() }
     return TransitionRun(tier, b, together ?: CfwModes.cacheUpdate2(outAndRecords, st.cacheSize), out, inn, tagOut, tagIn, time.millis(),
-        listWrite = if (together != null) null else inWrite?.let { CfwModes.cacheUpdate2(listOf(it), st.cacheSize) })
+        listWrite = if (together != null) null else inWrite?.let { CfwModes.cacheUpdate2(listOf(it), st.cacheSize) }, pickMs = pickMs)
 }
 
 /** A TILES effect's pick over the two screens as they stand at the act: on each lens what its panel is believed to hold,
  *  and what the arriving frame puts there under the plane map. Three parts of the arriving one are not painted yet, so
- *  they count as fully lit: the two bars' rows (the next pump paints them; the silent clock has none) and what a notice
- *  box covers (the box is lifted for the act), as far to each side as a plane may shift it. */
+ *  they count as fully lit in `sb` and are left out of the step's time: the two bars' rows (the next pump paints them;
+ *  the silent clock has none) and what a notice box covers (the box is lifted for the act), as far to each side as a
+ *  plane may shift it. */
 private fun Shell.tilePick(tier: wm.damage.core.motion.Transitions.Tier, effect: wm.damage.core.motion.Transitions.Effect, reversed: Boolean,
                            area: Rect, seed: Int): wm.damage.core.motion.TilePick {
     val shift = comp.planes.maxOfOrNull { kotlin.math.abs(it.disparity) } ?: 0

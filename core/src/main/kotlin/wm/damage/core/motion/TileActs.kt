@@ -20,9 +20,9 @@ import wm.damage.core.sim.TilesSim
  * shadow's tiles and starts its clock at the out half's steps (τ0), so the two are one motion.
  */
 object TileActs {
-    /** How Swarm's specks land: [TilesSim.FRAGMENT], each a piece of the arriving picture (the committed form), or
-     *  [TilesSim.DOT], each a dot that ends where its tile appears. */
-    const val SWARM_LANDS_AS = TilesSim.FRAGMENT
+    /** How Swarm's specks land: [TilesSim.DOT], each a dot that ends where its tile appears (the committed form: on a dense
+     *  screen it plays more frames, modeled), or [TilesSim.FRAGMENT], each a piece of the arriving picture. */
+    const val SWARM_LANDS_AS = TilesSim.DOT
 
     /** §13.12 sizes each form for 28 frames (9 + 19, Dust 8 + 20) at 450 ms and 640 × 352. */
     private const val FRAMES = 28.0

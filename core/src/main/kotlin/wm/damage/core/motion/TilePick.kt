@@ -22,24 +22,35 @@ class TilePick private constructor(
     val tw: Int, val th: Int, val timing: Transitions.Timing,
     /** The tiles either picture lights, the larger lens's. */
     val litTiles: Int,
-    /** The most specks one step of either half draws on either lens. */
+    /** The most specks one step of either half draws on either lens, of the two pictures alone. */
+    val shown: Int,
+    /** The same with what is still to be painted counted fully lit: what [sb] has to hold. */
     val specks: Int,
-    /** That step's time (ms, modeled: [stepMs]). */
+    /** The longer half's fullest step (ms, modeled: [stepMs]) over the two pictures alone. */
     val ms: Double,
     val sb: Int) {
 
-    fun describe(): String = "grid ${tw}×$th, $litTiles tiles lit, at most $specks specks a step under sb $sb, a step %.1f ms (modeled)".format(ms)
+    fun describe(): String = "grid ${tw}×$th, $litTiles tiles lit, at most $shown specks a step, $specks with what is not painted yet, under sb $sb, " +
+        "a step %.1f ms (modeled)".format(ms)
 
     /** One lens's two pictures: [old] what its panel holds, [new] what the arriving frame puts there, with the rects of it
-     *  that are still to be painted ([unpainted]), counted fully lit. */
+     *  that are still to be painted ([unpainted]): fully lit for [sb], since a speck past it is missing, and left out of the
+     *  step's time, since a step that takes longer than counted only plays a little late. */
     class Lens(val old: Gray8, val new: Gray8, val unpainted: List<Rect> = emptyList())
 
     /** The lit tiles of a lens on one grid. */
     private class Lit(val old: BooleanArray, val new: BooleanArray) { val either = old.indices.count { old[it] || new[it] } }
 
+    /** The most specks one step of each half draws. */
+    private class Halves(val out: Int, val inn: Int) { val most = maxOf(out, inn) }
+
+    /** The pick on one grid, the frames it plays under `Auto`, and whether its count keeps the share of the step budget. */
+    private class Tried(val pick: TilePick, val frames: Int, val inShare: Boolean)
+
     companion object {
         /** The ladder's grids (tw × th), finest first (§13.11): the first that keeps the step inside the share of the budget
-         *  and the act at [LEAST_FRAMES] frames under `Auto` plays; the last plays when none does. */
+         *  and the act at [LEAST_FRAMES] frames under `Auto` plays; where none does, the one inside the share that plays the
+         *  most frames, the finer on a tie. */
         val LADDER: List<Pair<Int, Int>> = listOf(4 to 4, 8 to 4, 8 to 8)
         /** `MOTION.md` §7's bar: a full-screen transition plays at least this many frames under `Auto`. */
         const val LEAST_FRAMES = 19
@@ -50,27 +61,33 @@ class TilePick private constructor(
         /** The pick of [effect] over [area] for a tier's [lengthMs] and [frames] (0: `Auto`). */
         fun of(effect: Effect, reversed: Boolean, area: Rect, lengthMs: Int, frames: Int, seed: Int, lenses: List<Lens>,
                landing: Int = TileActs.SWARM_LANDS_AS): TilePick {
-            val cells = lenses.map { l -> cellsLit(l.old, area) to cellsLit(l.new, area, l.unpainted) }
-            for ((tw, th) in LADDER) {
-                val lit = cells.map { (o, n) -> Lit(tilesLit(o, area, tw, th), tilesLit(n, area, tw, th)) }
-                val litTiles = lit.maxOf { it.either }
+            val cells = lenses.map { l -> val new = cellsLit(l.new, area); Triple(cellsLit(l.old, area), new, covered(new, area, l.unpainted)) }
+            fun on(tw: Int, th: Int): Tried {
+                val shown = cells.map { (old, new, _) -> Lit(tilesLit(old, area, tw, th), tilesLit(new, area, tw, th)) }
+                val held = cells.mapIndexed { i, (_, _, full) -> Lit(shown[i].old, tilesLit(full, area, tw, th)) }
+                val litTiles = shown.maxOf { it.either }
                 val g = TilesSim.grid(area, tw, th)
                 fun record(t: Transitions.Timing, sb: Int, out: Boolean) = TileActs.record(effect, reversed, area, t, tw, th, sb, out, landing = landing)
-                fun count(t: Transitions.Timing): Int = lit.maxOf { most(walked(record(t, 0, true)), walked(record(t, 0, false)), g, seed, t, it) }
-                fun time(specks: Int) = stepMs(effect, area, litTiles, specks, tw, th, landing)
+                fun count(t: Transitions.Timing, lit: List<Lit>): Halves {
+                    val out = walked(record(t, 0, true)); val inn = walked(record(t, 0, false))
+                    val each = lit.map { most(out, inn, g, seed, t, it) }
+                    return Halves(each.maxOf { it.out }, each.maxOf { it.inn })
+                }
+                fun time(h: Halves) = stepMs(effect, area, litTiles, h.out, h.inn, tw, th, landing)
                 // the count depends on the steps and the steps on the count's time: from the most frames the length holds,
                 // the count's own timing until it asks for no fewer frames and no longer period (each turn has one of them)
-                fun fitted(frames: Int): Pair<Transitions.Timing, Int> {
+                fun fitted(frames: Int): Pair<Transitions.Timing, Halves> {
                     var t = Transitions.halves(effect, lengthMs, frames, 0.0)
                     while (true) {
-                        val specks = count(t)
-                        val next = Transitions.halves(effect, lengthMs, frames, time(specks))
-                        if (next.outSteps + next.steps >= t.outSteps + t.steps && next.period <= t.period) return t to specks
+                        val h = count(t, shown)
+                        val next = Transitions.halves(effect, lengthMs, frames, time(h))
+                        if (next.outSteps + next.steps >= t.outSteps + t.steps && next.period <= t.period) return t to h
                         t = next
                     }
                 }
                 val auto = fitted(0)
-                val (t, specks) = if (frames <= 0) auto else fitted(frames)
+                val (t, halves) = if (frames <= 0) auto else fitted(frames)
+                val specks = count(t, held).most
                 // §13.9: a half's cost is its cost with no speck and one speck's price for each of `sb`
                 fun cost(sb: Int): Long = listOf(true, false).maxOf { out ->
                     val a = area.w.toLong() * area.h
@@ -78,27 +95,36 @@ class TilePick private constructor(
                 }
                 val cap = Motion.BUDGET_CAP * Transitions.SHARE_MAX_PERCENT / 100
                 val inShare = ((cap - cost(0)) / (cost(1) - cost(0))).toInt()
-                val plays = specks <= inShare && auto.first.let { it.outSteps + it.steps } >= LEAST_FRAMES
-                if (!plays && (tw to th) != LADDER.last()) continue
                 // an eighth more than the count, for what the arriving screen may still change — where the share holds it,
                 // and never past what a grid can draw (each tile an old speck and a new one)
                 val sb = minOf(specks + (specks + 7) / 8, inShare, 2 * g.count).coerceAtLeast(specks)
-                return TilePick(effect, reversed, area, seed, landing, tw, th, t, litTiles, specks, time(specks), sb)
+                return Tried(TilePick(effect, reversed, area, seed, landing, tw, th, t, litTiles, halves.most, specks, time(halves), sb),
+                    auto.first.let { it.outSteps + it.steps }, specks <= inShare)
             }
-            error("the ladder's last grid always plays")
+            val tried = ArrayList<Tried>()
+            for ((tw, th) in LADDER) on(tw, th).let { if (it.inShare && it.frames >= LEAST_FRAMES) return it.pick; tried += it }
+            // past the share on every grid: the last one, whose cost refuses the act
+            return (tried.filter { it.inShare }.maxByOrNull { it.frames } ?: tried.last()).pick
         }
 
         /** The model's reading of one of [TileActs]' records, which hold nothing of bit 19's. */
         private fun walked(r: Motion.TileRecord): TilesSim.Record = TilesSim.walk(r.bytes, 0, lines = false, perLens = false)!!
 
-        /** Which [CELL] px cells of [area] hold a pixel that is not level 0 in [g] or lie under one of [full]. */
-        private fun cellsLit(g: Gray8, area: Rect, full: List<Rect> = emptyList()): BooleanArray {
+        /** Which [CELL] px cells of [area] hold a pixel that is not level 0 in [g]. */
+        private fun cellsLit(g: Gray8, area: Rect): BooleanArray {
             val cols = (area.w + CELL - 1) / CELL
             val lit = BooleanArray(cols * ((area.h + CELL - 1) / CELL))
             for (y in area.y until area.bottom) {
                 val row = (y - area.y) / CELL * cols
                 for (x in area.x until area.right) if (Pack.level(g.pix[y * g.w + x].toInt() and 0xFF) != 0) lit[row + (x - area.x) / CELL] = true
             }
+            return lit
+        }
+
+        /** [cells] with every cell under one of [full] lit too. */
+        private fun covered(cells: BooleanArray, area: Rect, full: List<Rect>): BooleanArray {
+            val cols = (area.w + CELL - 1) / CELL
+            val lit = cells.copyOf()
             for (r in full) r.intersect(area)?.let { c ->
                 for (cy in (c.y - area.y) / CELL..(c.bottom - 1 - area.y) / CELL) for (cx in (c.x - area.x) / CELL..(c.right - 1 - area.x) / CELL)
                     lit[cy * cols + cx] = true
@@ -115,10 +141,10 @@ class TilePick private constructor(
             return lit
         }
 
-        /** The most specks one step draws on a lens (§13.7: one off the area or over a standing tile is counted), a speck of
+        /** The most specks one step of each half draws on a lens (§13.7: one off the area or over a standing tile is counted), a speck of
          *  each age of its life: the out half's steps τ = 1..n0, the in half's n0 + 1..n0 + n1 − 1 (its last step copies the
          *  shadow and draws none). One of level 0 is counted too, though §13.7 leaves it out: never under what is drawn. */
-        private fun most(out: TilesSim.Record, inn: TilesSim.Record, g: TilesSim.Grid, seed: Int, t: Transitions.Timing, lit: Lit): Int {
+        private fun most(out: TilesSim.Record, inn: TilesSim.Record, g: TilesSim.Grid, seed: Int, t: Transitions.Timing, lit: Lit): Halves {
             val n0 = t.outSteps; val last = n0 + t.steps - 1
             val s = TilesSim.Schedule(inn, g, seed)
             val at = IntArray(last + 1)
@@ -130,20 +156,19 @@ class TilePick private constructor(
                     for (a in -inn.nlife until 0) { val tau = land + a; if (tau in 1..last && (if (tau <= n0) out else inn).has(TilesSim.NEW)) at[tau]++ }
                 }
             }
-            return at.max()
+            return Halves((1..n0).maxOf { at[it] }, (n0 + 1..last).maxOf { at[it] })
         }
 
-        /** A step's time (ms), modeled (`ANIM-B2` §2.8): a fixed part, the pass over the area (its figures at 640 × 352 and
-         *  640 × 480, linear between and past them), a lit tile's and a speck's. A fragment's is the dot's and the fast
-         *  path's measured slope for each pixel written past the dot's four (`FIRMWARE.md` §7.12). */
-        fun stepMs(effect: Effect, area: Rect, litTiles: Int, specks: Int, tw: Int, th: Int, landing: Int = TileActs.SWARM_LANDS_AS): Double {
+        /** The time (ms) of the longer half's fullest step, modeled (`ANIM-B2` §2.8): a fixed part, the pass over the area
+         *  (its figures at 640 × 352 and 640 × 480, linear between and past them), a lit tile's, and the specks' — [out] of
+         *  the out half's and [inn] of the in half's, each at its own half's rate: Swarm's out half draws dots whatever its
+         *  in half lands with. A fragment's rate is the dot's and the fast path's measured slope for each pixel written past
+         *  the dot's four (`FIRMWARE.md` §7.12). */
+        fun stepMs(effect: Effect, area: Rect, litTiles: Int, out: Int, inn: Int, tw: Int, th: Int, landing: Int = TileActs.SWARM_LANDS_AS): Double {
             val pass = PASS_MS_352 + (PASS_MS_480 - PASS_MS_352) * (area.w.toDouble() * area.h - 640.0 * 352) / (640.0 * 480 - 640.0 * 352)
-            val speck = when {
-                effect == Effect.HOLOGRAM -> 2 * TWINKLE_DOT_MS
-                effect == Effect.SWARM && landing == TilesSim.FRAGMENT -> SPECK_MS + PIXEL_MS * (tw * th - 4)
-                else -> SPECK_MS
-            }
-            return STEP_MS + pass + LIT_TILE_MS * litTiles + speck * specks
+            val lifts = if (effect == Effect.HOLOGRAM) 2 * TWINKLE_DOT_MS else SPECK_MS
+            val lands = if (effect == Effect.SWARM && landing == TilesSim.FRAGMENT) SPECK_MS + PIXEL_MS * (tw * th - 4) else lifts
+            return STEP_MS + pass + LIT_TILE_MS * litTiles + maxOf(lifts * out, lands * inn)
         }
 
         private const val STEP_MS = 0.646

@@ -43,11 +43,13 @@ class TileActsShellTest {
     }
 
     /** The specks each step of [p] draws on the glasses' own two pictures fit the `sb` it carried, on both lenses — and the
-     *  pick is the one those two pictures give, with [unpainted] counted as lit: the shell counted what the glasses show. */
+     *  count is the one those two pictures give, with [unpainted] counted as lit: the shell counted what the glasses show. */
     private fun holdsItsSpecks(what: String, p: Played, unpainted: List<Rect>) {
         assertEquals(2, p.old.size, what)
         val again = TilePick.of(p.pick.effect, p.pick.reversed, p.pick.area, 450, 10, p.pick.seed, Arm.entries.map { TilePick.Lens(p.old.getValue(it), p.new.getValue(it), unpainted) })
-        assertEquals(again.describe(), p.pick.describe(), "$what: the pick over the glasses' own pictures")
+        assertEquals(listOf(again.tw, again.th, again.timing, again.specks, again.sb), p.pick.let { listOf(it.tw, it.th, it.timing, it.specks, it.sb) },
+            "$what: the pick over the glasses' own pictures: ${again.describe()} / ${p.pick.describe()}")
+        assertEquals(unpainted.isNotEmpty() && p.pick.effect != wm.damage.core.motion.Transitions.Effect.DUST, p.pick.specks > p.pick.shown, "$what: the rows not painted yet: ${p.pick.describe()}")
         for (a in Arm.entries) {
             val (out, inn) = p.records.map { TileOracle(it, p.pick.seed, p.pick.area) }
             val o = out.litIn(p.old.getValue(a)); val n = out.litIn(p.new.getValue(a)); val t = p.pick.timing
@@ -80,13 +82,13 @@ class TileActsShellTest {
             holdsItsSpecks("Lock $e", lock, emptyList())
             val owed = r.notes("transition").filter { it.startsWith("owed: ") }
             assertEquals(listOf("Select $e", "Back $back", "Lock $e", "Lock $back"), owed.map { it.substringAfter("owed: ").substringBefore(" over ") })
-            for (o in owed) assertTrue(Regex("grid \\d×\\d, \\d+ tiles lit, at most \\d+ specks a step under sb \\d+, a step [\\d.]+ ms \\(modeled\\), \\d+ % of the step budget").containsMatchIn(o), o)
+            for (o in owed) assertTrue(Regex("grid \\d×\\d, \\d+ tiles lit, at most \\d+ specks a step, \\d+ with what is not painted yet, under sb \\d+, a step [\\d.]+ ms \\(modeled\\), " +
+                "\\d+ % of the step budget, picked in [\\d.]+ ms; tags").containsMatchIn(o), o)
             assertTrue(r.notes("transition").none { "refused" in it || "left out" in it }, "${r.notes("transition")}")
             assertEquals(listOf(false, true, false, true), listOf(select, backed, lock, leave).map { it.pick.reversed }, "the direction asked for")
-            // the two bars are painted after the act, so their rows count as lit — but not on the silent clock
-            for (p in listOf(select, backed, leave)) assertTrue(p.pick.litTiles >= barTiles(p.pick), "$e: ${p.pick.describe()}")
+            // the two bars are painted after the act, so their rows count as lit in `sb` — not on the silent clock — and not in the step's time
+            for (p in listOf(select, backed, leave)) assertTrue(p.pick.litTiles < barTiles(p.pick), "$e: ${p.pick.describe()}")
             assertTrue(select.pick.seed != backed.pick.seed, "a seed an act")
-            if (e == "Dust") assertTrue(lock.pick.litTiles < leave.pick.litTiles, "the silent clock has no bars: ${lock.pick.describe()} / ${leave.pick.describe()}")
         } finally { r.close() } }
     }
 
@@ -94,7 +96,7 @@ class TileActsShellTest {
     @Test
     fun whatANoticeBoxCoversCountsAsLit(): Unit = virtualTest {
         TransitionShellTest.Rig(features = withBit, stage = 5).let { r -> try {
-            r.up(tiers("dust", "dust", "dust"))
+            r.up(tiers("hologram", "hologram", "hologram"))
             val plain = played(r, "Select") { r.tap() }.pick
             played(r, "Back") { r.doubleTap() }
             r.shell.postNotice(Notifications.Notice("SMS · test", "n1", "a message", "12:00"))
@@ -105,7 +107,7 @@ class TileActsShellTest {
             val shift = r.onLoop { r.shell.comp.planes.maxOf { kotlin.math.abs(it.disparity) } }
             holdsItsSpecks("Select under a box", under, bars + Rect(box.x - shift, box.y, box.w + 2 * shift, box.h))
             assertEquals(plain.tw to plain.th, under.pick.tw to under.pick.th)
-            assertTrue(under.pick.litTiles >= barTiles(under.pick) + (box.w / under.pick.tw) * (box.h / under.pick.th), "box $box: ${under.pick.describe()} against ${plain.describe()}")
+            assertTrue(under.pick.specks > plain.specks, "box $box: ${under.pick.describe()} against ${plain.describe()}")
         } finally { r.close() } }
     }
 

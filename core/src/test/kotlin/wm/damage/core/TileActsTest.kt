@@ -32,9 +32,10 @@ class TileActsTest {
     private val three = listOf(Effect.SWARM, Effect.DUST, Effect.HOLOGRAM)
     /** Every form the code holds: the three, Swarm with both landings, Dust from both sides. */
     private class Form(val e: Effect, val reversed: Boolean = false, val landing: Int = TileActs.SWARM_LANDS_AS) {
-        override fun toString() = "${e.label}${if (reversed) " reversed" else ""}${if (landing == TilesSim.DOT) " (dots landing)" else ""}"
+        override fun toString() = "${e.label}${if (reversed) " reversed" else ""}${if (landing == TilesSim.FRAGMENT) " (fragments landing)" else ""}"
     }
-    private val forms = listOf(Form(Effect.SWARM), Form(Effect.SWARM, landing = TilesSim.DOT), Form(Effect.DUST), Form(Effect.DUST, true), Form(Effect.HOLOGRAM))
+    private val fragments = Form(Effect.SWARM, landing = TilesSim.FRAGMENT)
+    private val forms = listOf(Form(Effect.SWARM), fragments, Form(Effect.DUST), Form(Effect.DUST, true), Form(Effect.HOLOGRAM))
     private val heights = listOf(288, 352, 416, 480)
     private fun area(h: Int) = Rect(0, 0, Geometry.PANEL_W, h)
     private val fx = Motion.effects(DamageMsg.Caps(2, TransitionRehearsal.TILES_FEATURES), TransitionRehearsal.FLAGS)
@@ -94,8 +95,8 @@ class TileActsTest {
         fun hologram(flags: Int) = Motion.TileRecord(0, 4, 4, flags, TilesSim.RANDOM, TilesSim.TWINKLE, TilesSim.DOT, lift0 = 1, span = 18, lag = 6,
             life = 6, nlife = 6, lv = 0x6F, m = 2, sb = 77)
         val want = mapOf(
-            "Swarm" to (swarm(T or O, TilesSim.DOT, 3, 1, 5) to swarm(U or L or N, TilesSim.FRAGMENT, 3, 1, 5)),
-            "Swarm (dots landing)" to (swarm(T or O, TilesSim.DOT, 6, 2, 20) to swarm(U or L or O or N, TilesSim.DOT, 6, 2, 20)),
+            "Swarm" to (swarm(T or O, TilesSim.DOT, 6, 2, 20) to swarm(U or L or O or N, TilesSim.DOT, 6, 2, 20)),
+            "Swarm (fragments landing)" to (swarm(T or O, TilesSim.DOT, 3, 1, 5) to swarm(U or L or N, TilesSim.FRAGMENT, 3, 1, 5)),
             "Dust" to (dust(T or O, 1) to dust(U or L or O, 1)), "Dust reversed" to (dust(T or O, -1) to dust(U or L or O, -1)),
             "Hologram" to (hologram(T or O) to hologram(U or L or O or N)))
         for (f in forms) {
@@ -232,7 +233,7 @@ class TileActsTest {
                     val o = out.litIn(old); val n = out.litIn(new)
                     maxOf((1..t.outSteps).maxOf { out.drawn(it, o, n) }, (t.outSteps + 1 until t.outSteps + t.steps).maxOf { inn.drawn(it, o, n) })
                 }
-                assertEquals(most, p.specks, "$at: the most specks a step draws")
+                assertEquals(most, p.specks, "$at: the most specks a step draws"); assertEquals(most, p.shown, "$at: nothing is left to paint")
                 assertEquals(rec(b.out).sb, p.sb, at); assertEquals(rec(b.inn).sb, p.sb, at)
                 assertEquals(most + (most + 7) / 8, p.sb, "$at: an eighth over the count")
                 for ((k, lens) in pair.withIndex()) {
@@ -244,10 +245,30 @@ class TileActsTest {
     }
 
     // --------------------------------------------------------------------------------------------------- the ladder
+    /** The frames [f] plays under `Auto` on a [tw] × [th] grid, and whether its count keeps the share, worked out apart from
+     *  the pick: [TileOracle]'s count at the most steps [len] holds, its step's time, the steps that time leaves, counted again
+     *  until they stand; the share by §13.9's terms (the in half's, LAND's copy with them). */
+    private fun framesOn(f: Form, h: Int, old: Gray8, new: Gray8, len: Int, tw: Int, th: Int): Pair<Int, Boolean> {
+        var t = Transitions.halves(f.e, len, 0, 0.0)
+        while (true) {
+            val (out, inn) = listOf(true, false).map { TileOracle(TileActs.record(f.e, f.reversed, area(h), t, tw, th, 0, it, landing = f.landing), 0x5EED, area(h)) }
+            val o = out.litIn(old); val n = out.litIn(new)
+            val lifts = (1..t.outSteps).maxOf { out.drawn(it, o, n) }; val lands = (t.outSteps + 1 until t.outSteps + t.steps).maxOf { inn.drawn(it, o, n) }
+            val next = Transitions.halves(f.e, len, 0, TilePick.stepMs(f.e, area(h), o.indices.count { o[it] || n[it] }, lifts, lands, tw, th, f.landing))
+            if (next.outSteps + next.steps >= t.outSteps + t.steps && next.period <= t.period) {
+                val a = 640L * h
+                val speck = 192 + 12 * when { f.landing == TilesSim.FRAGMENT && f.e == Effect.SWARM -> tw * th; f.e == Effect.SWARM -> 4; else -> 2 }
+                return t.outSteps + t.steps to (1024 + 5 * a + 128L * o.size + maxOf(lifts, lands).toLong() * speck <= 6_400_000)
+            }
+            t = next
+        }
+    }
+
     /** The grid each screen plays on under `Auto` at 450 ms, both pictures lighting the same tiles, by the height: the first
-     *  of 4 × 4, 8 × 4 and 8 × 8 that gives 19 frames, else 8 × 8. */
+     *  of 4 × 4, 8 × 4 and 8 × 8 inside the share that gives 19 frames, else the one inside it with the most, the finer on
+     *  a tie — and 8 × 8, which refuses the act, where none is inside it. */
     @Test
-    fun theLadderTakesTheFirstGridThatPlaysNineteenFrames() {
+    fun theLadderTakesTheFirstGridThatPlaysNineteenFramesElseTheMost() {
         val got = StringBuilder(); val plays = ArrayList<String>()
         for (f in forms.filter { !it.reversed }) for (h in heights) {
             got.append("$f | $h | ")
@@ -255,18 +276,10 @@ class TileActsTest {
             for (d in Dense.entries.map { it.name to at(it, h) } + ("ALL" to lit(h))) {
                 val p = pick(f, h, d.second, d.second)
                 val n = p.timing.let { it.outSteps + it.steps }
-                assertTrue(n >= TilePick.LEAST_FRAMES || p.tw to p.th == 8 to 8, "$f at $h, ${d.first}: $n frames on ${p.tw} × ${p.th}")
-                // the grid before it in the ladder would not have played 19
-                TilePick.LADDER.getOrNull(TilePick.LADDER.indexOf(p.tw to p.th) - 1)?.let { (tw, th) ->
-                    val lit = TileOracle(TileActs.record(f.e, false, area(h), p.timing, tw, th, 0, true, landing = f.landing), p.seed, p.area).litIn(d.second).count { it }
-                    // … counted at the most steps the length holds, 28, where the pick begins
-                    val t = Transitions.halves(f.e, 450, 0, 0.0); val steps = t.outSteps + t.steps
-                    val r = listOf(true, false).map { TileOracle(TileActs.record(f.e, false, area(h), t, tw, th, 0, it, landing = f.landing), p.seed, p.area) }
-                    val l = r[0].litIn(d.second)
-                    val specks = (1 until steps).maxOf { r[if (it <= t.outSteps) 0 else 1].drawn(it, l, l) }
-                    val ms = TilePick.stepMs(f.e, area(h), lit, specks, tw, th, f.landing)
-                    assertTrue(steps == 28 && Transitions.halves(f.e, 450, 0, ms).let { it.outSteps + it.steps } < 19, "$f at $h, ${d.first}: $tw × $th plays 19 frames at $ms ms")
-                }
+                val on = TilePick.LADDER.associateWith { (tw, th) -> framesOn(f, h, d.second, d.second, 450, tw, th) }
+                val inside = on.filterValues { it.second }.mapValues { it.value.first }
+                val best = inside.entries.firstOrNull { it.value >= 19 }?.key ?: inside.entries.firstOrNull { it.value == inside.values.max() }?.key ?: (8 to 8)
+                assertEquals(best to on.getValue(best).first, (p.tw to p.th) to n, "$f at $h, ${d.first}: the grids' frames and shares $on")
                 row += "${p.tw}×${p.th} $n"
                 got.append("${d.first} ${p.tw}×${p.th} sb ${p.sb} ${n}f P${p.timing.period} %.1f ms %.2f M u; ".format(p.ms, build(p).let { maxOf(it.outCost, it.inCost) / 1e6 }))
             }
@@ -276,14 +289,14 @@ class TileActsTest {
         println("The ladder at 450 ms under Auto (modeled):\n$got")
         // the grid and the frames of each: a sparse, a median, a 90th-percentile screen, a book page, every pixel lit
         val want = listOf(
-            "Swarm, 288: 4×4 28 · 4×4 28 · 4×4 19 · 8×8 11 · 8×8 9",
-            "Swarm, 352: 4×4 28 · 4×4 27 · 8×8 18 · 8×8 9 · 8×8 7",
-            "Swarm, 416: 4×4 28 · 4×4 23 · 8×8 15 · 8×8 8 · 8×8 6",
-            "Swarm, 480: 4×4 28 · 4×4 20 · 8×8 13 · 8×8 7 · 8×8 5",
-            "Swarm (dots landing), 288: 4×4 28 · 4×4 28 · 8×4 27 · 8×8 20 · 8×8 17",
-            "Swarm (dots landing), 352: 4×4 28 · 4×4 24 · 8×4 23 · 8×8 17 · 8×8 14",
-            "Swarm (dots landing), 416: 4×4 28 · 4×4 20 · 8×8 27 · 8×8 14 · 8×8 12",
-            "Swarm (dots landing), 480: 4×4 28 · 8×4 28 · 8×8 24 · 8×8 12 · 8×8 10",
+            "Swarm, 288: 4×4 28 · 4×4 28 · 8×4 27 · 8×8 20 · 8×8 17",
+            "Swarm, 352: 4×4 28 · 4×4 24 · 8×4 23 · 8×8 17 · 8×8 14",
+            "Swarm, 416: 4×4 28 · 4×4 20 · 8×8 27 · 8×8 14 · 8×8 12",
+            "Swarm, 480: 4×4 28 · 8×4 28 · 8×8 24 · 8×8 12 · 8×8 10",
+            "Swarm (fragments landing), 288: 4×4 28 · 4×4 28 · 4×4 20 · 8×8 12 · 8×8 9",
+            "Swarm (fragments landing), 352: 4×4 28 · 4×4 27 · 8×4 19 · 8×8 10 · 8×8 8",
+            "Swarm (fragments landing), 416: 4×4 28 · 4×4 24 · 8×4 16 · 8×8 8 · 8×8 7",
+            "Swarm (fragments landing), 480: 4×4 28 · 4×4 20 · 8×4 14 · 8×8 7 · 8×8 6",
             "Dust, 288: 4×4 28 · 4×4 28 · 4×4 28 · 8×4 28 · 8×4 23",
             "Dust, 352: 4×4 28 · 4×4 28 · 4×4 28 · 8×4 24 · 8×4 19",
             "Dust, 416: 4×4 28 · 4×4 28 · 4×4 28 · 8×4 20 · 8×8 28",
@@ -295,64 +308,112 @@ class TileActsTest {
         assertEquals(want, plays)
     }
 
-    /** The rest of the pick's rules: at 225 ms no grid holds 19 frames, so the last plays; `Frames` sets the steps and not the
-     *  grid; the share of the step budget moves the ladder too (a length past the rows', where the time alone would keep
-     *  4 × 4) and bounds the eighth; a screen too full for the share even on 8 × 8 is built, and its cost says so. */
+    /** The rest of the pick's rules: at 225 ms no grid holds 19 frames and all three play 14, so the finest plays; on a
+     *  dense screen the grid with the most frames; `Frames` sets the steps and not the grid; the share of the step budget
+     *  moves the ladder too (a length past the rows', where the time alone would keep 4 × 4), holds where no grid plays 19,
+     *  and bounds the eighth; a screen too full for the share even on 8 × 8 is built, and its cost says so. */
     @Test
     fun theShareAndTheFramesBoundThePick() {
         val sparse = at(Dense.SPARSE, 352)
+        fun grid(p: TilePick) = p.tw to p.th
+        fun frames(p: TilePick) = p.timing.let { it.outSteps + it.steps }
         for (f in forms) {
-            assertEquals(8 to 8, pick(f, 352, sparse, sparse, len = 225).let { it.tw to it.th }, "$f at 225 ms")
+            pick(f, 352, sparse, sparse, len = 225).let { assertEquals((4 to 4) to 14, grid(it) to frames(it), "$f at 225 ms") }
             val auto = pick(f, 352, sparse, sparse); val ten = pick(f, 352, sparse, sparse, frames = 10)
-            assertTrue(auto.tw to auto.th == 4 to 4 && ten.tw to ten.th == 4 to 4, "$f: a sparse screen's grid")
-            assertEquals(10, ten.timing.let { it.outSteps + it.steps }, "$f: the frames asked for")
+            assertTrue(grid(auto) == 4 to 4 && grid(ten) == 4 to 4, "$f: a sparse screen's grid")
+            assertEquals(10, frames(ten), "$f: the frames asked for")
+            val dense = at(Dense.P90, 352)
+            pick(f, 352, dense, dense, frames = 10).let { assertEquals(grid(pick(f, 352, dense, dense)) to 10, grid(it) to frames(it), "$f: the grid is Auto's, the frames the row's") }
         }
-        val swarm = Form(Effect.SWARM)
+        // a fragment is priced by its pixels, so on a dense screen the finer grid can play more frames than 8 × 8
+        val dense = at(Dense.P90, 480)
+        pick(fragments, 480, dense, dense).let { assertEquals((8 to 4) to 14, grid(it) to frames(it), "a dense screen at 480: ${it.describe()}") }
         // 10,688 tiles on 4 × 4 at 1,600 ms: 70 ms a step holds 21 frames, but its fragments pass the share (9,035 at most)
         val book = at(Dense.BOOK, 352)
-        assertEquals(8 to 4, pick(swarm, 352, book, book, len = 1600).let { it.tw to it.th }, "the share moves the ladder")
+        assertEquals(8 to 4, grid(pick(fragments, 352, book, book, len = 1600)), "the share moves the ladder")
+        // 6,290 tiles of 4 × 4, each alone in its 8 × 4: no grid plays 19 frames, and 4 × 4, which plays the most, passes the share (6,266 at most)
+        val alone = screen(480, 6290, 6290, 4000)
+        pick(fragments, 480, alone, alone).let { p ->
+            val on = TilePick.LADDER.map { (tw, th) -> framesOn(fragments, 480, alone, alone, 450, tw, th) }
+            assertTrue(!on[0].second && on[0].first > on[1].first && on[0].first < 19 && on[1].second && on[1].first >= on[2].first, "$on")
+            assertEquals((8 to 4) to on[1].first, grid(p) to frames(p), "the share holds where no grid plays 19: ${p.describe()}")
+            assertTrue(build(p).withinShare, p.describe())
+        }
         // at 480 the share holds 4,425 fragments of 8 × 8: 4,200 lit tiles take the room left and not their eighth
-        val some = screen(480, 4200, 4200, 4200)
-        pick(swarm, 480, some, some).let { p ->
-            assertTrue(p.tw to p.th == 8 to 8 && p.specks == 4200 && p.sb == 4425, p.describe())
+        val some = Gray8(Geometry.PANEL_W, Geometry.PANEL_H).also { g -> for (i in 0 until 4200) g.fillRect(Rect(i % 80 * 8, i / 80 * 8, 8, 8), 17) }
+        pick(fragments, 480, some, some).let { p ->
+            assertTrue(grid(p) == 8 to 8 && p.specks == 4200 && p.sb == 4425, p.describe())
             assertTrue(build(p).withinShare, "sb inside the share")
         }
-        pick(swarm, 480, lit(480), lit(480)).let { p ->
+        pick(fragments, 480, lit(480), lit(480)).let { p ->
             assertTrue(p.specks == 4800 && p.sb == 4800, p.describe())
             assertTrue(!build(p).withinShare, "every tile of a 480 screen lit passes the share")
         }
         // an eighth never passes a tile's two specks: with Swarm's dots landing nearly every tile has both in the air at once
-        val both = pick(Form(Effect.SWARM, landing = TilesSim.DOT), 352, lit(352), lit(352))
-        assertTrue(both.tw to both.th == 8 to 8 && both.specks > 2 * 3520 * 8 / 9 && both.sb == 2 * 3520, both.describe())
+        val both = pick(Form(Effect.SWARM), 352, lit(352), lit(352))
+        assertTrue(grid(both) == 8 to 8 && both.specks > 2 * 3520 * 8 / 9 && both.sb == 2 * 3520, both.describe())
     }
 
     /** The step's time, as modeled: `ANIM-B2` §2.8's figures over the tiles and specks counted — a screen lit in both
      *  pictures at 1,947 tiles is 16.4 ms at 352 with two dots a tile, 0.4 ms more at 480 — and a fragment's 0.156 µs for each
-     *  pixel past the dot's four. */
+     *  pixel past the dot's four, in the in half alone; the longer half's step is the act's. */
     @Test
     fun theStepsTimeIsTheModels() {
-        fun ms(e: Effect, h: Int, lit: Int, specks: Int, tw: Int = 4, th: Int = 4, landing: Int = TilesSim.DOT) = TilePick.stepMs(e, area(h), lit, specks, tw, th, landing)
-        assertEquals(0.646 + 1.2 + 0.0015 * 1947 + 0.003 * 3894, ms(Effect.SWARM, 352, 1947, 3894), 1e-9)
-        assertEquals(0.4, ms(Effect.DUST, 480, 1947, 700) - ms(Effect.DUST, 352, 1947, 700), 1e-9)
-        assertEquals(0.646 + 1.4 + 0.0015 * 100 + 0.003 * 50, ms(Effect.DUST, 416, 100, 50), 1e-9)
-        assertEquals(0.002 * 1000, ms(Effect.HOLOGRAM, 352, 0, 1000) - ms(Effect.HOLOGRAM, 352, 0, 0), 1e-9)
-        for ((grid, us) in listOf((4 to 4) to 4.872, (8 to 4) to 7.368, (8 to 8) to 12.36))
-            assertEquals(us, ms(Effect.SWARM, 352, 0, 1000, grid.first, grid.second, TilesSim.FRAGMENT) - ms(Effect.SWARM, 352, 0, 0), 1e-9, "a fragment of $grid (µs)")
+        fun ms(e: Effect, h: Int, lit: Int, out: Int, inn: Int, tw: Int = 4, th: Int = 4, landing: Int = TilesSim.DOT) = TilePick.stepMs(e, area(h), lit, out, inn, tw, th, landing)
+        assertEquals(0.646 + 1.2 + 0.0015 * 1947 + 0.003 * 3894, ms(Effect.SWARM, 352, 1947, 1947, 3894), 1e-9)
+        assertEquals(0.4, ms(Effect.DUST, 480, 1947, 700, 9) - ms(Effect.DUST, 352, 1947, 700, 9), 1e-9)
+        assertEquals(0.646 + 1.4 + 0.0015 * 100 + 0.003 * 50, ms(Effect.DUST, 416, 100, 50, 20), 1e-9)
+        for ((out, inn) in listOf(1000 to 0, 0 to 1000)) assertEquals(0.002 * 1000, ms(Effect.HOLOGRAM, 352, 0, out, inn) - ms(Effect.HOLOGRAM, 352, 0, 0, 0), 1e-9)
+        for ((grid, us) in listOf((4 to 4) to 4.872, (8 to 4) to 7.368, (8 to 8) to 12.36)) {
+            fun over(out: Int, inn: Int) = ms(Effect.SWARM, 352, 0, out, inn, grid.first, grid.second, TilesSim.FRAGMENT) - ms(Effect.SWARM, 352, 0, 0, 0)
+            assertEquals(us, over(0, 1000), 1e-9, "a fragment of $grid (µs)")
+            assertEquals(3.0, over(1000, 0), 1e-9, "the out half's dot on $grid (µs)")
+            assertEquals(3.0, over(1000, 200), 1e-9, "the longer half's on $grid (µs)")
+        }
     }
 
-    /** What is still to be painted on the arriving screen counts as lit, and nothing outside the area does; two dark
-     *  screens draw no speck. */
+    /** Each half is timed at what it draws: with fragments landing, a book page left for a sparse screen is the out half's
+     *  dots (27 frames at 352, where the page's count at the fragment's rate would leave 9), and a sparse screen left for a
+     *  book page the in half's fragments. */
     @Test
-    fun theUnpaintedRowsCountAsLit() {
+    fun eachHalfOfSwarmIsTimedAtItsOwnRate() {
+        val full = at(Dense.BOOK, 352); val sparse = at(Dense.SPARSE, 352, 2)
+        for ((old, new) in listOf(full to sparse, sparse to full)) {
+            val p = pick(fragments, 352, old, new); val b = build(p); val t = p.timing
+            val (out, inn) = listOf(b.out, b.inn).map { TileOracle(rec(it), p.seed, p.area) }
+            val o = out.litIn(old); val n = out.litIn(new)
+            val lifts = (1..t.outSteps).maxOf { out.drawn(it, o, n) }; val lands = (t.outSteps + 1 until t.outSteps + t.steps).maxOf { inn.drawn(it, o, n) }
+            val leaves = old === full
+            assertTrue(p.tw to p.th == 8 to 8 && if (leaves) lifts > 4 * lands else lands > 4 * lifts, "$lifts dots, $lands fragments: ${p.describe()}")
+            assertEquals(0.646 + 1.2 + 0.0015 * p.litTiles + if (leaves) 0.003 * lifts else 0.01236 * lands, p.ms, 1e-9, p.describe())
+            assertEquals(maxOf(lifts, lands), p.specks, "sb holds the larger count of the two")
+            assertEquals(if (leaves) 27 else 10, t.outSteps + t.steps, p.describe())
+        }
+    }
+
+    /** What is still to be painted on the arriving screen counts as lit in `sb` and adds nothing to the step's time, so
+     *  neither the grid nor the frames move for it; nothing outside the area counts; two dark screens draw no speck. */
+    @Test
+    fun theUnpaintedRowsCountInSbAndNotInTheStepsTime() {
         val none = lit(352, 0)
+        val rows = listOf(Rect(0, 0, 640, 34), Rect(600, 322, 80, 60))
         for (f in forms) {
             val dark = pick(f, 352, none, none)
             assertTrue(dark.specks == 0 && dark.sb == 0 && dark.litTiles == 0, "$f: ${dark.describe()}")
             assertTrue(walk(build(dark).inn, build(dark), TransitionRehearsal.TILES_FEATURES) is MotionSim.Prog)
-            val rows = listOf(Rect(0, 0, 640, 34), Rect(600, 322, 80, 60))
-            val p = TilePick.of(f.e, f.reversed, area(352), 450, 0, 5, listOf(TilePick.Lens(none, none, rows)), f.landing)
-            assertEquals(9 * 160 + 10 * 8, p.litTiles, "$f: two rects on a 4 × 4 grid")
-            assertEquals(if (f.e == Effect.DUST) 0 else p.specks.coerceAtLeast(1), p.specks, "$f: a landing tile's speck")
+            fun full(old: Gray8, new: Gray8) = TilePick.of(f.e, f.reversed, area(352), 450, 0, 0x5EED, listOf(TilePick.Lens(old, new, rows)), f.landing)
+            // the rows as they would be, painted full: what `sb` has to hold
+            val painted = lit(352, 0).also { g -> for (r in rows) r.intersect(area(352))?.let { g.fillRect(it, 255) } }
+            val p = full(none, none)
+            assertTrue(p.litTiles == 0 && p.shown == 0 && p.ms == dark.ms && p.timing == dark.timing, "$f: the step's time: ${p.describe()}")
+            assertEquals(pick(f, 352, none, painted).litTiles, 9 * 160 + 10 * 8, "$f: two rects on a 4 × 4 grid")
+            assertEquals(pick(f, 352, none, painted).let { it.specks to it.sb }, p.specks to p.sb, "$f: the specks of the two rects")
+            assertEquals(f.e == Effect.DUST, p.specks == 0, "$f: a landing tile's speck")
+            // on a median screen: the grid, the frames and the time are those of the pictures alone, `sb` is not
+            val a = at(Dense.MEDIAN, 352); val b = at(Dense.MEDIAN, 352, 2)
+            val alone = pick(f, 352, a, b); val with = full(a, b)
+            assertEquals(listOf(alone.tw, alone.th, alone.timing, alone.litTiles, alone.shown, alone.ms), listOf(with.tw, with.th, with.timing, with.litTiles, with.shown, with.ms), "$f")
+            assertTrue(with.shown == alone.specks && if (f.e == Effect.DUST) with.sb == alone.sb else with.specks > alone.specks && with.sb > alone.sb, "$f: ${with.describe()}")
         }
         // the least gray that shows is level 1 (9 of 255): 8 shows nothing
         val faint = Gray8(Geometry.PANEL_W, Geometry.PANEL_H).also { it.pix[100 * 640 + 7] = 8; it.pix[200 * 640 + 9] = 9 }
