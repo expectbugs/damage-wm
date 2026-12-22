@@ -505,10 +505,12 @@ class WindowRowsTest {
          *  Global `Popover width` row makes Global's page one row longer (21) and its count in the categories' list "21"; with that row
          *  and the `Claude` category's taken out, all twelve equal the values before it (`private/build087/POP-P7wF-built.md`).
          *  The Trails row (`FIRMWARE.md` §14.9) in the Scroll tier's sub menu makes the `Animations` count one more: the four
-         *  `categories` values printed by this test with it; the eight others equal the values before it. */
+         *  `categories` values printed by this test with it; the eight others equal the values before it.
+         *  Values that did not fit their cell on Global's page have shorter words (`DESIGN.md`): the four `global` values printed by
+         *  this test with them; the eight others equal the values before it. */
         val DIGESTS: Map<String, Long> = linkedMapOf(
-            "h288-categories" to 0x53479657L, "h288-global" to 0x3e021741L, "h288-app3" to 0xa8adf4c0L, "h352-categories" to 0x1f2a4452L,
-            "h352-global" to 0xd4682108L, "h352-app3" to 0x57bbe51L, "h416-categories" to 0xf8562ba8L, "h416-global" to 0xab3c0decL,
-            "h416-app3" to 0xbd1ecf84L, "h480-categories" to 0x3e735706L, "h480-global" to 0x946ca2bL, "h480-app3" to 0x6e7a69cfL)
+            "h288-categories" to 0x53479657L, "h288-global" to 0xb4a9036L, "h288-app3" to 0xa8adf4c0L, "h352-categories" to 0x1f2a4452L,
+            "h352-global" to 0x906e196eL, "h352-app3" to 0x57bbe51L, "h416-categories" to 0xf8562ba8L, "h416-global" to 0x3967f1edL,
+            "h416-app3" to 0xbd1ecf84L, "h480-categories" to 0x3e735706L, "h480-global" to 0x912e5be5L, "h480-app3" to 0x6e7a69cfL)
     }
 }

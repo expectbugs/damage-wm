@@ -593,7 +593,7 @@ class BindTransportTest {
         assertTrue("a lens restarted at 15:00" in stored().holdBackWhy, stored().holdBackWhy)
         saw("fault", "holdback: local input held back until tomorrow's first start: a lens restarted at 15:00")
         // §7.9 as ruled (decisions W, D-2): the row says the stage the session arms and what is held back
-        assertTrue(t.state.value.localInput.startsWith("held back until tomorrow: stage 3 armed, local input held — a lens restarted at 15:00"),
+        assertTrue(t.state.value.localInput.startsWith("held: stage 3 armed · until tomorrow: lens reset 15:00 · local input held — a lens restarted at 15:00"),
             t.state.value.localInput)
         saw("fault", "this session arms stage 3; Settings · Local input re-arms stage 4 (or probe c1=4)")
         assertTrue(t.restartSession("test: the next session")); clock += 60_000L
@@ -1238,7 +1238,7 @@ class BindTransportTest {
             t.start(full)
             assertEquals(0x2c, t.state.value.flagsInForce, "held back to stage 3: ${said()}")
             assertEquals(5, stored().stage, "the stored stage stays 5")
-            assertTrue(t.state.value.localInput.startsWith("held back until tomorrow: stage 3 armed, effects and local input held — "),
+            assertTrue(t.state.value.localInput.let { it.startsWith("held: stage 3 armed · until tomorrow: lens reset? ") && " · effects and local input held — a lens may have restarted at " in it },
                 t.state.value.localInput)
         }
         // (1) a case-in after it, at the next start
@@ -1978,7 +1978,7 @@ class BindTransportTest {
         t.start(full)
         assertEquals(64 * 1024, t.state.value.cacheSize, said())
         assertTrue(!t.state.value.bind)
-        assertEquals("off: this session's cache is 64 KiB, too small for DRAW2, which local input needs — a start after a lapsed lease " +
+        assertEquals("off: cache 64 KiB · DRAW2 needs more: a later start asks again · too small for DRAW2, which local input needs — a start after a lapsed lease " +
             "asks for the size again", t.state.value.localInput)
         t.stop()
         notes.clear()
@@ -2042,7 +2042,7 @@ class BindTransportTest {
         assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 armed: ${said()}")
         assertEquals(7, stored().stage, "the stored stage stays 7: ${said()}")
         assertTrue(!t.state.value.pulse, "no Pulse this session")
-        assertTrue("stage 3 armed, Pulse, text rows, effects and local input held" in t.state.value.localInput, t.state.value.localInput)
+        assertTrue(t.state.value.localInput.let { it.startsWith("held: stage 3 armed · ") && " · Pulse, text rows, effects and local input held — " in it }, t.state.value.localInput)
         t.devProbe("c1", "7")
         assertTrue(t.restartSession("test: lifted by hand")); clock += 130_000L
         t.start(full)

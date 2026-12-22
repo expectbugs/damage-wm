@@ -11,8 +11,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -23,9 +21,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import wm.damage.core.content.BookMeta
-import wm.damage.core.content.ContentProvider
-import wm.damage.core.content.LocalContent
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.ImageDecoder
 import wm.damage.core.local.BoundList
@@ -42,10 +37,6 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.DamageMsg
 import wm.damage.core.wire.Pb
 import wm.damage.core.wire.SettingsMsg
-import wm.damage.core.app.LocalWindowSource
-import wm.damage.core.app.MemoryRecord
-import wm.damage.core.windows.reader.ReaderCore
-import wm.damage.core.windows.reader.ReaderGlasses
 import wm.damage.core.windows.tmux.FlowRender
 import wm.damage.core.windows.tmux.PaneFrame
 import wm.damage.core.windows.tmux.TmuxConfig
@@ -335,15 +326,6 @@ internal object DocShipVectors {
 
     // ------------------------------------------------------------------------------------------- the windows
 
-    /** The rig's cached text, which exists only once the rig does: the window is built before it, and draws through it. */
-    private class LateText(@Volatile var t: TextRasterizer) : TextRasterizer {
-        override fun measure(text: String, font: FontSpec) = t.measure(text, font)
-        override fun metrics(font: FontSpec) = t.metrics(font)
-        override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) = t.draw(surface, x, y, text, font, level)
-        override fun covers(text: String, font: FontSpec) = t.covers(text, font)
-        override fun kern(a: Char, b: Char, font: FontSpec) = t.kern(a, b, font)
-    }
-
     /** His Tmux line: 18 px at 352 (his face, read from his journals: `decisions.md` D113). [CodeFace] draws the flow's
      *  MONO [FlowRender.BASE_SIZE] in a 30-px box; this face draws it at the size whose box is 18 px, every other face as
      *  [CodeFace]. The pane's bytes are this face's, at his line height and lines shown. */
@@ -383,79 +365,10 @@ internal object DocShipVectors {
         }
     }
 
-    /** The stage-6 rig at 352 with Reader in front of [book]'s lines, drawing through the rig's cached text. */
-    private class ReaderRig(name: String, val paras: Int, pictureAfter: Int? = null) {
-        val vt = RigTime.current()
-        private val base = vt.newScope()
-        private val dir: Path = Files.createTempDirectory("damage-s5-reader")
-        private val books: Path = Files.createDirectories(dir.resolve("books"))
-        private val text = LateText(CodeFace())
-        init {
-            fun p(i: Int) = "<p>Line $i of the test text, with a few words</p>"
-            val body = if (pictureAfter == null) (1..paras).joinToString("") { p(it) }
-                else (1..pictureAfter).joinToString("") { p(it) } + """<img src="img/f0.png"/>""" + (pictureAfter + 1..paras).joinToString("") { p(it) }
-            EpubFixture.write(books.resolve("t.epub"), listOf("a.xhtml" to body),
-                if (pictureAfter == null) emptyMap() else mapOf("img/f0.png" to picture(320, 120)), title = "Test")
-        }
-        /** Reader's own scope: every launch of Reader's is on `Dispatchers.IO` (its scan, a book's load and layout, a
-         *  figure's decode, a restore), so a child of this job running is Reader's work off the rig's clock. */
-        private val readerJob = SupervisorJob(base.coroutineContext[Job])
-        private val readerScope = CoroutineScope(base.coroutineContext + readerJob)
-        private val testThread = Thread.currentThread()
-        private val gate = Object()
-        private var holding = false
-        /** Called by Reader's work off the clock at its first read of the shelf, a book or a picture: it waits for the rig's
-         *  next hold, so it never ends inside the instant that began it (where it would race the loop's other tasks). */
-        private fun tick() { if (Thread.currentThread() !== testThread) synchronized(gate) { while (!holding) (gate as Object).wait() } }
-        private val content = object : ContentProvider {
-            val inner = LocalContent(books)
-            override fun library(): List<BookMeta> { tick(); return inner.library() }
-            override fun library(fresh: Boolean): List<BookMeta> { tick(); return inner.library(fresh) }
-            override fun openBook(id: String): Path { tick(); return inner.openBook(id) }
-            override fun invalidate(id: String) = inner.invalidate(id)
-        }
-        private val core = ReaderCore(content, readerScope)
-        /** As `ReaderWindow` builds it, its record's ops on the rig's executor. */
-        val reader = ReaderGlasses(text, core, LocalWindowSource(core, MemoryRecord(ReaderCore.ACTIONS, executor = vt.recordExecutor)), readerScope, Drawn(::tick))
-        val r = WindowListShellTest.Rig(stage = 6, features = RIG_FEATURES, text = CodeFace(), extra = listOf(reader), vt = vt,
-            through = { SteadyLink(it) }).also { text.t = it.ct }
+    /** [ReaderFront] with the act's recorder: a book of [paras] one-line paragraphs, the picture after [pictureAfter] of them. */
+    private class ReaderRig(name: String, paras: Int, pictureAfter: Int? = null) : ReaderFront(paras, pictureAfter, ::Drawn, ::picture) {
         val rec = Recorder(r, name)
-        init {
-            // each tick of the stepped clock lets Reader's waiting work go and waits here, on the wall, until none of it is
-            // running: each lands at the first tick after it began, whatever it took, so two dumps are alike
-            r.scope.launch { while (true) { holdForIo(); delay(1) } }
-        }
-        private fun holdForIo() {
-            val end = System.nanoTime() + 60_000_000_000L
-            synchronized(gate) { holding = true; (gate as Object).notifyAll() }
-            try {
-                while (readerJob.children.any { it.isActive }) {
-                    check(System.nanoTime() < end) { "Reader's work on Dispatchers.IO still running after 60 s on the wall" }
-                    Thread.sleep(1)
-                }
-            } finally { synchronized(gate) { holding = false } }
-        }
-        fun doc(): WindowView.DocView = r.onLoop { reader.view() as WindowView.DocView }
-        fun staging(): ListStaging = r.onLoop { r.shell.windowListBinding.staging } ?: error("no staging")
-
-        /** The shell up, the book open with [top] its top line, bound with [top] a cursor of the staged window. */
-        private var opened = false
-        suspend fun open(top: Int) {
-            if (!opened) {
-                opened = true
-                r.up()
-                val id = LocalContent(books).library().single().id
-                r.onLoop { r.shell.services.openWindow("reader", "book:$id") }
-                r.until("the book open") { "· p." in r.onLoop { reader.title() } }
-                r.done("the book open")
-            }
-            r.onLoop { (reader.view() as WindowView.DocView).model.topLine = top; r.shell.services.requestRender(reader) }
-            r.done("at line $top")
-            r.until("bound at line $top") { r.onLoop { r.shell.windowListBinding.staging?.window?.cursorOf(top) != null && r.shell.windowBoundForTest().first != null } }
-            r.windowBound("the book at line $top")
-            rec.idle("the session")
-        }
-        fun close() { base.cancel(); r.close(); dir.toFile().deleteRecursively() }
+        override suspend fun quiet(what: String) = rec.idle(what)
     }
 
     /** The staging in words, for the notes. */

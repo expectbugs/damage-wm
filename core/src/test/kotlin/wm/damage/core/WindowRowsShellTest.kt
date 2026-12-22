@@ -167,8 +167,8 @@ class WindowRowsShellTest {
                 "${imgs.count { r.cacheWrite(it) }} of them cache writes")
             r.shell.updateSettings { it.copy(scrollEffect = "crush") }
             plays(ScrollEffect.CRUSH, ScrollEffect.SLIDE) { row.apply("default") }
-            assertEquals("default (plays Slide)", r.onLoop { row.current() })
-            assertTrue(r.notes("liststage").any { it.startsWith("Scroll effect Crush plays Slide") }, "${r.notes("liststage").takeLast(3)}")
+            assertEquals("default (as Slide)", r.onLoop { row.current() })
+            assertTrue(r.notes("liststage").any { it.startsWith("Scroll effect Crush as Slide") }, "${r.notes("liststage").takeLast(3)}")
         } finally { r.close() }
         val win5 = TextWin(12)
         val r5 = rig(win5, stage = 5)

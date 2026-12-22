@@ -1436,7 +1436,7 @@ abstract class CfwTransportBase(
             emitNote("keeper", "local input: $what at ${hhmm(at)}, after a case-in at ${hhmm(r.caseInAt)} — nothing held back")
             return
         }
-        val why = "a lens ${if (left) "may have restarted" else "restarted"} at ${hhmm(at)} ($what)"
+        val why = "${LocalInputWords.lens(left, hhmm(at))} ($what)"
         // LEFT's end stores its own time: by it the start knows the hold-back as that end's
         setRecord("local input: the hold-back") { it.copy(holdBackAt = if (left) at else nowMs(), holdBackWhy = why) }
         emitNote("keeper", "local input: $why after stage ${minOf(r.stage, buildTop(damageCaps))} was armed at ${hhmm(armed)} — " +
@@ -1648,23 +1648,22 @@ abstract class CfwTransportBase(
             "a finding (FIRMWARE.md §7.9: the candidate's worst path is 1,916 of 2,048 B)")
     }
 
-    /** The `Local input` row's state in words, and `Taps`, in [LinkState]. */
+    /** `Local input`'s state in words, in [LinkState]. */
     private fun refreshLocalState() {
         val r = record
         val caps = damageCaps
         val st = _state.value
         val words = when {
-            !hasBind(caps) -> "this firmware has no local input"
+            !hasBind(caps) -> LocalInputWords.NO_BIT
             // §7.9 as ruled (decisions W, D-2): the stage the session arms and what is held back
-            r.stage >= BIND_STAGE && r.holdBackAt != null -> "held back until tomorrow: stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}"
-            st.started && st.flagsInForce and DamageMsg.FLAG_BIND != 0 -> "on"
+            r.stage >= BIND_STAGE && r.holdBackAt != null -> LocalInputWords.held(r.holdBackWhy, heldStage(r.holdBackAt), heldBackWhat(r.stage, caps))
+            st.started && st.flagsInForce and DamageMsg.FLAG_BIND != 0 -> LocalInputWords.ON
             // stage 4 whose session is too small for DRAW2, which BIND rides with (a 64 KiB
             // session — a stored 64 at a new process's first start, a refused op 5)
             st.started && r.stage >= BIND_STAGE && st.flagsInForce and DamageMsg.FLAG_DRAW2 == 0 &&
                 st.cacheSize - CfwModes.STAGE_RESERVE < CfwModes.TEXTURE_CACHE_SIZE ->
-                "off: this session's cache is ${st.cacheSize / 1024} KiB, too small for DRAW2, which local input needs — " +
-                    "a start after a lapsed lease asks for the size again"
-            else -> "off: stage ${r.stage}"
+                LocalInputWords.offCache(st.cacheSize / 1024)
+            else -> LocalInputWords.off(r.stage)
         }
         updateState { it.copy(localInput = words) }
     }

@@ -23,7 +23,7 @@ import wm.damage.core.wire.EvenHubMsg
  * notch composed twice — `applySettings` repaints the content with the new value, and the scroll handler's Settings
  * branch composed again after it (his stage-5 session: an adjust notch's handler 56 ms median against 28–30 ms for the
  * one-paint acts, measured). A row that STAGES its value (Size, a host row: applied on the tap) still composes once, in
- * the scroll handler — its own text ("… (tap applies)") is all that changes.
+ * the scroll handler — its own text ("… (tap)") is all that changes.
  */
 class SettingsAdjustPaintTest {
     @Test

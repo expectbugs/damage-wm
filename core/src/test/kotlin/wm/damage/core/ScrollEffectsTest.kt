@@ -420,7 +420,7 @@ class ScrollEffectsTest {
                 val depth = st(ScrollEffect.DEPTH)
                 if (!s5) {
                     assertEquals(stagingDigest(depth), stagingDigest(mx), "$what0: Matrix below stage 5 is Depth's staging")
-                    assertEquals("plays Depth", mx.plays.words(ScrollEffect.MATRIX), "$what0: said")
+                    assertEquals("as Depth", mx.plays.words(ScrollEffect.MATRIX), "$what0: said")
                     continue
                 }
                 assertEquals(ScrollEffect.MATRIX, mx.recordEffect, "$what0: Matrix's staging holds its records")
@@ -1381,7 +1381,7 @@ class ScrollEffectsTest {
     /**
      * C3 DM-1 (D3 as ruled; the DM spec §5.1's "the stage-5 form"): a stored Crush below stage 5 plays Slide's bytes
      * exactly — the same pans byte for byte, the same period and T, at the four heights on both caches — and the row says
-     * so ("plays Slide"); a stored Flip plays its height turn (version 1, C2's vertical scale). At stage 5 both play
+     * so ("as Slide"); a stored Flip plays its height turn (version 1, C2's vertical scale). At stage 5 both play
      * themselves in version 2, Crush at pitch +rowH.
      */
     @Test
@@ -1396,12 +1396,12 @@ class ScrollEffectsTest {
                 assertEquals(slide.blobs.map { it.off to it.bytes.toList() }, crush.blobs.map { it.off to it.bytes.toList() }, "$what: the whole staging's bytes are Slide's")
                 assertEquals(slide.period to slide.t, crush.period to crush.t, "$what: Slide's period and T")
                 assertEquals(ScrollEffect.SLIDE, crush.plays.effect, what)
-                assertEquals("plays Slide", crush.plays.words(ScrollEffect.CRUSH), "$what: the row's words")
+                assertEquals("as Slide", crush.plays.words(ScrollEffect.CRUSH), "$what: the row's words")
                 assertEquals(slide.boundList(1).sets().map { it.toList() }, crush.boundList(1).sets().map { it.toList() }, "$what: the SETs are Slide's")
                 val flip = staging(h, cache, ScrollEffect.FLIP, rig)
                 assertTrue(!flip.plays.v2 && flip.pans.all { it.program.version == 1 } && flip.pans.all { pn -> pn.program.tracks[2].segments.all { it.h0 != 0 && it.h1 != 0 } },
                     "$what: Flip plays its height turn in version 1")
-                assertEquals("plays its height turn", flip.plays.words(ScrollEffect.FLIP), "$what: the row's words")
+                assertEquals("height turn", flip.plays.words(ScrollEffect.FLIP), "$what: the row's words")
                 val c5 = stage5(h, cache, ScrollEffect.CRUSH, rig)
                 assertTrue(c5.plays.v2 && c5.pans.all { it.program.version == 2 && it.pitch == c5.layout.rowH }, "$what: Crush in version 2 at stage 5, pitch +rowH")
                 assertEquals("", c5.plays.words(ScrollEffect.CRUSH), "$what: nothing said at stage 5")
@@ -1756,11 +1756,11 @@ class ScrollEffectsTest {
         val fx = MainLocalCheck.effectsAt(true)
         assertEquals(ScrollEffect.SLIDE, ScrollEffects.playsFor(ScrollEffect.CRUSH, ListForm.STRIP_WINDOWS, fx).effect)
         assertEquals(ScrollEffect.DEPTH, ScrollEffects.playsFor(ScrollEffect.FLIP, ListForm.STRIP_WINDOWS, fx).effect)
-        assertEquals("plays Slide", ScrollEffects.playsFor(ScrollEffect.CRUSH, ListForm.STRIP_WINDOWS, fx).words(ScrollEffect.CRUSH))
-        assertEquals("plays Depth", ScrollEffects.playsFor(ScrollEffect.FLIP, ListForm.STRIP_WINDOWS, fx).words(ScrollEffect.FLIP))
+        assertEquals("as Slide", ScrollEffects.playsFor(ScrollEffect.CRUSH, ListForm.STRIP_WINDOWS, fx).words(ScrollEffect.CRUSH))
+        assertEquals("as Depth", ScrollEffects.playsFor(ScrollEffect.FLIP, ListForm.STRIP_WINDOWS, fx).words(ScrollEffect.FLIP))
         // Main's words as before
-        assertEquals("plays Slide", ScrollEffects.plays(ScrollEffect.CRUSH, null).words(ScrollEffect.CRUSH))
-        assertEquals("plays its height turn", ScrollEffects.plays(ScrollEffect.FLIP, null).words(ScrollEffect.FLIP))
+        assertEquals("as Slide", ScrollEffects.plays(ScrollEffect.CRUSH, null).words(ScrollEffect.CRUSH))
+        assertEquals("height turn", ScrollEffects.plays(ScrollEffect.FLIP, null).words(ScrollEffect.FLIP))
         assertEquals("", ScrollEffects.plays(ScrollEffect.FLIP, fx).words(ScrollEffect.FLIP))
         assertEquals("", ScrollEffects.plays(ScrollEffect.DEPTH, fx).words(ScrollEffect.DEPTH))
         val rig = WindowListCheck.WindowRig(BoxFace, 352, WindowListCheck.Sample.GLOBAL)
@@ -1794,7 +1794,7 @@ class ScrollEffectsTest {
         val depth = rig.staging(ScrollEffect.DEPTH, region256.first, region256.last + 1)
         for (e in ScrollEffect.entries) {
             val want = if (e in ScrollEffects.WINDOW_EFFECTS) e else if (e == ScrollEffect.CRUSH) ScrollEffect.SLIDE else ScrollEffect.DEPTH
-            val words = if (want == e) "" else "plays ${want.word}"
+            val words = if (want == e) "" else "as ${want.word}"
             for (token in listOf(fx, null)) {
                 val p = ScrollEffects.playsFor(e, ListForm.STRIP_WINDOWS, token)
                 assertEquals(want, p.effect, "${e.word} on a window list (token ${token != null})")

@@ -2611,7 +2611,8 @@ class Shell(
             var allChangedFor: WindowListView? = null
             /** §8.9 "A return": back under another title than its view had when it was parked, and not yet
              *  compared — not offered ([windowListMatches]) until a compose has compared it, and any row or band that draws
-             *  otherwise then is another list under the same key ([composeCompare]). */
+             *  otherwise then is another list under the same key ([composeCompare]). Never a document: its model alone names it, its title
+             *  may name its page, and a return at a line the glasses may not stage is compared by no compose. */
             var other = false
             /** Its screen was left (Main, the clock, another list, an adjust level) since a compose last compared it: that compose is its return's
              *  ([returned]); until then it is not offered, painted or written. A document in its own place is not away, whatever line of it is
@@ -2721,7 +2722,11 @@ class Shell(
             // off that line composes nothing, so no compare would ever take the mark away. One parked comes back with the return itself, for the
             // same reason: at that notch it would be a return no compose follows
             val here = if (inFront() || stagings().none { it.docShape != null }) null else docHere()?.takeIf { d -> (parked + cur).any { it.view() == d } }
-            if (!inFront()) cur.away = here == null || cur.view() != here
+            if (!inFront()) {
+                cur.away = here == null || cur.view() != here
+                // no compose compares a return here ([returned]), so the pans are asked here: another motion's go off offer until they are re-made
+                if (!cur.away && cur.bind.staging?.motion != motionInForce()) surface.offered = null
+            }
             val id = windowFront()?.id ?: here ?: return
             val mine = cur.view()
             if (mine == id) {
@@ -2736,7 +2741,7 @@ class Shell(
             parked -= back
             cur = back
             listBindPaint = null                                            // as in [park]: one begun for a list that was never staged
-            back.other = back.view()?.title != id.title
+            back.other = back.bind.staging?.docShape == null && back.view()?.title != id.title
             residents.use(back); residents.returns++
             stepWindow.clear(); periodSamplesSinceChange = 0                // decisions BF: the measured steps are the list's own
             back.bind.recheckAll()
@@ -2878,7 +2883,7 @@ class Shell(
          *  its window and level is never in front again — its staging leaves before [id]'s is placed ([placing]: its room
          *  is then free, and no live list is evicted in its stead), as a parked list's drop: a write into its bytes still
          *  waits while a motion may draw from them (`stageHeld`). One that comes back under its own key (a window that
-         *  returns, Reader's one model) is never parked beside its own key's staging. */
+         *  returns) is never parked beside its own key's staging. */
         private fun deadDocumentsLeave(id: WindowListView) {
             parked.filter { p -> p.bind.staging?.docShape != null && p.view().let { it != null && it != id && it.window == id.window && it.level == id.level } }
                 .forEach { parkedDrop(it, "another document of its window and level is staged (${id.words()}): it is never in front again") }
@@ -3732,12 +3737,13 @@ class Shell(
         listBindPlaysSaid = said
     }
 
-    /** What the `Scroll effect` row adds — "plays Slide" while Crush's fallback plays, "plays its height turn"
+    /** What the `Scroll effect` row adds — "as Slide" while Crush's fallback plays, "height turn"
      *  for Flip's — from the staging made for the rows in force, or before one from the link state; where Main plays it and a
-     *  window's own list does not (from ladder stage 5, where one is bound), what those play: "apps Slide" for Crush, "apps Depth" for Flip; "" otherwise.
-     *  The value's cell holds 21 letters of the widest face at the largest font size (`ScrollEffectRowFitTest`; measured, PC): "Scramble (apps Depth)" fills it. */
+     *  window's own list does not (from ladder stage 5, where one is bound), what those play: "app Slide" for Crush, "app Depth" for Flip; "" otherwise.
+     *  The value's cell holds 20 letters of the widest face at the largest font size, with `Cached text` on or off (`ScrollEffectRowFitTest`; measured, PC):
+     *  "Scramble (app Depth)" fills it. */
     private fun scrollPlaysWords(): String = mainList.motionInForce().let { m -> mainPlays(m).words(m.effect).ifEmpty {
-        windowsPlay(m.effect).effect.let { w -> if (w != m.effect) "apps ${w.word}" else "" } } }
+        windowsPlay(m.effect).effect.let { w -> if (w != m.effect) "app ${w.word}" else "" } } }
 
     /** What plays on Main for [m]: the staging's pans where it was made for [m]'s effect, else what the next staging
      *  plays — on text rows (version 2) where the text-row gate is in force and [m]'s effect plays there, else from the

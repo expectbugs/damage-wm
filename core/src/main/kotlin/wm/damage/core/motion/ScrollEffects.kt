@@ -148,8 +148,8 @@ object ScrollEffects {
 
         /** The words the `Scroll effect` row adds for [asked] when this is not its own program ("" when it is). */
         fun words(asked: ScrollEffect): String = when {
-            asked == ScrollEffect.FLIP && effect == ScrollEffect.FLIP -> if (v2) "" else "plays its height turn"
-            asked != effect -> "plays ${effect.word}"
+            asked == ScrollEffect.FLIP && effect == ScrollEffect.FLIP -> if (v2) "" else "height turn"
+            asked != effect -> "as ${effect.word}"
             else -> ""
         }
     }
@@ -855,10 +855,10 @@ object ScrollEffects {
         if (pL != null && pR != null) track(pL, pR, g.backdrop, band)
     }
 
-    /** What the `Trails` row adds for Main (as the `Scroll effect` row's [Plays.words]): "not on Main's <what plays> here"
+    /** What the `Trails` row adds for Main (as the `Scroll effect` row's [Plays.words]): "not on Main"
      *  while [m] asks Trails (the row on, DamageCaps bit 20) and Main's pans [p] are version 1, which take none (§14.2:
      *  a version-1 record refuses the decay; §14.9: Main's picture pans at stage 5 play as they are); "" otherwise. */
-    fun mainTrailsWords(m: ListStaging.ScrollMotion, p: Plays): String = if (m.trails && !p.v2) "not on Main's ${p.effect.word} here" else ""
+    fun mainTrailsWords(m: ListStaging.ScrollMotion, p: Plays): String = if (m.trails && !p.v2) "not on Main" else ""
 
     /** Where Matrix's band draws a second time with Trails ([matrixBand]: the columns past the WAIT track, the planes
      *  apart) — the fit prices that DRAW's walk ([timing]) and its glyphs ([rowsGlyphsPerStep]). */

@@ -2645,8 +2645,8 @@ one-period wait; with this it is drawn a few ms late.
   Once the answer stands the history is a document of its own (a fresh model, its level), with the end hook above. A
   site opens a fresh `DocModel` for each document it shows (another file, character, hand, release, track, history or
   pane content): the staging is keyed on the model,
-  so another document with the same line count is a new staging, never the last one's rows offered again. Reader keeps one model for every book: another book is a
-  relayout, which changes the line count or the line height, so the poll drops the staging.
+  so another document with the same line count is a new staging, never the last one's rows offered again. Reader opens one
+  for each book and for each layout of it, from the moment the layout is asked for.
   **A figure's coarse picture** (decisions D108; the sizing read's form, 4×4 blocks of 16 levels): where the phone
   draws a notch or composes the body and a line it paints as a picture enters that the glasses do not already show and
   no staged record holds — a strip of 12,000 px or more, as the split of `Slide fill` — the first flush carries that
@@ -3596,8 +3596,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   and a new staging takes it in. A landing never changes a staged line, so it is never written into a read interval.
   Reader keeps the pixels of every line a window can stage (its kept reach is at least 64 lines + the visible ones).
   *Its key* is its window, level and `DocModel` (§7.11): another document is another model, so a new staging (Reader
-  keeps one model for every book: another book is a relayout, which changes the line count or the line height, and the
-  poll drops the staging); a document whose line count changes is not offered from that turn on, and is a new staging
+  makes a model for each layout of a book, one when the layout is asked for and one when it lands); a document whose line count changes is not offered from that turn on, and is a new staging
   of its new length.
   Below ladder stage 6 a document is never a list in front.
   *The 80 % check* (§7.12) runs on each pan at every cursor of the window, at the staging, at each rebase and at each
@@ -3664,13 +3663,16 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   notches until then are the phone's. Each such row is written once at most in a return, as it is at the write: a later
   change goes at the row's pace with the list on offer. The hold ends with the last such write, a park, a drop or a new
   staging; a write that is lost or counted short ends the staging, which is staged whole. A document is not away while it
-  stands in front in its own window and level, bound or not: the phone's notch off a line the glasses may not stage
-  offers it again with no compose, also where it was returned to with that line in view. A list is found by its window, level
+  stands in front in its own window and level, bound or not: a return at a line the glasses may not stage is compared
+  by no compose, nor is one sent coarse whose fill a notch takes away. The phone's notch off that line offers it again
+  with no compose, whatever page it was parked on, and with the pans asked: while such a line is in view it is off offer
+  as long as its pans are another motion's, until they are re-made and counted. A list is found by its window, level
   and model, and several lists can share one (Settings' categories, Files' folders of one depth): the resident keeps the
   title its window had while it was in front, and at a return under another title it is offered only after a compose
-  has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew. A
-  document leaves the map once another document of its window and level is staged: every way into a document makes a
-  fresh model, so the first is never in front again.
+  has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew. A document
+  is known by its model alone, since its title may name its page: every way into a document makes a fresh model, and in
+  Reader every layout of a book, so a parked one is offered with the lines it was staged with or never found again. It
+  leaves the map once another document of its window and level is staged.
   *Placing and eviction:* a list goes into the highest gap that holds it; where none does, the fewest lists whose removal
   makes one leave the map. The list used last is kept wherever any other choice exists; among choices of equal number
   that one goes whose most recently used list is the oldest. Never in a choice: a list whose motion may draw; where only

@@ -14,6 +14,7 @@ import wm.damage.core.gfx.Level
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
+import wm.damage.core.transport.LocalInputWords
 
 /**
  * ⚙ Settings — Main's last list entry, scope = the window manager (§4.2).
@@ -36,7 +37,7 @@ class SettingsWindow(
     private val host: () -> List<HostSetting> = { emptyList() },
     /** Per-app categories: (window name, its rows), read on every render. */
     private val apps: () -> List<Pair<String, List<HostSetting>>> = { emptyList() },
-    /** `FIRMWARE.md` §6.3: the `Local input` row's state in words, as the transport says it ("" before a session). */
+    /** `FIRMWARE.md` §6.3: `Local input`'s state in words, as the transport says it ([LocalInputWords]; "" before a session). */
     private val localInput: () -> String = { "" },
     /** `FIRMWARE.md` §6.8's lift: a tap on `Local input` while it is held back re-arms it. §7.9: it lifts the hold-back
      *  and keeps the stored stage — `probe local=rearm`. */
@@ -51,10 +52,10 @@ class SettingsWindow(
     private val effectsInForce: () -> Boolean = { false },
     /** The session's DamageCaps features: a transition tier's rows are the effects it offers there (§12.11). */
     private val effectFeatures: () -> Int = { 0 },
-    /** What plays for the `Scroll effect` row's choice when it is not its own program ("plays Slide" for
-     *  Crush below stage 5, "plays its height turn" for Flip), "" otherwise — the row keeps his choice and says it. */
+    /** What plays for the `Scroll effect` row's choice when it is not its own program ("as Slide" for
+     *  Crush below stage 5, "height turn" for Flip), "" otherwise — the row keeps his choice and says it. */
     private val scrollPlays: () -> String = { "" },
-    /** Where the `Trails` row does not draw while it is on and the build takes the decay ("not on Main's Depth here": Main's
+    /** Where the `Trails` row does not draw while it is on and the build takes the decay ("not on Main": its
      *  version-1 pans, `FIRMWARE.md` §14.9), "" otherwise. */
     private val trailsWhere: () -> String = { "" },
     /** The build reports DamageCaps bit 13 — `Pulse` is shown only then, as `Taps` on bit 10. */
@@ -94,6 +95,8 @@ class SettingsWindow(
         val tap: (() -> Unit)? = null,
         /** A tier's row on the `Animations` page — a tap opens these rows as one more list level. */
         val sub: List<Entry>? = null,
+        /** Why the row does nothing now, said on the line under it: the value's cell is too short for it. "" = nothing to say. */
+        val why: () -> String = { "" },
     )
 
     private inner class Cat(val name: String, val entries: List<Entry>)
@@ -112,7 +115,7 @@ class SettingsWindow(
         }),
         Entry("Size", {
             val st = stagedSize
-            if (st != null) "$st (tap applies)" else "${get().heightMode}"
+            if (st != null) "$st (tap)" else "${get().heightMode}"
         }, null),
         Entry("Depth", { "d=${get().depth}" }, { s, d ->
             // the 4 px ladder: 0/4/8/12/16 (§3.2)
@@ -136,22 +139,19 @@ class SettingsWindow(
         // `FIRMWARE.md` §6.3, §6.7: what a ring tap on a bound list does on the glasses — beside Long-press
         Entry("Taps", {
             val t = get().taps
-            t.word + (if (t == wm.damage.core.local.Taps.REPORT) " (default)" else "") +
-                (if (localInput().startsWith("held back")) " (no effect: local input held back)"
-                 else if (localInput() != "on") " (no effect: this firmware / stage)" else "")
+            // why it has none: `Local input`, the row below
+            t.word + if (localInput() != LocalInputWords.ON) " (no effect)" else if (t == wm.damage.core.local.Taps.REPORT) " (default)" else ""
         }, { s, d ->
             val ts = wm.damage.core.local.Taps.entries
             s.copy(taps = ts[(s.taps.ordinal + d).coerceIn(0, ts.size - 1)])
         }),
         // §6.3: its state in words; a tap re-arms it while it is held back (§6.8's lift). It changes nothing else.
-        Entry("Local input", { localInput().ifEmpty { "no session" } }, null, tap = {
-            if (localInput().startsWith("held back")) localRearm()
-        }),
-        // `FIRMWARE.md` §8.9: the swell on the beat; whenever it is on and nothing is sent, why
-        Entry("Pulse", {
-            val p = get().pulse
-            p.word + (if (p == PulseLook.OFF) " (default)" else pulseWhy().let { if (it.isEmpty()) "" else " · $it" })
-        }, { s, d -> s.copy(pulse = PulseLook.entries[(s.pulse.ordinal + d).coerceIn(0, PulseLook.entries.size - 1)]) }),
+        Entry("Local input", { LocalInputWords.value(localInput()).ifEmpty { "no session" } }, null, tap = { if (localHeld()) localRearm() },
+            why = { LocalInputWords.why(localInput()) }),
+        // `FIRMWARE.md` §8.9: the swell on the beat; whenever it is on and nothing is sent, the line under it says why
+        Entry("Pulse", { get().pulse.word + if (get().pulse == PulseLook.OFF) " (default)" else if (pulseWhy().isNotEmpty()) " (idle)" else "" },
+            { s, d -> s.copy(pulse = PulseLook.entries[(s.pulse.ordinal + d).coerceIn(0, PulseLook.entries.size - 1)]) },
+            why = { if (get().pulse == PulseLook.OFF) "" else pulseWhy() }),
         // `Battery alert` has no row until its pulse exists.
         // Notification toggles live in each APP's category (`WINDOWS.md` §1);
         // Global keeps only the WM's own events
@@ -192,8 +192,8 @@ class SettingsWindow(
         }),
         Entry("Scroll frames", {
             val f = get().frames
-            (if (f == 0) "auto" else "$f") + motionHint().let { if (it.isEmpty()) "" else " ($it)" } +
-                if (f == ShellSettings().frames) " (default)" else ""
+            // the default is Auto; "auto (19 × 16 ms) (default)" is wider than the cell
+            (if (f == ShellSettings().frames) "default" else "$f") + motionHint().let { if (it.isEmpty()) "" else " ($it)" }
         }, { s, d ->
             val fs = ShellSettings.FRAME_COUNTS
             s.copy(frames = fs[(fs.indexOf(s.frames).coerceAtLeast(0) + d).coerceIn(0, fs.size - 1)])
@@ -223,8 +223,8 @@ class SettingsWindow(
 
     /** `MOTION.md` §7: per transition tier its length, its frames (both halves) and one checkbox per
      *  effect — a random pick among the checked at each use, none checked = None. The
-     *  tiers named as his plan names them ([wm.damage.core.motion.Transitions.Tier.title]); every row says "(default)" at
-     *  its default as Scroll's rows do; `Frames` says what plays, T steps × P a half (the frames give where the
+     *  tiers named as his plan names them ([wm.damage.core.motion.Transitions.Tier.title]); every row says "default" at
+     *  its default as Scroll's rows do; `Frames` says what plays, both halves' steps × P (the frames give where the
      *  setting's would need a period outside 16..128 ticks, so the length always plays and `Length` says it alone). Each
      *  tier is one row of the page (between Scroll and Popups) and these rows are its sub menu. */
     private fun transitionTiers(): List<Entry> = effectFeatures().let { f ->
@@ -250,8 +250,8 @@ class SettingsWindow(
                 val f = get().framesOf(t)
                 val tm = wm.damage.core.motion.Transitions.timing(get().lengthOf(t), f)
                 // under Auto each effect plays its own fit (`Transitions.timingFor`), so one figure would be wrong for most
-                (if (f == 0) "auto (each effect's own fit)" else "$f (${tm.steps} × ${"%.0f".format(tm.period * 1000.0 / 1024)} ms a half)") +
-                    if (f == ShellSettings().framesOf(t)) " (default)" else ""
+                if (f == 0) "auto (per effect)"
+                else (if (f == ShellSettings().framesOf(t)) "default" else "$f") + " (${2 * tm.steps} × ${"%.0f".format(tm.period * 1000.0 / 1024)} ms)"
             }, { s, d ->
                 val fs = ShellSettings.TIER_FRAME_COUNTS
                 s.withTier(t, frames = fs[(fs.indexOf(s.framesOf(t)).coerceAtLeast(0) + d).coerceIn(0, fs.size - 1)])
@@ -320,9 +320,11 @@ class SettingsWindow(
 
     private fun onOff(b: Boolean) = if (b) "on" else "off"
 
+    private fun localHeld() = localInput().startsWith(LocalInputWords.HELD)
+
     private fun hostEntry(h: HostSetting) = Entry(h.name, {
         val st = stagedHost
-        if (st != null && adjusting?.hostRow === h) "$st (tap applies)" else h.current()
+        if (st != null && adjusting?.hostRow === h) "$st (tap)" else h.current()
     }, null, hostRow = h)
 
     /** The option a host row is SHOWING (staged while adjusting, else the
@@ -353,6 +355,9 @@ class SettingsWindow(
     internal fun rowsForTest(cat: String, tier: String? = null): List<Pair<String, String>> =
         cats().firstOrNull { it.name == cat }?.entries?.let { es -> if (tier == null) es else es.firstOrNull { it.name == tier }?.sub }
             ?.map { it.name to it.value() } ?: emptyList()
+
+    /** Test introspection: the line under a Global row. */
+    internal fun hintForTest(row: String): String = hint(cats().first().entries.first { it.name == row })
 
     /** The open category's rows; an out-of-range [openCat] (an app gone since
      *  the state was saved) drops back to the category list. */
@@ -599,20 +604,27 @@ class SettingsWindow(
         } else {
             Draw.fit(g, text, nameEnd, r.y + 8, v, Level.BODY, vf, vMax)
         }
-        // 🔴 a STAGED row does not move until the tap, so it must not claim
-        // it does: "scroll adjusts live" over a Size the panel does not
-        // show yet would describe a program that is not running. The
-        // value carries "(tap applies)"; the hint agrees with it.
-        val hint = when {
+        text.draw(g, r.x + 44, Draw.lineBelow(text, fRowB, r.y + 8, r.y + 34) / 2 * 2, hint(e), FontSpec(Face.SYSTEM, 14), Level.DIM)
+    }
+
+    /** The line under the row at the cursor: what a tap and a scroll do, and [Entry.why]. */
+    private fun hint(e: Entry): String {
+        val why = e.why()
+        return when {
             // a tier's row opens a list, in a category's words
             e.sub != null -> "${e.sub.size} settings · tap to open"
             // `Local input` is not adjusted — a tap re-arms it only while it is held back
-            e.tap != null -> if (localInput().startsWith("held back")) "tap re-arms" else "state only"
+            e.tap != null -> if (localHeld()) "$why · tap re-arms" else why.ifEmpty { "state only" }
+            // the reason takes the place of the other words: both are wider than the line
+            why.isNotEmpty() -> (if (adjusting == null) "tap to adjust" else "tap keeps") + " · $why"
             adjusting == null -> "tap to adjust"
+            // 🔴 a STAGED row does not move until the tap, so it must not claim
+            // it does: "scroll adjusts live" over a Size the panel does not
+            // show yet would describe a program that is not running. The
+            // value carries "(tap)"; the hint agrees with it.
             stages(e) -> "scroll picks · tap applies · double-tap reverts"
             else -> "scroll adjusts live · tap keeps · double-tap reverts"
         }
-        text.draw(g, r.x + 44, Draw.lineBelow(text, fRowB, r.y + 8, r.y + 34) / 2 * 2, hint, FontSpec(Face.SYSTEM, 14), Level.DIM)
     }
 
     private companion object {

@@ -108,7 +108,9 @@ class ReaderGlasses(
 
     private var level = Level_.LIBRARY
     private val libModel = ListModel()
-    private val docModel = DocModel()
+    /** The lines shown, a model of their own for every layout ([book]): the shell knows a document by its model, and lines the glasses hold of
+     *  one layout are not another's. */
+    private var docModel = DocModel()
     private val actModel = ListModel()
     private val chapModel = ListModel()
     /** Where the chapter picker returns on back: false = it was the first-open
@@ -192,7 +194,6 @@ class ReaderGlasses(
         if (book?.meta?.id == id) {
             movedPlace = null
             book = null
-            docModel.topLine = 0
             level = Level_.LIBRARY
             services?.requestRender(this)
         }
@@ -201,6 +202,7 @@ class ReaderGlasses(
 
     override fun appSettings(): List<HostSetting> = settingsRows
     private var book: Loaded? = null
+        set(v) { field = v; docModel = DocModel() }
     /** Reading position per book id, as CHARACTER offsets (§9.1). */
     private val offsets = HashMap<String, Int>()
     /** One bookmark per book (C§12: the bookmark carries a book id). */
@@ -566,6 +568,9 @@ class ReaderGlasses(
     private fun relayoutOpenBook() {
         val b = book ?: return
         rememberPosition()
+        // the style is in force now, the layout only when it lands: until then the old lines are drawn in the new style, and what the
+        // glasses hold of them in the old one is another document's
+        docModel = DocModel().also { it.topLine = docModel.topLine }
         val keep = offsets[b.meta.id] ?: 0
         val gen = ++layoutGen
         bg.launch(Dispatchers.IO) {
@@ -1192,7 +1197,6 @@ class ReaderGlasses(
                 // local reset's semantics)
                 movedPlace = null
                 book = null
-                docModel.topLine = 0
                 level = Level_.LIBRARY
                 services?.setOperation("idle")
                 Log.i("reader", "progress of the open book was reset by ${who(it.by)} — back to the shelf")
@@ -1394,7 +1398,6 @@ class ReaderGlasses(
             inputAt.remove(id)                    // its input time goes with the place
             if (offsets.remove(id) != null && book?.meta?.id == id) {
                 book = null
-                docModel.topLine = 0
                 level = Level_.LIBRARY
                 services?.setOperation("idle")
                 Log.i("reader", "progress of the open book was reset — back to the shelf")
@@ -1529,7 +1532,6 @@ class ReaderGlasses(
                             // progress-RESET racing this restore): honor
                             // the reset
                             // — first-open chapter picker, not page 1 in BOOK
-                            docModel.topLine = 0
                             level = Level_.CHAPTERS
                             chaptersReturnToBook = false
                             chapModel.cursor = 0

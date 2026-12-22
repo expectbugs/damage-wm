@@ -106,7 +106,7 @@ internal fun Shell.styleRowsFor(id: String): List<HostSetting> = appStyleRows.ge
 }
 
 /** The per-app `Scroll effect` row's name, its options (the "default" option first, then what a window's
- *  list plays itself) and its "default" option's words — "default", or "default (plays …)" where `Animations`' effect
+ *  list plays itself) and its "default" option's words — "default", or "default (as …)" where `Animations`' effect
  *  is not one of [wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS] and a window's list plays its fallback
  *  ([wm.damage.core.motion.ScrollEffects.playsFor]). */
 private fun Shell.appScrollOptions(): List<String> = listOf(appScrollDefault()) +

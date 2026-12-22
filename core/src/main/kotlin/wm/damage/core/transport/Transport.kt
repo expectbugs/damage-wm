@@ -504,8 +504,7 @@ data class LinkState(
     /** What the transport is doing right now, for status lines: "scanning for
      *  the pair", "connecting RIGHT", "connect prelude", "" once driving. */
     val detail: String = "",
-    /** The `Local input` row's state in words: "on" · "off: stage N" · "held back until tomorrow: …" · "this
-     *  firmware has no local input"; "" before a CFW transport has said. */
+    /** `Local input`'s state in words ([LocalInputWords]); "" before a CFW transport has said. */
     val localInput: String = "",
     /** P1: S_heard at this session's start — 0 on a fresh acquire, field 36 of the start's own read on a carried lease. */
     val bindSHeard0: Int = 0,
