@@ -1275,8 +1275,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (!listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)",
-    "        if (!listMotionMayDraw()) b.nextOwed(now)"
+    "        if (!pansFirst && !listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)",
+    "        if (!pansFirst && !listMotionMayDraw()) b.nextOwed(now)"
    ]
   ],
   "tests": [
@@ -1285,7 +1285,7 @@
   "expect": [
    "aBandFormChangedInABurstWaitsForItsSettleAndItsNotchIsStillCommitted_DI"
   ],
-  "note": "re-stages during a burst (its pin exists since the rules were merged: named by the lead after the sweep of 2026-11-19 showed this test fails under it) [re-targeted at the 0.83 integration: B082 added the motion gate beside the burst gate on this line] [MR-083: the pin re-made — it reads every STAGE flush since the change, not only the books; with this gate removed the first piece went before B, between A's motion end and B, where only this gate holds]",
+  "note": "re-stages during a burst (its pin exists since the rules were merged: named by the lead after the sweep of 2026-11-19 showed this test fails under it) [re-targeted at the 0.83 integration: B082 added the motion gate beside the burst gate on this line] [MR-083: the pin re-made — it reads every STAGE flush since the change, not only the books; with this gate removed the first piece went before B, between A's motion end and B, where only this gate holds] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "DM2"
  },
  {
@@ -2105,17 +2105,19 @@
   "file": "shell/ListBinding.kt",
   "edits": [
    [
-    "    fun nextOwed(nowMs: Long): Int? = if (nowMs < lastAnyWriteMs + RESTAGE_PACE_MS || patches.any { p -> !p.released } || reprogram != null) null",
-    "    fun nextOwed(nowMs: Long): Int? = if (patches.any { p -> !p.released } || reprogram != null) null"
+    "if (staging?.stage5 == true) rowWriteMs[row] else lastWriteMs",
+    "rowWriteMs[row]"
    ]
   ],
   "tests": [
-   "*MainBindTest.oneReStage*"
+   "*MainBindTest.belowStage5*",
+   "*RowPaceShellTest.belowStage5*"
   ],
   "expect": [
-   "oneReStagePerPaceInAllTheStalestFirst_AF8"
+   "belowStage5ARowWaitsForThePaceAfterTheLastWriteOfAny",
+   "belowStage5MainsRowsGoAPaceApartInAll_stage4"
   ],
-  "note": "AF.8: no pace in all [re-targeted at the 0.83 integration: K1-1 added `|| reprogram != null`]",
+  "note": "AF.8: no pace in all [re-targeted at the 0.83 integration: K1-1 added `|| reprogram != null`] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "FB"
  },
  {
@@ -3468,8 +3470,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (!listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }",
-    "        if (!listBindBurstOpen()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }"
+    "        if (!pansFirst && !listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let",
+    "        if (!pansFirst && !listBindBurstOpen()) b.nextOwed(now)?.let"
    ]
   ],
   "tests": [
@@ -3478,7 +3480,7 @@
   "expect": [
    "(no pin: since K4c a re-stage's first piece is also held by the stage lane's own rule (`stageHeld`: the motion of S may still draw from its ranges, §8.9) — the B082 test passes on that hold)"
   ],
-  "note": "B082 step 1, watched again on B083's pin (it now reads the lens: the piece lands while the wrap draws) — B083 fix stage (item 7): its pin rewritten over the per-packet link with the wrap's PLAY held back",
+  "note": "B082 step 1, watched again on B083's pin (it now reads the lens: the piece lands while the wrap draws) — B083 fix stage (item 7): its pin rewritten over the per-packet link with the wrap's PLAY held back [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "B082 (pin rewritten by the B083 fix stage)"
  },
  {
@@ -4787,8 +4789,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (listBehindClock()) return false\n        if (this === windowList)",
-    "        if (this === windowList)"
+    "        if (listBehindClock()) return false\n        // a list back",
+    "        // a list back"
    ]
   ],
   "tests": [
@@ -4797,7 +4799,7 @@
   "expect": [
    "aRowChangedBehindTheClockIsRestagedOnceAfterTheWake_BP"
   ],
-  "note": "decisions BP: no early return once counted behind the clock: a row's round-robin re-stage writes there [re-pointed by C4 K4c to its present text: the long list's move stands between]",
+  "note": "decisions BP: no early return once counted behind the clock: a row's round-robin re-stage writes there [re-pointed by C4 K4c to its present text: the long list's move stands between] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "B083-ms"
  },
  {
@@ -10787,8 +10789,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "b.withdrawnFor == null && !(transition != null && this === windowList && surface.offered == null)) b.list",
-    "b.withdrawnFor == null) b.list"
+    "(surface.offered != null || transition == null && ms.motion",
+    "(surface.offered != null || ms.motion"
    ]
   ],
   "tests": [
@@ -10799,7 +10801,7 @@
    "aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a",
    "theArrivingLevelIsWrittenUnderAHeldRunAndBoundOnlyAfterIt_LO1"
   ],
-  "note": "pin 11 / spec §5.3 (K1-2 stage 4a re-points it at the lift): the window list's whole lane runs under a transition — the new level laid out, written and SET inside the run (K1-2 stage 4i: re-pointed at pumpLane) [re-pointed at LO-1: the lane now writes under a path-effect run (decisions GC 1); what stays of the row's intent is no LIST or SET of list 1 inside the run — the offer held to the run's end (GC 2)]",
+  "note": "pin 11 / spec §5.3 (K1-2 stage 4a re-points it at the lift): the window list's whole lane runs under a transition — the new level laid out, written and SET inside the run (K1-2 stage 4i: re-pointed at pumpLane) [re-pointed at LO-1: the lane now writes under a path-effect run (decisions GC 1); what stays of the row's intent is no LIST or SET of list 1 inside the run — the offer held to the run's end (GC 2)] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K12S3a"
  },
  {
@@ -10991,8 +10993,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "                    if (!same) { differ++; listBind.differs(row) }",
-    "                    if (!same) { differ++ }"
+    "                    if (!same) { off += row; listBind.differs(row) }",
+    "                    if (!same) { off += row }"
    ]
   ],
   "tests": [
@@ -11001,7 +11003,7 @@
   "expect": [
    "aReorderOnScreenIsReStagedRowByRowWithTheMarkKept_K12S3b"
   ],
-  "note": "K1-2 stage 3b: the rows beside the band not compared — a reorder on screen found by the round-robin alone",
+  "note": "K1-2 stage 3b: the rows beside the band not compared — a reorder on screen found by the round-robin alone [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K12S3b"
  },
  {
@@ -14406,8 +14408,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "b.withdrawnFor == null && !(transition != null && this === windowList && surface.offered == null)) b.list",
-    "b.withdrawnFor == null && !(transition != null && this === windowList)) b.list"
+    "(surface.offered != null || transition == null && ms.motion == motionInForce())",
+    "(transition == null && ms.motion == motionInForce())"
    ]
   ],
   "tests": [
@@ -14416,7 +14418,7 @@
   "expect": [
    "aNotchInTheInHalfOfAnArrivalAtAKeptStagingIsRefused19AndAppliedAsToday_K12S4a"
   ],
-  "note": "LO-1 (decisions GC 2, GG 7): the offer gate also holds an offer standing at the act — a kept staging's SETs no longer ride the held frame, and a notch in the in half is not refused 19",
+  "note": "LO-1 (decisions GC 2, GG 7): the offer gate also holds an offer standing at the act — a kept staging's SETs no longer ride the held frame, and a notch in the in half is not refused 19 [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "LO-1F"
  },
  {
@@ -18974,8 +18976,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if ((compared == 0 || differ > 0 || bandIs == false) && allChanged !== ms) {",
-    "if ((compared == 0 || differ > 0 && differ == compared) && allChanged !== ms) {"
+    "if ((compared == 0 || off.isNotEmpty() || bandIs == false) && allChanged !== ms) {",
+    "if ((compared == 0 || off.isNotEmpty() && off.size == compared) && allChanged !== ms) {"
    ]
   ],
   "tests": [
@@ -18984,7 +18986,7 @@
   "expect": [
    "aReturnUnderAnotherTitleIsNeverTheListThatWas_K4F"
   ],
-  "note": "item 1 (a-3): one row drawing otherwise is enough there [re-pointed by C4 K4d to its present text]",
+  "note": "item 1 (a-3): one row drawing otherwise is enough there [re-pointed by C4 K4d to its present text] [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K4F"
  },
  {
@@ -19230,8 +19232,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if ((compared == 0 || differ > 0",
-    "if ((differ > 0"
+    "if ((compared == 0 || off.isNotEmpty()",
+    "if ((off.isNotEmpty()"
    ]
   ],
   "tests": [
@@ -19240,7 +19242,7 @@
   "expect": [
    "aReturnWithNothingToCompareIsStagedAnew_K4d"
   ],
-  "note": "pass 2, finding 3: a return with nothing to compare is staged anew",
+  "note": "pass 2, finding 3: a return with nothing to compare is staged anew [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "K4d"
  },
  {
@@ -29007,8 +29009,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if (!same) { differ++; listBind.differs(s) }",
-    "if (!same) { differ++ }"
+    "if (!same) { off += s; listBind.differs(s) }",
+    "if (!same) { off += s }"
    ]
   ],
   "tests": [
@@ -29017,7 +29019,7 @@
   "expect": [
    "aChangedDocumentIsStagedAgainBeforeTheNextNotch_S2b"
   ],
-  "note": "FIRMWARE.md §8.9: a document's line in view that draws otherwise than its record is staged again in place before the next notch (not left to the round-robin)",
+  "note": "FIRMWARE.md §8.9: a document's line in view that draws otherwise than its record is staged again in place before the next notch (not left to the round-robin) [re-pointed at SEC-1: the line it names moved, the same intent]",
   "from": "SCR-S2b"
  },
  {
@@ -30178,7 +30180,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            if (f.doc != null && docFillOwed) return\n",
+    "            if (f.doc != null && docFillOwed) { if (ms != null && cur.away) returned(ms, emptyList()); return }\n",
     ""
    ]
   ],
@@ -30189,7 +30191,7 @@
    "aReturnFromTheActionsLevelToAFigureFillingTheViewKeepsItsStaging_S3",
    "aReturnToAFigureFillingTheViewKeepsItsParkedStaging_S3"
   ],
-  "note": "FIRMWARE.md §7.11 \"A figure's coarse picture\": a compose that sends a document's figure coarse does not compare its staged lines (the fill's compose does) — else a return to a figure filling the view finds every line drawing otherwise and stages the document again whole",
+  "note": "FIRMWARE.md §7.11 \"A figure's coarse picture\": a compose that sends a document's figure coarse does not compare its staged lines (the fill's compose does) — else a return to a figure filling the view finds every line drawing otherwise and stages the document again whole [re-pointed at SEC-1 F1: the line it names moved, the same intent]",
   "from": "SCR-S3-F2"
  },
  {
@@ -31147,7 +31149,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            return if (v.model.lines !== id.model) \"${id.words()} shows a document of another model: its staging goes\" else null",
+    "            return if (here.model !== id.model) \"${id.words()} shows a document of another model: its staging goes\" else null",
     "            return \"${id.words()} shows a document of another model: its staging goes\""
    ]
   ],
@@ -31158,7 +31160,7 @@
   "expect": [
    "aFigureEndsTheStagedLines_S2a"
   ],
-  "note": "FIRMWARE.md §7.11: the same model keeps its staging while it is unbound (a figure's frame in view)",
+  "note": "FIRMWARE.md §7.11: the same model keeps its staging while it is unbound (a figure's frame in view) [re-pointed at SEC-1 F1: the line it names moved, the same intent]",
   "from": "SCR-S4b"
  },
  {
@@ -36277,5 +36279,421 @@
   ],
   "note": "KPR-2 F3: RIGHT's reset first seen in the first held-back start's arming raises the stage armed under the hold-back to 6 (the unfixed form)",
   "from": "KPR-2"
+ },
+ {
+  "id": "SEC1-one-pace-in-all",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "if (staging?.stage5 == true) rowWriteMs[row] else lastWriteMs",
+    "lastWriteMs"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.eachRow*",
+   "*RowPaceShellTest.rowsChangedTogether*"
+  ],
+  "expect": [
+   "eachRowIsWrittenAtItsOwnPaceTheStalestFirst",
+   "rowsChangedTogetherGoOneAfterAnother_stage6"
+  ],
+  "note": "ruling 1 undone: one row per 5 s for every row of a list",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-row-over-its-uncounted-write",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "(reprogram == null || it in held) && patches.none { p -> p.row == it } }",
+    "(reprogram == null || it in held) }"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.eachRow*"
+  ],
+  "expect": [
+   "eachRowIsWrittenAtItsOwnPaceTheStalestFirst"
+  ],
+  "note": "a row written again before its last write is counted: its registry key is overwritten and the staging drops",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-rows-before-the-pans",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "val pansFirst = ms.stage5 && b.reprogram == null && ms.motion != motionInForce()",
+    "val pansFirst = false"
+   ]
+  ],
+  "tests": [
+   "*RowPaceShellTest.rowsThatChange*"
+  ],
+  "expect": [
+   "rowsThatChangeByThemselvesKeepTheirPaceAndDoNotHoldThePansBack_stage6"
+  ],
+  "note": "live rows at their own pace leave no moment with every write counted: the pans asked are never made",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-return-written-before-it-is-compared",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        if (this === windowList && windowList.cur.away) return false\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ResidentListsShellTest.aReturnUnder*"
+  ],
+  "expect": [
+   "aReturnUnderAnotherTitleIsNeverTheListThatWas_K4F"
+  ],
+  "note": "a list back under another title is written over row by row before a compose says whose rows it shows",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-nothing-held",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "{ changed(k, nowMs); held += k }",
+    "{ changed(k, nowMs) }"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnWith*",
+   "*ListReturnShellTest.aListKept*"
+  ],
+  "expect": [
+   "aReturnWithChangedRowsIsOfferedOnceTheyAreWritten",
+   "aReturnWithChangedRowsOnASlowLinkIsOfferedOnceTheyAreWritten",
+   "aListKeptAcrossMainIsComparedToo"
+  ],
+  "note": "ruling 2 undone: offered with the rows it left with",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-kept-list-not-away",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (!inFront()) cur.away = here == null || cur.view() != here\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aListKept*"
+  ],
+  "expect": [
+   "aListKeptAcrossMainIsComparedToo"
+  ],
+  "note": "a list kept across Main or an adjust level is not compared at its return",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-parked-list-not-away",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            cur.away = true; cur.bind.hold(emptyList(), 0L)",
+    "            cur.bind.hold(emptyList(), 0L)"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnWith*"
+  ],
+  "expect": [
+   "aReturnWithChangedRowsIsOfferedOnceTheyAreWritten",
+   "aReturnWithChangedRowsOnASlowLinkIsOfferedOnceTheyAreWritten"
+  ],
+  "note": "a parked list is not compared at its return",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-hold-left-at-a-park",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            cur.away = true; cur.bind.hold(emptyList(), 0L)",
+    "            cur.away = true"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.theHoldEnds*"
+  ],
+  "expect": [
+   "theHoldEndsAtAParkADropASessionStartAndALostWrite"
+  ],
+  "note": "an earlier return's hold is read at the next one",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-hold-left-at-a-drop",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "patches.clear(); held.clear(); withdrawnFor = null; reprogram = null",
+    "patches.clear(); withdrawnFor = null; reprogram = null"
+   ],
+   [
+    "        patches.clear(); held.clear()\n        reprogram = null",
+    "        patches.clear()\n        reprogram = null"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.theHoldEnds*"
+  ],
+  "expect": [
+   "theHoldEndsAtAParkADropASessionStartAndALostWrite"
+  ],
+  "note": "a hold outlives its staging: the next is never offered",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-held-row-never-released",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "dirty[row] = false; owed[row] = false; held -= row }",
+    "dirty[row] = false; owed[row] = false }"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnWithChangedRowsIs*",
+   "*MainBindTest.aHeldRow*"
+  ],
+  "expect": [
+   "aReturnWithChangedRowsIsOfferedOnceTheyAreWritten",
+   "aHeldRowGoesBeforeEveryRepaintAndBesideAReMake"
+  ],
+  "note": "the list is never offered again",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-offered-before-it-is-compared",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "!(cur.away && inFront()) && (surface.offered",
+    "(surface.offered"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aListShown*"
+  ],
+  "expect": [
+   "aListShownAndNotYetComposedIsNotOnOffer"
+  ],
+  "note": "a level shown and not composed yet offers its rows",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-offered-with-another-motions-pans",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "transition == null && ms.motion == motionInForce())",
+    "transition == null)"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnAfterAnEffect*"
+  ],
+  "expect": [
+   "aReturnAfterAnEffectChangeIsOfferedWithTheEffectsPans"
+  ],
+  "note": "a list off offer comes back with the pans it left with",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-standing-offer-with-another-motions-pans",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            val pans = ms.motion != motionInForce()\n",
+    "            val pans = false\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aReturnAfterAnEffect*"
+  ],
+  "expect": [
+   "aReturnAfterAnEffectChangeIsOfferedWithTheEffectsPans"
+  ],
+  "note": "the act's own offer stands on the pans it left with",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-a-held-row-waits-for-the-pans",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "(reprogram == null || it in held)",
+    "reprogram == null"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRow*",
+   "*ScrollEffectChangeShellTest.theNotchesAfter*"
+  ],
+  "expect": [
+   "aHeldRowGoesBeforeEveryRepaintAndBesideAReMake"
+  ],
+  "note": "the held row waits for the re-make, whose old pans wait for the offer, which waits for the row",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-repaints-before-the-held-rows",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "if (held.isEmpty()) dirty.indices.firstOrNull { dirty[it] } else null",
+    "dirty.indices.firstOrNull { dirty[it] }"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRow*"
+  ],
+  "expect": [
+   "aHeldRowGoesBeforeEveryRepaintAndBesideAReMake"
+  ],
+  "note": "every row of the list painted again before the rows the offer waits for",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-pans-made-under-main-not-in-force-at-the-act",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            listBindReprogramPoll()                                         // pans counted",
+    "                                         // pans counted"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aListKept*"
+  ],
+  "expect": [
+   "aListKeptAcrossMainIsComparedToo"
+  ],
+  "note": "pans counted under Main go into force after the return's run, not with its frame",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1-the-row-names-main-alone",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (w != m.effect) \"apps ${w.word}\" else \"\"",
+    "\"\""
+   ]
+  ],
+  "tests": [
+   "*ScrollEffectChangeShellTest.crushPlays*"
+  ],
+  "expect": [
+   "crushPlaysItselfOnMainAndSlideOnAWindowsList"
+  ],
+  "note": "ruling 3 undone: the Global row says nothing of what a window's list plays",
+  "from": "SEC-1"
+ },
+ {
+  "id": "SEC1F-a-document-in-its-place-marked-away",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (!inFront()) cur.away = here == null || cur.view() != here\n",
+    "            if (!inFront()) cur.away = true\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aDocumentScrolledPast*",
+   "*ListReturnShellTest.aDocumentReturnedTo*"
+  ],
+  "expect": [
+   "aDocumentScrolledPastAFigureIsBoundAgainWithoutACompose",
+   "aDocumentReturnedToAtAFigureFromMainIsBoundOffIt",
+   "aDocumentReturnedToAtAFigureFromAnotherListIsBoundOffIt"
+  ],
+  "note": "a document with a figure in view is no list in front: marked away on its own page, and no notch of the phone's composes it",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-parked-document-back-at-the-notch",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            val id = windowFront()?.id ?: here ?: return\n",
+    "            val id = windowFront()?.id ?: return\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aDocumentReturnedTo*"
+  ],
+  "expect": [
+   "aDocumentReturnedToAtAFigureFromAnotherListIsBoundOffIt"
+  ],
+  "note": "a parked document returned to at a figure comes back only at the notch off it, a return no compose follows",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-coarse-return-left-to-its-fill",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (f.doc != null && docFillOwed) { if (ms != null && cur.away) returned(ms, emptyList()); return }\n",
+    "            if (f.doc != null && docFillOwed) return\n"
+   ]
+  ],
+  "tests": [
+   "*ListReturnShellTest.aNotchBeforeACoarse*"
+  ],
+  "expect": [
+   "aNotchBeforeACoarseReturnsFillLeavesTheDocumentOnOffer"
+  ],
+  "note": "the mark waits for the fill's compose, which a notch before it takes away",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-held-row-waits-its-pace",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "filter { it in held || nowMs >= paceFrom(it) + RESTAGE_PACE_MS }",
+    "filter { nowMs >= paceFrom(it) + RESTAGE_PACE_MS }"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRowIsDue*",
+   "*ListReturnShellTest.aRowChangedAgain*",
+   "*ListReturnShellTest.aListOfLiveRows*"
+  ],
+  "expect": [
+   "aHeldRowIsDueAtOnceOnceItsLastWriteIsCounted",
+   "aRowChangedAgainWithinItsPaceIsWrittenAtOnceAtTheReturn",
+   "aListOfLiveRowsReturnedToWithinTheirPaceIsOfferedAfterOneWriteARow"
+  ],
+  "note": "a held row's list waits out the row's pace, every notch the phone's meanwhile",
+  "from": "SEC-1 F1"
+ },
+ {
+  "id": "SEC1F-a-held-rows-wake-waits-its-pace",
+  "file": "shell/ListBinding.kt",
+  "edits": [
+   [
+    "minOfOrNull { if (it in held) 0L else (paceFrom(it)",
+    "minOfOrNull { (paceFrom(it)"
+   ]
+  ],
+  "tests": [
+   "*MainBindTest.aHeldRowIsDue*"
+  ],
+  "expect": [
+   "aHeldRowIsDueAtOnceOnceItsLastWriteIsCounted"
+  ],
+  "note": "a held row that may go is asked for only when its pace ends",
+  "from": "SEC-1 F1"
  }
 ]
