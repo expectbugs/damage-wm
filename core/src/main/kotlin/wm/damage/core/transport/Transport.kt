@@ -560,6 +560,10 @@ val LinkState.pulse: Boolean
     get() = rows && bind && damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_PULSE != 0 &&
         flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_PULSE != 0
 
+/** `FIRMWARE.md` §8.7, §8.9: a BEATS (mode 26 sub 10) may be sent — everything [pulse] asks, and DamageCaps bit 26 reported. */
+val LinkState.beats: Boolean
+    get() = pulse && damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_BEATS != 0
+
 /** Where the transitions' records lie this session — the [wm.damage.core.wire.CfwModes.TRANSITION_REGION]
  *  bytes right above the emblem block ([emblemBlock]), below Main's region and the stage reserve; null without
  *  EFFECTS. */

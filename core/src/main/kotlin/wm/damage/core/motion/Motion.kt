@@ -1161,7 +1161,12 @@ object Motion {
     fun pulse(t0: Int, period: Long, count: Int, depth: Int, attack: Int, decay: Int): ByteArray =
         CfwModes.motionPulse(t0, period, count, depth, attack, decay)
 
-    /** Count 0: the glasses' Pulse schedule cleared (§8.6). */
+    /** Mode 26 BEATS (§8.6; DamageCaps bit 26) — [pulse]'s swells, each of [beats] at its own start and with its own depth
+     *  and sign. It replaces the glasses' schedule whichever form that has, as a PULSE does; [pulseEnd] ends either. The
+     *  fields are §8.6's values ([CfwModes.motionBeats] lints them). */
+    fun beats(t0: Int, attack: Int, decay: Int, beats: List<CfwModes.Beat>): ByteArray = CfwModes.motionBeats(t0, attack, decay, beats)
+
+    /** Count 0: the glasses' Pulse schedule cleared, in either form (§8.6). */
     fun pulseEnd(): ByteArray = CfwModes.motionPulse(0, 0, 0, 0, 0, 0)
 
     /** Mode 26 COMMIT of [program] (§6.5) for the report [s] at [cursor] of [list] — the parameters' checks run

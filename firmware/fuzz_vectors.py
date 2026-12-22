@@ -16,6 +16,7 @@ formats through that file's builders, never from the firmware C.
     python3 firmware/fuzz_vectors.py OUT_DIR 40 25 --c2       # C2's set: local input too (`FIRMWARE.md` §6)
     python3 firmware/fuzz_vectors.py OUT_DIR 40 25 --c3       # C3's set: effects too (`FIRMWARE.md` §7)
     python3 firmware/fuzz_vectors.py OUT_DIR 40 25 --c3 --c4  # C4's set: text rows and Pulse too (`FIRMWARE.md` §8)
+    python3 firmware/fuzz_vectors.py OUT_DIR 40 120 --beats   # Pulse's schedule alone, in both forms (`FIRMWARE.md` §8.6)
 
     (cd ~/damage-cfw && python3 host/run_vectors.py --dir OUT_DIR --write)   # the C answers
     DAMAGE_VECTOR_DIR=OUT_DIR ./gradlew :core:cleanTest :core:test \
@@ -152,6 +153,16 @@ With `--corrupt` three in ten of its messages of modes 19 and 26 are changed, th
 in one to three of the records a ROWS program reads (`changed_rows`: a record, its table, alphabet, font entry, glyph or
 picture), messages name that program while it stands, and the sound bytes come back; three PULSEs a file are changed at
 the start. `--c4` with `--c5a` is an error. Its sets are written under the stage's scratch, never into the repository.
+
+`--beats` (`FIRMWARE.md` §8.6 "BEATS", §8.10) is a set of its own, drawn by its own generator (`gen_beats`), so every other
+switch writes what it wrote before; its files list "features" `[0x61ffdff]`. Pulse's one schedule in either form: BEATS and
+PULSEs inside the limits — even and uneven gaps, the least gap, depths of both signs, a first start above 0, t0 on both
+sides of the handling and at ±65,536, 1 to 256 beats — each value at its limit and one past it, a message cut, long or
+with a count that does not match its length, one byte changed, a decay of 40,000 or 65,535; alone, in a batch (at an even
+byte after a fill, at an odd one after a CLOSE) and in a self-test step; the forms replacing each other mid-swell, count 0
+over either; wakes aimed at the running schedule's grid points and ticks between them, along a long swell, late ones that
+miss whole swells, and at random ticks; the `brightness` op, a renewal, a live keyframe, a disarm, a lapse and every
+release point; a drawing instance beside it (`W`); one file in six starts under the clock's u32 wrap.
 """
 import argparse, json, pathlib, random, struct, sys, zlib
 from copy import deepcopy                         # `copy` is make_vectors' mode-9 builder
@@ -178,6 +189,7 @@ from make_vectors import (  # noqa: E402
     tile_rec, tl, T_TAKE, T_USE, T_LAND, T_OLD, T_NEW, T_GLOW, T_GLOWALL, SC_SWEEP, SC_RADIAL, PA_DRIFT, PA_RADIAL, PA_TWINKLE,
     DR_DOT, DR_FRAG, V7_TILES_SETS,
     s16, SC_BOLT, DR_STREAK, L_MESH, L_BOLT, mesh_rec, bolt_rec, ln, V7_LINES_SETS, V7_SCALE_SETS,
+    beats, PULSE_END, V8_SETS, FULL5,
 )
 
 DRAW2, PROBE = 0x0004, 0x8000
@@ -2098,6 +2110,122 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
             "panel": True, "features": list(V7_SCALE_SETS if cc.get("scale") else V7_LINES_SETS if cc.get("lines") else V7_TILES_SETS if cc.get("tiles") else V7_FALL_SETS if cc.get("fall") else V7_DECAY_SETS if cc.get("decay") else V7_BURN_SETS if cc.get("burn") else V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
             **same, "steps": steps}
 
+# ---- --beats: Pulse's one schedule in both forms (`FIRMWARE.md` §8.6), a generator of its own ----
+def rnd_beats(r):
+    """The fields of a BEATS §8.6 takes: (t0, attack, decay, [(start, depth)])."""
+    at = r.choice([0, 32, r.randrange(1, 100), r.randrange(256)])
+    de = r.choice([1, 192, r.randrange(1, 200), r.randrange(1, 900)])
+    t0 = r.choice([0, 0, 0, r.randrange(1, 400), -r.randrange(1, 900), -65_536, 65_536, r.randrange(-3000, 3000)])
+    st = r.choice([0, 0, r.randrange(1, 900)]) + (r.choice([0, 65_536 - r.randrange(2000)]) if t0 == -65_536 else 0)
+    n, wide = r.choice([1, 2, 3, 5, 20, 256]), r.choice([1, 2, 700])
+    bs = []
+    while len(bs) < n and t0 + st + at + de <= 90_000:
+        bs.append((st, r.choice([1, -1]) * r.choice([1, 25, r.randrange(1, 26), r.randrange(10, 26)])))
+        st += max(342, at + de) + r.randrange(wide)
+    return t0, at, de, bs
+
+def edge_beats(r):
+    """A BEATS with one value at its limit (taken) or one past it (12)."""
+    t0, at, de, bs = rnd_beats(r)
+    k, d = r.randrange(len(bs)), r.choice([1, -1])
+    e = r.randrange(9)
+    if e == 0: return beats(t0, at, de, [])
+    if e == 1: return beats(-65_536, 32, r.choice([1, 100, 310]), [(342 * j, d * (5 + j % 21)) for j in range(r.choice([256, 257]))])
+    if e == 2: return beats(d * r.choice([65_536, 65_537]), 32, 192, [(0, 10), (600, -10)])
+    if e == 3: return beats(t0, at, de, bs, zero=r.choice([1, 0x80, r.randrange(1, 256)]))
+    if e == 4: return beats(t0, at, 0, bs) if r.random() < 0.5 else beats(0, 0, r.choice([40_000, 65_535]), [(0, d * 20)])      # no decay, or a long one
+    if e == 5: return beats(t0, at, de, bs[:k] + [(bs[k][0], r.choice([0, 25, -25, 26, -26, 127, -128]))] + bs[k + 1:])
+    if e == 6:                                                              # one gap at the least, or a tick under it
+        g = max(342, at + de) - r.randrange(2)
+        return beats(0, at, de, [(st, d * 12) for st in ((0, g) if d > 0 else (0, 1000, 1000 + g))])
+    if e == 7: return beats(0, at, de, [(0, 15), (90_000 - at - de + r.randrange(2), -15)])        # the end at 90,000 or 90,001
+    return beats(-r.randrange(400), at, de, [(r.choice([0, 1, 2]), d * 20)])                       # a first start of 0, 1 or 2
+
+def rnd_schedule(r):
+    """A message of either form: taken, at or past a limit, count 0, or of a wrong length → its bytes."""
+    k = r.random()
+    if k < 0.42: return beats(*rnd_beats(r))
+    if k < 0.60: return pulse(*rnd_sched(r))
+    if k < 0.76: return edge_beats(r)
+    if k < 0.81: return pulse(*r.choice(PULSE_LIMITS))
+    if k < 0.87: return PULSE_END
+    t0, at, de, bs = rnd_beats(r)
+    m = beats(t0, at, de, bs)
+    if k < 0.91: return m[:r.choice([2, 3, 7, 8, 11, 12, len(m) - 4, len(m) - 1, r.randrange(2, len(m))])]
+    if k < 0.93: return m + bytes(r.randrange(1, 5))
+    if k < 0.96: return beats(t0, at, de, bs, count=r.choice([len(bs) - 1, len(bs) + 1, 0, 0xFFFF, len(bs) | 0x100]))
+    i = r.randrange(2, len(m))                                              # one byte changed
+    return m[:i] + bytes([r.randrange(256)]) + m[i + 1:]
+
+def schedule_of(m):
+    """The schedule a sound message leaves, (t0, its beats' starts, attack + decay), None for count 0; False where it holds none —
+    for the wakes' aim alone, never an expectation."""
+    if m == PULSE_END: return None
+    if m[1] == 9 and len(m) == 16:
+        t0, per, cnt, _, at, de = struct.unpack("<iIHbBH", m[2:])
+        return (t0, [k * per // 256 for k in range(cnt)], at + de) if sched_ok(t0, per, cnt, _, at, de) and cnt else False
+    if m[1] == 10 and len(m) >= 16 and len(m) == 12 + 4 * (m[6] | m[7] << 8):
+        t0, _, at, _, de = struct.unpack("<iHBBH", m[2:12])
+        return t0, [w & 0xFFFFFF for w, in struct.iter_unpack("<I", m[12:])], at + de
+    return False
+
+def gen_beats(seed, nsteps):
+    r = random.Random(seed)
+    c = Cache2()
+    prog_ = c.add(prog2(track(rect(20, 20, 200, 40), 1, f2(6, 9)), reg=False))
+    full, kf = FULL5 | PF, msg(keyframe(pattern(W, H, seed)))
+    up = lambda: [{"lease": "acquire"}, {"flags": full}, {"page": True}, kf, *[msg(m) for m in c.messages()]]
+    now = (1 << 32) - r.randrange(20_000) if r.random() < 1 / 6 else r.randrange(1000, 1 << 20)
+    steps = [step({"tick": now & 0xFFFFFFFF}, *up())]
+    acq, live, sw = now, True, None                                         # the lease's last acquire, the session whole, the schedule
+    def aim():
+        """A wake's tick: the running schedule's next grid points, the next beat's first, past a whole swell, or at random."""
+        d = now + r.choice([1, 8, 32, 60, r.randrange(1, 600)])
+        if sw and r.random() < 0.85:
+            T0, at, dur = sw
+            u = now - T0
+            if u < 0: d = T0 + 32 * r.randrange(4) if -u < 2000 else d
+            else:
+                k = max((i for i, st in enumerate(at) if st <= u), default=-1)
+                if k >= 0 and u - at[k] < dur: d = T0 + (u // 32 + r.choice([1, 1, 1, 2, 3, 9] if dur < 40_000 else [1, 3, dur // 400, dur // 100])) * 32     # a long swell: along it too
+                elif k + 1 < len(at) and at[k + 1] - u < 9000:
+                    d = T0 + (at[min(k + r.choice([1, 1, 1, 1, 2]), len(at) - 1)] // 32 + r.choice([0, 1, 2, 3])) * 32
+            d += r.randrange(32) if r.random() < 0.3 else 0
+        return max(now, d)
+    while len(steps) <= nsteps:
+        k = r.random()
+        ops, wakes = [], 0
+        lapsed = now - acq >= 90_000
+        if (lapsed or not live) and r.random() < 0.4:
+            ops, acq, live, sw = [{"lease": "release"}, *up()], now, True, None
+        elif not lapsed and now - acq > 60_000 and r.random() < 0.5: ops, acq = [{"lease": "acquire"}], now
+        elif k < 0.55:
+            m = rnd_schedule(r)
+            form = r.random()
+            if form < 0.05: ops = [msg(bytes([16, 0])), msg(bytes([16, 1]) + m), msg(bytes([16, 2]))]                # a self-test step: 8
+            else:
+                first = lambda: close(r.randrange(4)) if r.random() < 0.5 else fill(rnd_rect(r), r.randrange(16))        # 3 B or 10 B: m at an odd byte or an even one
+                ops = [msg(batch(first(), m) if form < 0.25 else m)]
+                s_ = schedule_of(m)
+                if s_ is None: sw = None
+                elif s_ and s_[1] and live and not lapsed: sw = (now + s_[0], s_[1], s_[2])
+            wakes = r.randrange(1, 7)
+        elif k < 0.80: wakes = r.randrange(1, 5)
+        elif k < 0.86: ops, wakes = [{"brightness": r.choice([0, 1, 2, 30, 50, 80, 90, 99, 100, 100, 200, 255])}], 2
+        elif k < 0.89: ops, wakes = [{"flags": r.choice([full, FULL5, full & ~ENGINE])}], 2
+        elif k < 0.91: ops = [{"flags": full}]
+        elif k < 0.93: ops, acq, wakes = [{"lease": "acquire"}], now if not lapsed else acq, 2
+        elif k < 0.94: ops, wakes = [kf], 2
+        elif k < 0.96: ops, live, sw, wakes = r.choice([[{"lease": "release"}], [msg(bytes([11]))]]), False, None, 2
+        elif k < 0.97 and not lapsed: now, wakes = acq + 90_000 + r.randrange(-40, 40), 1                             # the lapse, a wake before it is noticed
+        else: ops, wakes = [msg(play(r.randrange(4), r.choice([20, 34, 100]), prog_, r.randrange(1, 1 << 15)))], 4
+        if ops: steps.append(step({"tick": now & 0xFFFFFFFF}, *ops))
+        for _ in range(wakes):
+            now = aim()
+            steps.append(step({"tick": now & 0xFFFFFFFF}, wake()))
+        now += r.choice([0, 1, 7, 40])
+    return {"name": f"fuzzbeats-{seed:04d}", "contract": 2, "panel": True, "features": list(V8_SETS), "steps": steps}
+
 def main():
     global CORRUPT, C1, C2, C3, C3X, DW, C4, C5A, C5F, C5T, C5L, C5R
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -2131,6 +2259,8 @@ def main():
                     "BOLT, with and without OWN, and TILES with the streak, an overlay and the bolt column")
     ap.add_argument("--c5r", action="store_true", help="with --c3 --c5a --c5f --c5t --c5l: bit 25's scale of ROWS (FIRMWARE.md §8.5), "
                     "and at each file's end a row at its whole pitch beside the plain row")
+    ap.add_argument("--beats", action="store_true", help="Pulse's schedule in both forms, a set of its own: BEATS (FIRMWARE.md "
+                    "§8.6, bit 26) and PULSE inside and outside the limits, each replacing the other, wakes at random ticks")
     a = ap.parse_args()
     CORRUPT = a.corrupt
     C4 = a.c4
@@ -2150,12 +2280,13 @@ def main():
     if C1 + C2 + C3 > 1: ap.error("--c1, --c2 and --c3 are three sets; give one")
     if C3X and not C3: ap.error("--c3x extends --c3; give both")
     if DW and not C3: ap.error("--dw extends --c3; give both")
+    if a.beats and (CORRUPT or C1 or C2 or C3): ap.error("--beats is a set of its own; give it alone")
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     rows = []
     for i in range(a.count):
         CHANGED.clear()
-        v = gen(a.seed + i, a.steps)
+        v = gen_beats(a.seed + i, a.steps) if a.beats else gen(a.seed + i, a.steps)
         (out / f"{v['name']}.json").write_text(json.dumps(v, indent=1) + "\n")
         what = {id(op): w for op, w in CHANGED}
         rows += [f"{v['name']}\t{si}\t{oi}\t{what[id(op)]}\n" for si, st in enumerate(v["steps"]) for oi, op in enumerate(st["ops"]) if id(op) in what]

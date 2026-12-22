@@ -266,10 +266,10 @@ class PulseSimTest {
             assertFailsWith<LintError> { bad() }
     }
 
-    // ------------------------------------------------------------------------------------------------ the rig
-    private class Rig(val features: Int = C4, flags: Int = STAGE7, val arm: Arm = Arm.RIGHT) {
+    // ------------------------------------------------------------------------------------------------ the rig (`BeatsSimTest`'s too)
+    internal class Rig(val features: Int = C4, flags: Int = STAGE7, val arm: Arm = Arm.RIGHT, start: Long = 1000L) {
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features; it.clockIsOsTick = true }
-        var now = 1000L
+        var now = start
         private val telemetry = ArrayList<ByteArray>()
         val lens get() = if (arm == Arm.LEFT) sim.left else sim.right
         fun msg(m: ByteArray) = sim.conformanceMessage(arm, m, now)
@@ -278,7 +278,7 @@ class PulseSimTest {
         fun posts() = sim.conformancePosts(arm)
         fun w() = sim.conformancePlan(arm, now)
         fun write(off4: Int, b: ByteArray) = assertTrue(msg(byteArrayOf(19) + u16(off4) + u16(b.size) + b), "mode 19 at $off4")
-        fun schedule() = sim.pulseForTest(arm).let { listOf(it.t0, it.period, it.count.toLong(), it.depth.toLong(), it.attack.toLong(), it.decay.toLong()) }
+        fun schedule() = sim.pulseForTest(arm).let { listOf(it.t0, it.attack, it.decay, it.starts.toList(), it.depths.toList()) }
         /** Telemetry (field 111) from RIGHT, as a map of its varints. */
         fun telemetry(): Map<Int, Long> {
             telemetry.clear()
@@ -298,7 +298,7 @@ class PulseSimTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val C4 = 0x3DFF
         const val BIT13 = 1 shl 13
         const val FLAG7 = 1 shl 7

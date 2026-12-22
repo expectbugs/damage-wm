@@ -90,6 +90,9 @@ object DamageMsg {
     /** `FIRMWARE.md` §13.10: bit 19 LINES (verb 10: the line, MESH, BOLT; on EFFECTS alone), and with bit 18 TILES' streak,
      *  overlay and bolt column. The phone sends them only with the bit. */
     const val FEATURE_LINES = 1 shl 19
+    /** `FIRMWARE.md` §8.7: bit 26 BEATS (mode 26 sub 10, §8.6: a Pulse schedule with a time and a depth for each beat;
+     *  needs 13). No flag bit of its own: flag bit 7, as PULSE. The phone sends it only with the bit. */
+    const val FEATURE_BEATS = 1 shl 26
     /** `FIRMWARE.md` §14.9: bit 20, the backdrop decay (0x22, §14.2) — the Trails row's backdrop; the phone sends it only
      *  with the bit. */
     const val FEATURE_DECAY = 1 shl 20
@@ -136,8 +139,8 @@ object DamageMsg {
     /** Bit 6 (build C3, §7.9): EFFECTS — version-2 programs, PLAY-AFTER, LIST-RING and kind 3 answer; read once per
      *  message or fire; cleared at every release point; refused without the lease; a disarm closes nothing. */
     const val FLAG_EFFECTS = 1 shl 6
-    /** Bit 7 (build C4, §8.6, §8.7): PULSE — mode 26 sub 9 answers; cleared at every release point, refused without the
-     *  lease; a disarm ends nothing (the phone sends count 0 first). */
+    /** Bit 7 (§8.6, §8.7): PULSE — mode 26 sub 9 answers, and sub 10 (BEATS) on a build with DamageCaps bit 26; cleared at
+     *  every release point, refused without the lease; a disarm ends nothing (the phone sends count 0 first). */
     const val FLAG_PULSE = 1 shl 7
     /** Bit 15: no behaviour — it proves arming, the echo and the clear-on-lapse. */
     const val FLAG_PROBE = 1 shl 15

@@ -35,8 +35,10 @@ work: `REPLAN.md`.
 - LINES (verb 10, bit 19: the lines behind Vector 3D, Lightning and Arc) with TILES' streak, overlay and bolt column, in
   the offline model, the DSL and the encoders, twice reviewed. Its 23 vectors are filled by the fork's host build
   with both bits (`anim3x`, `2fa8f60`, local, twice reviewed). No effect uses it yet.
-- Vectors: 449 files, LINES' 23 among them; of the 426 before those, 391 run on the installed build's host harness and
-  none differs (29 need bit 18, six keep older lists by design, `FIRMWARE.md` §12.13).
+- ROWS' `scale` (bit 25): modeled, its 5 vectors filled by the fork; no program the phone sends names it.
+- BEATS (bit 26): encoder, model, the transport's gates, 5 filled vectors; nothing the phone sends is one yet.
+- Vectors: 490 files; of the 426 before LINES' 23, 391 run on the installed build's host harness and none differs (29
+  need bit 18, six keep older lists by design, `FIRMWARE.md` §12.13).
 - The fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` are on his fork repository; `anim2` (the installed
   image's), `anim3` and `anim3x` are local. The seven fuzz files where the simulator and the C
   disagreed (no case the shell sends) and the readings of Crush, Flip, Matrix, Scramble, the wheel and OM are closed:
@@ -72,7 +74,7 @@ work: `REPLAN.md`.
   desktop 126 / 0, conformance 302 / 0, all 127 scenes equal, the popover check's 11 lines the open set on file
   (`REPLAN.md`, Open, not ordered). 0.88's tree differs from it in this document alone.
 - The mutation list's whole sweep (2026-12-12, measured on the PC): 1,440 rows, 1,394 caught, 46 open (39 with no
-  pin, 5 not caught, 2 did not compile). The list holds 1,757 rows now; all apply.
+  pin, 5 not caught, 2 did not compile). The list holds 2,142 rows now; all apply.
 
 ## Pointers
 

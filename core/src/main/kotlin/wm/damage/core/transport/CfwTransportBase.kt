@@ -1209,6 +1209,9 @@ abstract class CfwTransportBase(
     /** A build that reports Global Pulse (`FIRMWARE.md` §8.7: features bit 13, contract 2). */
     private fun hasPulse(caps: DamageMsg.Caps?): Boolean = caps != null && caps.contract >= DamageMsg.CONTRACT && caps.has(DamageMsg.FEATURE_PULSE)
 
+    /** A build that reports BEATS (`FIRMWARE.md` §8.7: features bit 26, with bit 13, contract 2). */
+    private fun hasBeats(caps: DamageMsg.Caps?): Boolean = hasPulse(caps) && caps!!.has(DamageMsg.FEATURE_BEATS)
+
     /** The highest stage this build arms — 5 with bit 11, 4 with bit 10, else 3 (`FIRMWARE.md` §6.8, §7.9); 6 (§8.7)
      *  with bit 12 as well (a stored 6 on a build without it arms 5), 7 with bit 13 as well (a stored 7 without it: 6,
      *  without bit 12 either: 5). */
@@ -1602,14 +1605,18 @@ abstract class CfwTransportBase(
         throw LintError(why)
     }
 
-    /** `FIRMWARE.md` §8.9: no PULSE ([CfwModes.carriesPulse]) leaves the phone unless DamageCaps bit 13 is
-     *  reported and PULSE is in force (the ladder's stage 7, armed this session). Beside [bindGate] and [effectsGate]. */
+    /** `FIRMWARE.md` §8.9: no PULSE and no BEATS ([CfwModes.carriesPulse]) leaves the phone unless DamageCaps bit 13 is
+     *  reported and PULSE is in force (the ladder's stage 7, armed this session), and no BEATS unless bit 26 is reported too.
+     *  Beside [bindGate] and [effectsGate]. */
     private fun pulseGate(image: ByteArray) {
         if (!CfwModes.carriesPulse(image)) return
         val st = _state.value
-        if (hasPulse(damageCaps) && st.flagsInForce and DamageMsg.FLAG_PULSE != 0) return
-        val why = "a ${image.size} B image carrying a PULSE (mode ${image[0].toInt() and 0xFF}) is not sent: " +
-            (if (!hasPulse(damageCaps)) "this build reports no Pulse (DamageCaps bit 13)" else
+        val caps = damageCaps
+        val beats = CfwModes.carriesBeats(image)
+        if (hasPulse(caps) && (!beats || hasBeats(caps)) && st.flagsInForce and DamageMsg.FLAG_PULSE != 0) return
+        val why = "a ${image.size} B image carrying a ${if (beats) "BEATS" else "PULSE"} (mode ${image[0].toInt() and 0xFF}) is not sent: " +
+            (if (!hasPulse(caps)) "this build reports no Pulse (DamageCaps bit 13)" else
+                if (beats && !hasBeats(caps)) "this build reports no BEATS (DamageCaps bit 26)" else
                 "PULSE is not in force (flags 0x${st.flagsInForce.toString(16)}, stage ${record.stage})")
         emitFault("pulse", why)
         throw LintError(why)
@@ -1623,7 +1630,8 @@ abstract class CfwTransportBase(
      *  stays the guard for every other image. A tail that carries a C3 form (a LIST-RING, a
      *  kind-3 SET: [CfwModes.carriesEffects]) also needs EFFECTS as [effectsGate] reads it — a lease end, the sleep's
      *  release or a hand disarm of EFFECTS drops that tail the same way, so the drawing in the flush still goes.
-     *  `FIRMWARE.md` §8.9: a PULSE, which goes alone, needs PULSE as [pulseGate] reads it. */
+     *  `FIRMWARE.md` §8.9: a PULSE or a BEATS, which goes alone, needs PULSE in force as [pulseGate] reads it (a build does
+     *  not lose bit 26 while a flush waits, so a BEATS without it is the gate's to refuse). */
     private fun tailStillBound(tail: List<ByteArray>, alone: Boolean): Boolean {
         val flags = _state.value.flagsInForce
         val bound = hasBind(damageCaps) && flags and DamageMsg.FLAG_BIND != 0
@@ -4523,7 +4531,7 @@ abstract class CfwTransportBase(
         require(image.isNotEmpty()) { "empty image buffer" }
         bindGate(image)                    // build C2: no mode 27, 28 or 26 sub 3..5 without bit 10 and BIND in force
         effectsGate(image)                 // build C3: no 26/8, 27/4 or kind 3 without bit 11 and EFFECTS in force
-        pulseGate(image)                   // build C4: no 26/9 without bit 13 and PULSE in force
+        pulseGate(image)                   // §8.9: no 26/9 or 26/10 without bit 13 and PULSE in force, no 26/10 without bit 26
         engineRefusals.wrote(image)        // decisions BS.3: a mode 26 with more of its batch behind it, for the next reads
         lastImageAtMs = nowMs()
         if (sessionPenalty) {

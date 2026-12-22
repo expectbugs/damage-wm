@@ -620,10 +620,12 @@ object CfwModes {
     const val MOTION_PLAY = 0
     const val MOTION_RETARGET = 1
     const val MOTION_CLOSE = 2
-    /** §7.7 (build C3): sub 8 PLAY-AFTER (subs 6, 7 and 10..255 stay unknown). */
+    /** §7.7: sub 8 PLAY-AFTER (subs 6, 7 and 11..255 stay unknown). */
     const val MOTION_PLAY_AFTER = 8
     /** §8.6 (build C4, DamageCaps bit 13): sub 9 PULSE. */
     const val MOTION_PULSE = 9
+    /** §8.6 "BEATS" (DamageCaps bit 26): sub 10 BEATS. */
+    const val MOTION_BEATS = 10
     /** CLOSE's slot for every instance (§5.5). */
     const val MOTION_ALL = 0xFF
     const val MOTION_SLOTS = 4
@@ -678,6 +680,37 @@ object CfwModes {
         if (end > 90_000) throw LintError("mode-26 PULSE ends at $end ticks past its handling, over 90,000 (§8.6, 12)")
         for (k in 0 until 4) { out[2 + k] = (t0 shr (8 * k)).toByte(); out[6 + k] = (period shr (8 * k)).toByte() }
         put16(out, 10, count); out[12] = depth.toByte(); out[13] = attack.toByte(); put16(out, 14, decay)
+        return out
+    }
+
+    /** One beat of a BEATS (§8.6): its swell starts [start] ticks after T0; [depth] is its depth and its sign. */
+    data class Beat(val start: Int, val depth: Int)
+
+    /** Mode 26 sub 10 BEATS (DamageCaps bit 26, `FIRMWARE.md` §8.6 "BEATS"): `t0 s32 · count u16 · attack u8 · 0 u8 ·
+     *  decay u16 · count × beat u32`, little-endian — 12 B with the header and 4 B a beat, a beat's start in bits 0–23 and
+     *  its depth (s8) in bits 24–31. §8.6's values, linted here (12 otherwise): count 1..256 (a count 0 is [motionPulse]'s,
+     *  for a schedule of either form), t0 −65,536..65,536, decay ≥ 1, every depth ±1..25, every start at least 342 ticks and
+     *  attack + decay after the one before it (the first 0 or more), and t0 + the last start + attack + decay ≤ 90,000. Sent
+     *  only with bits 13 and 26, stage 7 and flag 7 (§8.9). */
+    fun motionBeats(t0: Int, attack: Int, decay: Int, beats: List<Beat>): ByteArray {
+        if (beats.size !in 1..256) throw LintError("mode-26 BEATS count ${beats.size} is not 1..256 (§8.6, 12)")
+        if (t0 !in -65_536..65_536) throw LintError("mode-26 BEATS t0 $t0 is not −65,536..65,536 ticks (§8.6, 12)")
+        if (attack !in 0..255 || decay !in 1..0xFFFF) throw LintError("mode-26 BEATS attack $attack (u8) / decay $decay (1..65,535) (§8.6, 12)")
+        var least = 0L
+        for ((k, b) in beats.withIndex()) {
+            if (b.depth == 0 || b.depth !in -25..25) throw LintError("mode-26 BEATS beat $k: depth ${b.depth} is not ±1..25 (§8.6, 12)")
+            if (b.start < least) throw LintError("mode-26 BEATS beat $k: start ${b.start} is before $least (§8.6, 12)")
+            least = b.start + maxOf(342L, attack + decay.toLong())
+        }
+        val ends = t0 + beats.last().start.toLong() + attack + decay
+        if (ends > 90_000) throw LintError("mode-26 BEATS ends at $ends ticks past its handling, over 90,000 (§8.6, 12)")
+        val out = byteArrayOf(MOTION_MODE.toByte(), MOTION_BEATS.toByte()) + ByteArray(10 + 4 * beats.size)
+        for (i in 0 until 4) out[2 + i] = (t0 shr (8 * i)).toByte()
+        put16(out, 6, beats.size); out[8] = attack.toByte(); put16(out, 10, decay)                 // byte 9 is 0
+        for ((k, b) in beats.withIndex()) {
+            for (i in 0 until 3) out[12 + 4 * k + i] = (b.start shr (8 * i)).toByte()              // the end bound keeps it under 2^24
+            out[15 + 4 * k] = b.depth.toByte()
+        }
         return out
     }
 
@@ -859,8 +892,13 @@ object CfwModes {
             }
     }
 
-    /** Build C4 (§8.9's gate): whether [image] carries a PULSE (mode 26 sub 9), as [carriesEffects] looks. */
-    fun carriesPulse(image: ByteArray): Boolean = carries(image) { _, mode, sub, _, _ -> mode == MOTION_MODE && sub == MOTION_PULSE }
+    /** §8.9's gate: whether [image] carries Pulse's schedule in either form — a PULSE (mode 26 sub 9) or a BEATS (sub 10) —
+     *  as [carriesEffects] looks. */
+    fun carriesPulse(image: ByteArray): Boolean =
+        carries(image) { _, mode, sub, _, _ -> mode == MOTION_MODE && (sub == MOTION_PULSE || sub == MOTION_BEATS) }
+
+    /** The same for a BEATS alone, which needs DamageCaps bit 26 beside PULSE's conditions (§8.9). */
+    fun carriesBeats(image: ByteArray): Boolean = carries(image) { _, mode, sub, _, _ -> mode == MOTION_MODE && sub == MOTION_BEATS }
 
     /** Mode 26 sub 3 COMMIT (§6.5): `slot u8 · S u16 · list u8 · cursor u16 · prog u16 · P0..P3 s16` — 18 B with the
      *  header. The phone agrees with the report S: END(prog, P) into both shadows. */

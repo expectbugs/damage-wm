@@ -1174,7 +1174,7 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–17 and §13's bits 18 (TILES with its specks) and 19 (LINES) and §8.5's bit 25 (ROWS' `scale`) are modeled, and no program names LINES or the `scale`; Melt, Wobble, Fire, Squeeze-pop, Shatter, Swarm, Dust and Hologram send their programs only
+C3, 12–13 C4); §12's bits 14–17 and §13's bits 18 (TILES with its specks) and 19 (LINES) and §8.5's bit 25 (ROWS' `scale`) and §8.6's bit 26 (BEATS) are modeled, no program names LINES or the `scale`, and nothing the phone sends is a BEATS; Melt, Wobble, Fire, Squeeze-pop, Shatter, Swarm, Dust and Hologram send their programs only
 where the session reports their bits (`FIRMWARE.md` §12.11, §13.11; Shatter's are 14 and 17, the last three's 18; the image flashed 2026-12-20 reports bits 14–17, `0x13fdff`). C2's guards are under
 "Review hardening".
 

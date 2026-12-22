@@ -70,12 +70,14 @@ private object Fw {
     const val CACHE_MAX_KIB_RIDERS = 256
     const val ZWRITE_MAX = 16384
     /** §5.5: a PLAY is 18 B, a RETARGET 11, a CLOSE 3 (READING: any other sub is held to 3, as mode 23's are); §6.5 on a
-     *  bit-10 build: a COMMIT 18, a DISCARD 8, a SETTLE 10, an unknown sub (6..255) 3. */
-    fun motionLength(sub: Int, c2: Boolean, c3: Boolean = false, c4: Boolean = false) = when {
+     *  bit-10 build: a COMMIT 18, a DISCARD 8, a SETTLE 10, an unknown sub (6..255) 3. [beats]: a bit-26 build's BEATS holds
+     *  this many beats (its count field, 0 where the message ends before it); null on the builds without the bit. */
+    fun motionLength(sub: Int, c2: Boolean, c3: Boolean = false, c4: Boolean = false, beats: Int? = null) = when {
         sub == 0 -> 18; sub == 1 -> 11
         c2 && sub == 3 -> 18; c2 && sub == 4 -> 8; c2 && sub == 5 -> 10
         c3 && sub == 8 -> 17                                 // §7.7: PLAY-AFTER, 15 B after the two header bytes
         c4 && sub == 9 -> 16                                 // §8.6: PULSE, 14 B after the two header bytes
+        beats != null && sub == 10 -> 12 + 4 * beats         // §8.6: BEATS, 10 B after the two header bytes and 4 a beat
         else -> 3
     }
     /** §7.9 (build C3): DamageCaps bit 11 and flag bit 6 EFFECTS. */
@@ -86,6 +88,8 @@ private object Fw {
     /** §8.7 (build C4): DamageCaps bit 13 and flag bit 7 PULSE (mode 26 sub 9, telemetry 42 and 43). */
     const val FEATURE_PULSE = 1 shl 13
     const val FLAG_PULSE = 1 shl 7
+    /** §8.7: DamageCaps bit 26 BEATS (mode 26 sub 10), with bit 13; flag bit 7 is its flag too. */
+    const val FEATURE_BEATS = 1 shl 26
     /** §12.10: DamageCaps bit 14 (FLOW, the line profile, the vacate 0x10/0x11 and its ramp, the waiting track) and bit 15
      *  (the squeeze: SHRINK's carry, row profile and quiver) and bit 16 (BURN, verb 8), each with bit 14. No flag bit:
      *  gated by EFFECTS. */
@@ -460,6 +464,8 @@ class GlassFirmwareSim() : LensPanels {
     private fun rowsBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_ROWS != 0
     /** §8.7 (build C4): DamageCaps bit 13 — mode 26 sub 9 PULSE, flag bit 7, telemetry 42 and 43. */
     private fun pulseBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_PULSE != 0
+    /** §8.7: DamageCaps bit 26 — mode 26 sub 10 BEATS; it needs bit 13. */
+    private fun beatsBuild() = pulseBuild() && features() and Fw.FEATURE_BEATS != 0
     /** §12.10: bit 14; bits 15 and 16 only with it ("Bits 15–17 each need bit 14" — READING: a build reporting one of them
      *  without 14 has neither). */
     private fun flowBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_FLOW != 0
@@ -838,8 +844,8 @@ class GlassFirmwareSim() : LensPanels {
         val mode = if (src.isNotEmpty()) src[0].toInt() and 0x7F else -1
         // §5.5: mode 26 takes the display gate — on a build that has it (elsewhere it has no handler); §6.6:
         // mode 28 as mode 17 does, on a bit-10 build. Mode 27 is not gated (§6.3)
-        // §8.6 (C4): an accepted top-level PULSE asks for no present and leaves the mark as it was; a refused one marks
-        val pulseTaken = ok && mode == 26 && src.size >= 2 && src[1].toInt() == MotionSim.SUB_PULSE && pulseBuild()
+        // §8.6: an accepted top-level PULSE or BEATS asks for no present and leaves the mark as it was; a refused one marks
+        val pulseTaken = ok && mode == 26 && src.size >= 2 && pulseBuild() && src[1].toInt().let { it == MotionSim.SUB_PULSE || it == MotionSim.SUB_BEATS }
         if ((mode in GATED_MODES || (mode == 26 && engineBuild()) || (mode == 28 && bindBuild())) && !c.presented && !pulseTaken) c.panelStale = true
         // decision A.2: the ui_task's notifies go at the end of the image worker, after its present — slot order,
         // then the refusal
@@ -1798,8 +1804,9 @@ class GlassFirmwareSim() : LensPanels {
         val c2 = bindBuild()
         val c3 = effectsBuild()
         val c4 = pulseBuild()
+        val beats = if (!beatsBuild()) null else if (src.size >= 8) rd16at(src, 6) else 0
         val sub = if (src.size >= 2) src[1].toInt() and 0xFF else -1
-        if (sub < 0 || src.size != Fw.motionLength(sub, c2, c3, c4)) return no(REF_LENGTH)
+        if (sub < 0 || src.size != Fw.motionLength(sub, c2, c3, c4, beats)) return no(REF_LENGTH)
         if (!fbLeaseActive(arm, now)) return no(REF_NO_LEASE)
         // §5.5: the busy word claimed after the lease (14) — in the model only a word a test plants is held
         if (e.wordHeld) return no(REF_BUSY)
@@ -1864,6 +1871,15 @@ class GlassFirmwareSim() : LensPanels {
                         val depth = src[12].toInt(); val attack = src[13].toInt() and 0xFF; val decay = rd16at(src, 14)
                         if (!PulseSim.valuesOk(t0, period, count, depth, attack, decay)) REF_VALUE
                         else underWord(c) { e.pulse.write(tick, t0, period, count, depth, attack, decay); e.threadExists = true; 0 } }
+            // §8.6 "BEATS": PULSE's order — flag bit 7 (15) → the values (12) → the schedule replaced, whichever form it had.
+            // A beat word: its start in bits 0–23, its depth (s8) in bits 24–31. Without bit 26 sub 10 is an unknown sub (below)
+            MotionSim.SUB_BEATS -> if (beats == null) REF_VALUE
+                 else if (c.damageFlags and Fw.FLAG_PULSE == 0) { REF_UNARMED }
+                 else { val t0 = rd32at(src, 2).toInt(); val attack = src[8].toInt() and 0xFF; val decay = rd16at(src, 10)
+                        val starts = IntArray(beats) { rd32at(src, 12 + 4 * it).toInt() and 0xFFFFFF }
+                        val depths = IntArray(beats) { src[15 + 4 * it].toInt() }
+                        if (!PulseSim.beatsOk(t0, src[9].toInt(), attack, decay, starts, depths)) REF_VALUE
+                        else underWord(c) { e.pulse.writeBeats(tick, t0, attack, decay, starts, depths); e.threadExists = true; 0 } }
             // as ruled: an unknown sub (3..255; 6..255 on a bit-10 build) held to length 3 above, then 12 here; its
             // body carries no slot
             else -> REF_VALUE
@@ -1877,8 +1893,8 @@ class GlassFirmwareSim() : LensPanels {
         if (arm == Arm.RIGHT && sub == 3) endCrcs[Triple(slot, s, 0)] = e.lastCommitCrc
         // as ruled: every accepted mode-26 message presents as the other gated modes do, a CLOSE too; §6.5: a SETTLE
         // only when it stopped one (alone, one that stopped nothing leaves the panel stale, [dispatchTop])
-        // §8.6 (C4): PULSE draws nothing and asks for no present (in a batch it rides the batch's)
-        if (present && sub != MotionSim.SUB_PULSE && (sub != 5 || !c2 || stopped)) present(arm, now, batch)
+        // §8.6: a PULSE and a BEATS draw nothing and ask for no present (in a batch they ride the batch's)
+        if (present && sub != MotionSim.SUB_PULSE && sub != MotionSim.SUB_BEATS && (sub != 5 || !c2 || stopped)) present(arm, now, batch)
         return true
     }
 
