@@ -539,7 +539,7 @@ class Version2MotionTest {
         // C3 TXB: the hand-made v5-txb-bench (its records pinned by TxBenchTest.vTxbBenchHoldsTheProductsBytes_TXB)
         // C4 FZS: the hand-made v5-fzs-held-lapse (its program pinned by [theHeldLapseProgramInVFzsHeldLapseIsTheDslsBytes_FZS])
         // C4 K3F: stage 6's acts (Main on text rows; `v6-ship-*`, in `acts()`): the count follows that list. The hand-made v6 files
-        // (`v6-rows-*`, `v6-pulse-*`) are read when they join firmware/vectors/ and are not counted here
+        // (`v6-rows-*`, `v6-pulse-*`) are read too and are not counted here
         val rows6 = ShipVectors.acts().map { it.name }.filter { it.startsWith(ShipVectors.PREFIX6) }
         assertEquals(28 + ShipVectors.acts().size + 1 + mml + 1 + 1 + 1 + 1 + 1, files.count { f -> f.fileName.toString().let { it.startsWith("v5-") || it.startsWith(ShipVectors.PREFIX6) } },
             "the 20 v5 vectors, X2D's 8, X3D's ${ShipVectors.specs().size - x3t} ship vectors and v5-x3-hint, X3T's $x3t ship vectors, SV-083's $sv, SVR's $svr, SV2's $sv2, X2MX2's $x2mx2, SV3's $sv3, K1-2 stage 4f's $k12, Music's lanes' $mml (stages L, S, L2, W, V1a, V1b, V1c, V2a, the speaker ring, V2c), DW-3's $dw and v5-dw-fire, DM-2a's $dm2a and v5-dm-rain-fire, DM-2b's $dm2b and v5-dm-cells-fire, TXB's v5-txb-bench, FZS's v5-fzs-held-lapse, the ${rows6.size} v6 ship vectors")

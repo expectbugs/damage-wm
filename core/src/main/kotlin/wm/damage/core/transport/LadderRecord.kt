@@ -13,9 +13,10 @@ package wm.damage.core.transport
  * `key=value` line, written only when it is not its default.
  *
  * Times are the phone's wall clock in ms. [caseInAt] is the first `case` note saying `in case 1` after the later of
- * [bindArmedAt] and [holdBackAt]: the two decisions that read a case-in (a reset after one holds nothing back; one after
- * the hold-back lifts it) need no later one, so the file is written once per arming or hold-back, not at every case note
- * (the contract's "the last case note", read so).
+ * [bindArmedAt] and [holdBackAt]: the two decisions that read a case-in (a reset after one holds nothing back, unless the
+ * ladder was armed again in between; one after the hold-back lifts it) need no later one, so the file is written once per
+ * arming or hold-back, not at every case note (the contract's "the last case note", read so). A later one that follows a
+ * start which ended before BIND is not kept either: a reset after it holds back, the safe side.
  */
 data class LadderRecord(
     val stage: Int = 0,

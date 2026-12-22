@@ -1174,7 +1174,7 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–17 and §13's bit 18 (TILES with its specks, no program names it) are modeled; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
+C3, 12–13 C4); §12's bits 14–17 and §13's bits 18 (TILES with its specks) and 19 (LINES) are modeled, and no program names §13's two; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
 where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 and 17; the image flashed 2026-12-20 reports them all, `0x13fdff`). C2's guards are under
 "Review hardening".
 
@@ -1182,9 +1182,18 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
   · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (C2) · 5 and EFFECTS (C3; RIGHT's flags 0x7c) · 6 and the phone's
   text rows (C4; stage 5's flags) · 7 and PULSE (C4; 0xfc). Set only by `c1=N`, armed at the next session start, never above the build's top
-  stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops stages 1–3 one stage
-  and arms a stored 4..7 as 3 without lowering it. `transport/LadderRecord.kt` keeps the stage, the last stage-4
-  arming, the case-in, the hold-back and the session's cache size in the phone's files, so an install keeps them.
+  stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops a stored 1–3 one stage;
+  a reset at any time after the arming arms a stored 4..7 as 3 and leaves it stored, and a further one within
+  `HOLD_BACK_MS` of an arming under that hold-back lowers what is ARMED by one, never above what that
+  hold-back holds (`heldBackTo`, in memory, keyed by the hold-back's set time). A case-in excuses a reset only while no rung was armed after it (`lastArmedAtMs`). A stored 4..7
+  falls only by RIGHT's reset in that window with no hold-back in force (a start that ended before BIND, the case-in after
+  its last rung), by an uncaught error of the app (to 0) and by `c1=N`; without bit 10 it falls as
+  1–3 do. LEFT's end is only a sign
+  (`bindEvidence` writes "may have restarted"; `leftEnd`, in memory, waits for the start): `ladderAtStart` takes it once and
+  reads an absence where the start comes `LEFT_ABSENCE_MS` (60 s) or more after it on `elapsedMs()` — the phone's
+  `elapsedRealtime` — unless RIGHT reset; an end under a hold-back that lowers nothing is one note (`FIRMWARE.md` §6.8).
+  `transport/LadderRecord.kt` keeps the stage, the last stage-4 arming, the case-in, the hold-back and the session's
+  cache size in the phone's files, so an install keeps them.
   `MotionTransportTest` (each stage adds only its own change; stage 0 writes the awake start byte for byte),
   `BindTransportTest`, `LocalStartTest`.
 - **`tools/ladder.py state|0|4|5|6|7`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
@@ -1432,9 +1441,16 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
 - **§13's TILES, modeled** (AK3a, AK3b; DamageCaps bit 18, `FIRMWARE.md` §13.3–§13.7): the model (`sim/TilesSim.kt` with
   `MotionSim`: the tile record's walk, the grid, each lens's mask — cleared at every release point and at boot — the
   schedule, the tile pass and the specks with §13.2's sine table; verb 9 on bit 18 alone, OWN only, in place; `DamageMsg.FEATURE_TILES`) and the DSL
-  (`Motion.tiles`, `Motion.TileRecord`). The streak, the overlay and the bolt column need bit 19
-  (refused 5). No program names TILES; its inputs (`v7-tiles-*`, `v7-tl-*`) are filled by the fork's
+  (`Motion.tiles`, `Motion.TileRecord`). Its streak, overlay and bolt column need bit 19 (the next entry; 5 without). No program names TILES; its inputs (`v7-tiles-*`, `v7-tl-*`) are filled by the fork's
   bit-18 host build and committed; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesSpecksTest`, `TilesDslTest`.
+- **§13's LINES, modeled** (DamageCaps bit 19, `FIRMWARE.md` §13.2, §13.5, §13.7, §13.8): the model (`sim/LinesSim.kt`: the
+  anti-aliased line with its visit budget, MESH and BOLT, their records' walk and values; verb 10 on bit 19 alone, in any
+  version-2 program, never over an in-place track; `DamageMsg.FEATURE_LINES`) and, with bit 18, TILES' streak, overlay and bolt
+  column (`sim/TilesSim.kt`); the DSL (`Motion.mesh`, `Motion.bolt`, `Motion.Mesh`, `Motion.Bolt`, `Motion.Overlay` in a
+  `TileRecord`), its renderer with both bits, the budget's terms equal in the model, the DSL and `make_vectors.py`. No program
+  names it. Its vectors (`v7-lines-*`, `v7-tiles-overlay`, `v7-tl-order-c5t`) are filled by the fork's host builds; the fuzz
+  draws it under `--c5l`.
+  `LinesSimTest`, `LinesDslTest`, `TilesLinesTest` (against `LinesOracle`, a second reading of the text).
 - **`Trails`** (DamageCaps bit 20, `FIRMWARE.md` §14.2, §14.9, §14.11; the Scroll tier's row, off by default): with
   the row on and the bit reported, a version-2 pan's level-0 tracks take the decay backdrop 0x22, so what a step
   leaves fades over the next steps; Matrix's whole-list track takes it and its rows and band none, and at depth 8 the
