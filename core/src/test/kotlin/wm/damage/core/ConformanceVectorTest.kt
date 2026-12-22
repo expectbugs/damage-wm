@@ -1037,13 +1037,15 @@ class ConformanceVectorTest {
             // §13.10 (ruled): one that holds LINES, or TILES with its streak, overlay or bolt column, the build with both bits
             // (0x1ffdff) — `-c5t` only builds without bit 19
             val lines = name.startsWith("v7-lines-") || name == "v7-tiles-overlay"
-            val wantSets = if (lines) V7_LINES_SETS else if (tiles) V7_TILES_SETS else if (fall) V7_FALL_SETS else if (name.startsWith("v7-decay") && name != "v7-decay-order") V7_DECAY_SETS
+            // §8.10: one that holds ROWS' scale, the build with bit 25 (0x61ffdff) — `-c5f` only builds without it
+            val scale = name.startsWith("v7-rows-scale")
+            val wantSets = if (scale) V7_SCALE_SETS else if (lines) V7_LINES_SETS else if (tiles) V7_TILES_SETS else if (fall) V7_FALL_SETS else if (name.startsWith("v7-decay") && name != "v7-decay-order") V7_DECAY_SETS
                 else if (name.startsWith("v7-burn") || name.startsWith("v7-acts-fire") || name == "v7-table-close" || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
             val without = if (name.endsWith("-c4")) 1 shl 14 else if (name.endsWith("-c5a")) 1 shl 16 else if (fall && name.endsWith("-c5d")) 1 shl 17
-                else if (tiles && name.endsWith("-c5f")) 1 shl 18 else if (tiles && name.endsWith("-c5t")) 1 shl 19 else 0
+                else if (scale && name.endsWith("-c5f")) 1 shl 25 else if (tiles && name.endsWith("-c5f")) 1 shl 18 else if (tiles && name.endsWith("-c5t")) 1 shl 19 else 0
             if (v7 && featureSets(vec)?.let { fs -> if (without != 0) fs.none { it and without != 0 } else fs.containsAll(wantSets) } != true)
                 problems += "$name: its features ${vec["features"]} list neither every set ${wantSets.map { "0x" + it.toString(16) }} " +
-                    "nor (-c4, -c5a, -c5t) only builds without bit 14, 16 or 19 (§12.13, §13.10)"
+                    "nor (-c4, -c5a, -c5t, -c5f) only builds without bit 14, 16, 19 or 18 and 25 (§12.13, §13.10, §8.10)"
             val steps = vec["steps"]!!.jsonArray
             val contract = vec["contract"]?.jsonPrimitive?.int ?: 1
             val bySet = HashMap<Arm, MutableList<Pair<Int?, List<Any>>>>()
@@ -1259,9 +1261,11 @@ class ConformanceVectorTest {
         /** §13.10 (ruled): 0x17fdff with bit 19 (LINES) — the set a build with both bits reports; a v7 input that holds LINES,
          *  or TILES with its streak, overlay or bolt column, lists it alone. */
         val V7_LINES_SETS = listOf(0x1FFDFF)
+        /** §8.10: 0x1ffdff with bits 25 (ROWS' scale) and 26 (BEATS) — a v7 input that holds the scale lists it alone. */
+        val V7_SCALE_SETS = listOf(0x61FFDFF)
         /** The files whose lists do not name [C5D_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x11fdff, its filter off), by design; TILES' and LINES' names inferred, not run at that build
-         *  (verb 9 is 5 without bit 18, verb 10 without bit 19, §13.10). */
+         *  (verb 9 is 5 without bit 18, verb 10 without bit 19, §13.10); so are ROWS' scale's (opt bit 0 is 5 without bit 25). */
         val KEEP_WITHOUT_C5D = mapOf(
             "v5-pieces-old" to "it sends `src` 16, a value bit 14 defines (§12.13)",
             "v5-shrink" to "it sends `src` 16, a value bit 14 defines (§12.13)",
@@ -1279,7 +1283,9 @@ class ConformanceVectorTest {
                 .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" } +
             (listOf("table", "wu", "mesh", "bolt", "bound", "order", "budget", "streak").map { "v7-lines-$it" } + "v7-tiles-overlay" +
                 listOf("mesh", "bolt", "arc", "streak", "overlay", "column").flatMap { f -> listOf("v7-lines-fold-$f-a", "v7-lines-fold-$f-b") })
-                .associateWith { "LINES and TILES' streak, overlay and bolt column are refused 5 on a build without bit 19 (§13.10)" }
+                .associateWith { "LINES and TILES' streak, overlay and bolt column are refused 5 on a build without bit 19 (§13.10)" } +
+            listOf("v7-rows-scale", "v7-rows-scale-pic", "v7-rows-scale-order", "v7-rows-scale-budget")
+                .associateWith { "ROWS' scale is refused 5 on a build without bit 25 (§8.7)" }
         /** The files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x13fdff, its filter off), by design; TILES' and LINES' names inferred, not run at that build
          *  (verb 9 is 5 without bit 18, verb 10 without bit 19, §13.10). */
