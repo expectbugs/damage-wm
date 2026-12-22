@@ -2092,7 +2092,7 @@ def gen_beats(seed, nsteps):
     prog_ = c.add(prog2(track(rect(20, 20, 200, 40), 1, f2(6, 9)), reg=False))
     full, kf = FULL5 | PF, msg(keyframe(pattern(W, H, seed)))
     up = lambda: [{"lease": "acquire"}, {"flags": full}, {"page": True}, kf, *[msg(m) for m in c.messages()]]
-    now = (1 << 32) - r.randrange(200_000) if r.random() < 1 / 6 else r.randrange(1000, 1 << 20)
+    now = (1 << 32) - r.randrange(20_000) if r.random() < 1 / 6 else r.randrange(1000, 1 << 20)
     steps = [step({"tick": now & 0xFFFFFFFF}, *up())]
     acq, live, sw = now, True, None                                         # the lease's last acquire, the session whole, the schedule
     def aim():

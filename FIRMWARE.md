@@ -20,9 +20,9 @@ families, written 2026-12-01: §12, reshaping, fire and shards, and §14's decay
 flashed on both lenses with C4's on 2026-12-20 (features `0x13fdff`); §13, specks and lines (TILES and LINES), is built on
 both sides and not flashed; the rest of §14, the row effects, is `flap`, sparkle, sparks and drum (bits 21–24). These
 four and the next image's two additions are built on the fork's side alone, on the PC (`scale` and BEATS at its commit
-`a685b2c`, the four at `2004706`), and have not been flashed; Damage's model, encoders and phone do not hold them yet,
-which is all that a section's "not built" says of them. What the glasses run and which stage is armed: `REMINDER.md`.
-The boot count stays withdrawn (§11).
+`a685b2c`, the four at `2004706`), and have not been flashed; Damage's model and encoders hold BEATS, which its phone
+does not send, and none of the others yet, which is all that a section's "not built" says of them. What the glasses run
+and which stage is armed: `REMINDER.md`. The boot count stays withdrawn (§11).
 **Only the RIGHT lens can send** (`CLAIMS.md`): every reply and notify is
 RIGHT's; the left lens's state is inferred from the same writes. CACHE_KEEP stays unarmed (the atlas skip is the
 phone's bounded one, §3). A section marked *draft* may change until its phase's test stop passes; after that it
