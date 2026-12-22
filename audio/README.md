@@ -1,12 +1,13 @@
 # `audio/` — the Python side of the Music window
 
-Two things live here, both driven from Kotlin by
-`core/src/main/kotlin/wm/damage/core/windows/music/Enrich.kt`:
+Three things live here. The first two are driven from Kotlin by
+`core/src/main/kotlin/wm/damage/core/windows/music/Enrich.kt`; the third is run by hand:
 
 | | what it does |
 |---|---|
 | `enrich/` | the music knowledge-base builder — tags, MusicBrainz, lyrics, audio features, the language-model profile, embeddings, dedupe, the transcode cache. **Adam's own code, taken over whole from G2CC** (`MUSIC.md` §1 verdict 1, §3.12, §9.5). |
 | `viz.py` | the visualizer precompute: one audio file in, one DVIZ blob out (`MUSIC.md` §3.8, §6.4). New. |
+| `align.py` | word times: one audio file and its lyric text in, JSON out — when each word is sung (`MUSIC.md` §14 D); and a trial mode that measures it over a list of tracks. Nothing calls it yet. |
 
 Everything runs against the Postgres database `g2cc` and the Qdrant collection
 `g2cc_music`. The names are history, not a dependency: Damage took the music
@@ -143,6 +144,47 @@ temp directory, runs `viz.py` the way `Enrich.kt` does, and decodes the result
 with its own reader written from the `VizData` layout — so the two encoders
 have to agree on the bytes. The Kotlin side of the bridge is
 `core/src/test/kotlin/wm/damage/core/EnrichTest.kt`.
+
+---
+
+## `align.py`
+
+```
+align.py <audio file> <lyric file> [-o OUT]     # JSON on stdout unless -o is given
+align.py --trial LIST --report FILE             # one Markdown report
+```
+
+The lyric text is known, so nothing is transcribed. A speech model says, for every 80 ms of sound, how likely each
+piece of a word is, and the best path of the text through those frames (CTC forced alignment) gives each word's start.
+The text is LRC or plain, read by the rules of `LyricsSync.parse`, with two differences that the script's own `parse`
+names. A stamped text is held to within 2 s of its own line stamps; a plain one is laid over the whole sound. The
+output's form is at the head of the file. **A word that cannot be placed has `"ms": null`** (a script the model does not
+know, no letters, a low score); no time is filled in from its neighbours. Word ends are not given.
+
+* **The model** is the word-timing model inside NVIDIA's `canary-1b-v2.nemo` (CTC, 25 European languages), read in place
+  from `~/.cache/huggingface`. The script goes offline before it loads anything and says so if the model is not there.
+* **It writes** the JSON or the trial's report. While the model loads, three small tokenizer files stand in the system's
+  temp folder, since the library reads them as files; they are removed once it is loaded. No other file is written.
+* **A damaged sound file** that ffmpeg can still read is aligned; what ffmpeg wrote about it goes to stderr with the
+  file's path. The words after the damaged place are then early by the sound that is missing.
+* **Measured** on made-up speech, on this PC's processor at 8 threads: about 12 s to load, 3.9 GB of memory at the
+  peak, 23–26 s in all for a song of 2.5 minutes. Connected speech over a backing as loud as the voice: a median of
+  41–46 ms from the true start, 79–84 % of the words within 100 ms.
+* **Not measured: singing.** A word drawn out to 2.4 times its length is marked 77–165 ms late at the median even on
+  made-up speech, and nothing made up here has harmonies or a real mix. The trial is what answers that.
+
+**The trial's list** has one JSON object a line, `{"audio": path, "lyrics": text}`. The report gives, for each track and
+for all of them, the share of words placed and how far each line's first word falls from that line's own stamp
+(median, 90th percentile, the share within 100 ms, the signed median) — once *free*, with the stamps not used, which is
+the tool's own accuracy, and once *held* to them, which is what the script gives for a stamped text. A track that fails
+is named in the report and the exit code is 1.
+
+Its test makes up its own songs with `flite` (each word spoken into a file, nothing played), about two minutes:
+
+```sh
+cd <repo>/audio
+/home/user/G2CC/audio/venv/bin/python tests/test_align.py
+```
 
 ---
 

@@ -1009,10 +1009,9 @@ class ConformanceVectorTest {
 
     /** Build C4 (`FIRMWARE.md` §8.10, `v6-rows-pic`): a vector's `"same"` key names pairs of its steps whose answers are
      *  equal — each lens's shadow and panel, at each of its feature sets — here on the model, every step run whether
-     *  filled or not (§8.5's claim is the model's as much as the C's). No repo vector carries the key until the fork fills
-     *  the v6 set; `DAMAGE_VECTOR_DIR` points the class at the inputs. Every step of a `v6-` vector is run too (an op the
-     *  runner does not know is a problem), and RIGHT's return codes and refusal record per step are printed: what the
-     *  model answers to the inputs, for the record until the C answers them. */
+     *  filled or not (§8.5's claim is the model's as much as the C's); `v6-rows-pic` and `v6-rows-place` carry the key.
+     *  `DAMAGE_VECTOR_DIR` points the class at another set's inputs. Every step of a `v6-` vector is run too (an op the
+     *  runner does not know is a problem), and RIGHT's return codes and refusal record per step are printed. */
     @Test
     fun theSameKeysStepsAnswerAlike_8_10() {
         val problems = ArrayList<String>()
