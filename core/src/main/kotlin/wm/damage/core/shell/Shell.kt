@@ -2440,6 +2440,8 @@ class Shell(
         abstract fun rowIdentity(index: Int): String?
         /** Its window is in front (a staging is made and kept current only then, P9). */
         abstract fun inFront(): Boolean
+        /** Whether [ms], ready by its books, may be on offer now. */
+        open fun mayOffer(ms: ListStaging): Boolean = true
         /** Its records' space this session. */
         abstract fun listBindRegion(st: LinkState): IntRange
         /** Its planes: the list's disparity and the band's. */
@@ -2611,6 +2613,10 @@ class Shell(
              *  compared — not offered ([windowListMatches]) until a compose has compared it, and any row or band that draws
              *  otherwise then is another list under the same key ([composeCompare]). */
             var other = false
+            /** Its screen was left (Main, the clock, another list, an adjust level) since a compose last compared it: that compose is its return's
+             *  ([returned]); until then it is not offered, painted or written. A document in its own place is not away, whatever line of it is
+             *  in view ([docHere]). Only where text rows are in force ([toFront]). */
+            var away = false
             /** A long list's rebase in hand ([rebaseStep]). */
             var rebase: Rebase? = null
         }
@@ -2698,6 +2704,7 @@ class Shell(
             parked += cur
             cur.wholeFor = null; cur.outgrownSaid.clear()
             cur.allChangedFor = null; cur.other = false                      // what comes back under the key may be another list
+            cur.away = true; cur.bind.hold(emptyList(), 0L)
             listBindPaint = null                                            // a paint in hand is the list's that leaves (its key holds no title)
             if (cur.rebase?.sent != true) cur.rebase = null
             surface.offered = null
@@ -2706,10 +2713,16 @@ class Shell(
 
         /** The list in front is the one spoken for: at a compose of a window and at each poll. One resident comes back with no
          *  write — offered at once where its records are counted (its SETs ride the act's frame, as a list kept across Main's
-         *  do), its rows painted again in idle — and the list that was in front stays beside it. */
+         *  do) and the act's compose finds its rows as they are ([returned]), its rows painted again in idle — and the list that was in
+         *  front stays beside it. */
         fun toFront() {
             if (!windowRowsInForce()) return
-            val id = windowFront()?.id ?: return
+            // a staged document with a line in view the glasses may not stage is no list in front, but its screen was not left: the phone's notch
+            // off that line composes nothing, so no compare would ever take the mark away. One parked comes back with the return itself, for the
+            // same reason: at that notch it would be a return no compose follows
+            val here = if (inFront() || stagings().none { it.docShape != null }) null else docHere()?.takeIf { d -> (parked + cur).any { it.view() == d } }
+            if (!inFront()) cur.away = here == null || cur.view() != here
+            val id = windowFront()?.id ?: here ?: return
             val mine = cur.view()
             if (mine == id) {
                 if (!cur.other) mine.title = id.title                       // the title its view has in front, kept to date (not before it was compared)
@@ -2727,11 +2740,31 @@ class Shell(
             residents.use(back); residents.returns++
             stepWindow.clear(); periodSamplesSinceChange = 0                // decisions BF: the measured steps are the list's own
             back.bind.recheckAll()
-            surface.offered = back.bind.list?.takeIf { transport.state.value.bind && back.bind.counted && back.bind.withdrawnFor == null }
+            surface.offered = back.bind.list?.takeIf { transport.state.value.bind && back.bind.ready }
             note("back — ${id.words()}: ${back.bind.staging?.bytes} B resident at ${back.bind.staging?.start}..${back.bind.staging?.end}, " +
                 (if (back.bind.counted) "nothing written" else "${back.bind.records.count { it.state == StagedRecord.State.WANTED }} of ${back.bind.records.size} record(s) still to write, the rest to be counted") +
                 (if (back.other) "; under another title: offered once compared" else "") + "; ${parked.size} list(s) beside it")
         }
+
+        /** §8.9 "A return": the compose that compared the list back in front found [rows] drawing otherwise than their records. A notch before
+         *  they are written would move the old rows, so the list is off offer until they are, and the notches are the phone's; the same
+         *  while its pans are another motion's than the one asked ([mayOffer]). Rows as they are: offered as it stands. */
+        private fun returned(ms: ListStaging, rows: List<Int>) {
+            cur.away = false
+            listBind.hold(rows, time.millis())
+            listBindReprogramPoll()                                         // pans counted while it was covered are in force from here (or the staging goes, and the hold with it)
+            val pans = ms.motion != motionInForce()
+            if (rows.isEmpty() && !pans) return
+            surface.offered = null
+            note("not offered yet — " + listOfNotNull(rows.size.takeIf { it > 0 }?.let { "$it row(s) on screen draw otherwise than their records: written first" },
+                "its pans are ${ms.motion?.words()}, ${motionInForce().words()} asked: re-made first".takeIf { pans }).joinToString("; ") + "; a notch until then is the phone's")
+            post(Msg.Pump)
+        }
+
+        /** Beyond the books ([ListBinding.ready]): not before the compose of its return; and a list not on offer is not put there inside a
+         *  run (no LIST or SET of a list staged under it: an offer standing at the act, a kept staging's, stays) nor with the pans of
+         *  another motion than the one asked. */
+        override fun mayOffer(ms: ListStaging): Boolean = !(cur.away && inFront()) && (surface.offered != null || transition == null && ms.motion == motionInForce())
 
         /** Each poll: the lists beside the one spoken for, against the registry, the session, Main's staging and the rules. */
         fun parkedPoll(st: LinkState) {
@@ -2831,7 +2864,7 @@ class Shell(
             if (stagedFor?.second != r.allChangedFor) r.allChangedFor = null
             if (stagedFor?.second != r.wholeFor) r.wholeFor = null
             r.outgrownSaid.clear()
-            r.rebase = null; r.other = false
+            r.rebase = null; r.other = false; r.away = false
             waitsFor = null
             if (behind == null) lostViews.removeAll { it.second == stagedFor?.second }        // behind Main the view stays until it is counted ([stageAgain])
             if (!windowRowsInForce()) return
@@ -2904,8 +2937,9 @@ class Shell(
             val ms = listBind.staging
             val f = (if (ms != null) stagedFront() else windowFront()) ?: return
             if (contentWindow() !== f.w) return
-            // a document's picture lines this compose sent coarse are compared by the fill's compose, which owes nothing
-            if (f.doc != null && docFillOwed) return
+            // a document's picture lines this compose sent coarse are compared by the fill's compose, which owes nothing — and which a notch
+            // before it takes away, so a return ends here: nothing held, its pans still asked
+            if (f.doc != null && docFillOwed) { if (ms != null && cur.away) returned(ms, emptyList()); return }
             val l = layout
             val rr = refusedRows?.takeIf { ms == null && it.second == f.id && it.third == l && it.first.size == f.v.rowCount() }
             val ref: Any = (if (ms != null && ms.layout == l) ms else rr?.first) ?: run { bandSeen = null; return }
@@ -2913,7 +2947,7 @@ class Shell(
             val c = f.v.model.cursor
             var retry = false
             var compared = 0
-            var differ = 0
+            val off = ArrayList<Int>()                   // the rows on screen that draw otherwise than their records
             val win = ms?.window                         // a long list's rows by their slots
             val doc = f.doc
             // a document's visible lines, each against its staged record (§8.9 "A document on text rows"); it has no band
@@ -2923,22 +2957,22 @@ class Shell(
                     val s = win?.slotOf(c + i) ?: continue
                     val same = ms.stagedRowIs(s, g, b.x, b.y + i * doc.shape.lineH) ?: continue
                     compared++
-                    if (!same) { differ++; listBind.differs(s) }
+                    if (!same) { off += s; listBind.differs(s) }
                 }
             } else if (doc == null) kit.visibleRows(l, f.v.rowCount(), c) { listRow, r ->
                 val row = if (win == null) listRow else win.slotOf(listRow) ?: return@visibleRows
                 if (ms != null) {
                     val same = ms.stagedRowIs(row, g, r.x, r.y) ?: return@visibleRows
                     compared++
-                    if (!same) { differ++; listBind.differs(row) }
+                    if (!same) { off += row; listBind.differs(row) }
                 } else if (rr!!.first[row] != rectHash(g, r.x, r.y, r.w, r.h)) retry = true
             }
             // every row compared drawing otherwise is another list under
             // the same key (the title is no part of it) — the poll drops the staging and the next is a new one with a new
-            // mark ([notKept]), not a re-stage of a row per 5 s
+            // mark ([notKept]), not every row's re-stage
             // once per view — a second time with no other view staged between, it is a live list: its rows,
             // each marked above, go one at a time and the staging and its mark are kept
-            if (ms != null && compared > 0 && differ == compared && allChanged !== ms && f.id != cur.allChangedFor) { allChanged = ms; allChangedWhat = "every row"; cur.allChangedFor = f.id; post(Msg.Pump) }
+            if (ms != null && compared > 0 && off.size == compared && allChanged !== ms && f.id != cur.allChangedFor) { allChanged = ms; allChangedWhat = "every row"; cur.allChangedFor = f.id; post(Msg.Pump) }
             // on text rows the band itself is staged, so it is compared with its picture, as the rows are
             val cs = if (win == null) c else win.slotOf(c)
             val bandIs = if (cs == null) null else ms?.stagedBandIs(cs, g, l.lens.x, l.lens.y)
@@ -2946,12 +2980,13 @@ class Shell(
             if (ms != null && cur.other) {
                 cur.other = false
                 // nothing compared (the cursor outside a long list's window) says nothing for it
-                if ((compared == 0 || differ > 0 || bandIs == false) && allChanged !== ms) {
+                if ((compared == 0 || off.isNotEmpty() || bandIs == false) && allChanged !== ms) {
                     allChanged = ms; cur.allChangedFor = f.id
-                    allChangedWhat = "$differ of $compared row(s)${if (bandIs == false) " and the band" else ""}, back under another title,"
+                    allChangedWhat = "${off.size} of $compared row(s)${if (bandIs == false) " and the band" else ""}, back under another title,"
                 }
                 post(Msg.Pump)
             }
+            if (ms != null && cur.away && inFront() && allChanged !== ms) returned(ms, if (bandIs == false) off + cs!! else off)
             if (doc != null) { bandSeen = null; return }
             if (cs == null) return
             if (bandIs != null) { if (!bandIs) listBind.differs(cs); bandSeen = null; return }
@@ -3026,16 +3061,22 @@ class Shell(
             return null
         }
 
+        /** The document the window in front shows, bound or not (a figure's frame in view, too few lines, its window's reason), as its
+         *  staging's key; null with anything else in front. */
+        private fun docHere(): WindowListView? {
+            val w = current?.takeIf { mode == Mode.WINDOW } ?: return null
+            val v = w.view() as? WindowView.DocView ?: return null
+            return WindowListView(w.id, w.levelDepth(), v.model.lines).also { it.title = w.title() }
+        }
+
         /** §7.11 "A document": a document's staging whose window stands in front at the staged level showing a document
          *  of another model, with no list in front (it is unbound: a busy pane's newer capture, another file opened on a
          *  figure) — the staged lines are no longer shown, so the staging goes rather than write on, each piece a frame
          *  may wait behind. The same model keeps it: its own lines, unbound for now (a figure's frame in view). */
         private fun docReplaced(ms: ListStaging): String? {
-            if (ms.docShape == null || mode != Mode.WINDOW) return null
-            val id = stagedFor?.takeIf { it.first === ms }?.second ?: return null
-            val w = current?.takeIf { it.id == id.window && it.levelDepth() == id.level } ?: return null
-            val v = w.view() as? WindowView.DocView ?: return null
-            return if (v.model.lines !== id.model) "${id.words()} shows a document of another model: its staging goes" else null
+            val id = stagedFor?.takeIf { ms.docShape != null && it.first === ms }?.second ?: return null
+            val here = docHere()?.takeIf { it.window == id.window && it.level == id.level } ?: return null
+            return if (here.model !== id.model) "${id.words()} shows a document of another model: its staging goes" else null
         }
 
         /** §8.9 "A document on text rows": why a document's staging gives way to a new one round its top line — its
@@ -3349,9 +3390,7 @@ class Shell(
             }
         }
         listBindReprogramPoll()
-        // LO-1 (decisions GC 2): a window's list staged under a run is offered at the first poll after its end — no LIST or
-        // SET of it inside the run; an offer standing at the act (a kept staging: its SETs ride the held frame) stays
-        val offer = if (st.bind && b.counted && b.withdrawnFor == null && !(transition != null && this === windowList && surface.offered == null)) b.list else null
+        val offer = if (st.bind && b.ready && mayOffer(ms)) b.list else null
         if (offer !== surface.offered) {
             surface.offered = offer
             if (offer != null) note("offered — $who's ${ms.rows} rows counted on the glasses: list ${offer.list} slot ${offer.slot} " +
@@ -3424,15 +3463,21 @@ class Shell(
         // behind the clock only the base staging goes — no row painted again or re-staged while the list's
         // window is not in front (P9), and no wake is asked for them: the wake's compose compares the rows' keys
         if (listBehindClock()) return false
+        // a list back in front is compared before anything of it is painted or written: under another title it may be another list
+        if (this === windowList && windowList.cur.away) return false
         if (this === windowList) windowList.rebaseStep(st, ms)?.let { return it }
         b.verifyDue(now)
         b.nextDirty()?.let { row -> return listBindRow(st, ms, row, write = false, now) }
         // a withdrawn list's strip write, in a pump after the one that withdrew it (the rules' CLEAR went between)
         // a re-stage's first piece too waits while a motion of the list may still draw (its later ones: `mayGo`)
         b.withdrawnFor?.let { row -> return if (listBindPumps > b.withdrawnAtPump && !listMotionMayDraw()) listBindRow(st, ms, row, write = true, now) else false }
-        if (!listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }
-        if (listBindReprogram(st, ms)) return true
-        listOfNotNull(b.dueInMs(now), b.verifyInMs(now)).minOrNull()?.let { wait ->
+        // another motion asked: its pans go before any further row (they wait until every row written is counted, and rows that change by
+        // themselves, each at its own pace, would leave no such moment). Below ladder stage 5 the rows go first
+        val pansFirst = ms.stage5 && b.reprogram == null && ms.motion != motionInForce()
+        if (pansFirst && listBindReprogram(st, ms)) return true
+        if (!pansFirst && !listBindBurstOpen() && !listMotionMayDraw()) b.nextOwed(now)?.let { row -> return listBindRow(st, ms, row, write = true, now) }
+        if (!pansFirst && listBindReprogram(st, ms)) return true
+        listOfNotNull(b.dueInMs(now).takeIf { !pansFirst }, b.verifyInMs(now)).minOrNull()?.let { wait ->
             if (listBindWakeAtMs <= now || now + wait < listBindWakeAtMs) { listBindWakeAtMs = now + wait; pumpAfter(wait) }
         }
         return false
@@ -3688,8 +3733,11 @@ class Shell(
     }
 
     /** What the `Scroll effect` row adds — "plays Slide" while Crush's fallback plays, "plays its height turn"
-     *  for Flip's — from the staging made for the rows in force, or before one from the link state; "" otherwise. */
-    private fun scrollPlaysWords(): String = mainList.motionInForce().let { m -> mainPlays(m).words(m.effect) }
+     *  for Flip's — from the staging made for the rows in force, or before one from the link state; where Main plays it and a
+     *  window's own list does not (from ladder stage 5, where one is bound), what those play: "apps Slide" for Crush, "apps Depth" for Flip; "" otherwise.
+     *  The value's cell holds 21 letters of the widest face at the largest font size (`ScrollEffectRowFitTest`; measured, PC): "Scramble (apps Depth)" fills it. */
+    private fun scrollPlaysWords(): String = mainList.motionInForce().let { m -> mainPlays(m).words(m.effect).ifEmpty {
+        windowsPlay(m.effect).effect.let { w -> if (w != m.effect) "apps ${w.word}" else "" } } }
 
     /** What plays on Main for [m]: the staging's pans where it was made for [m]'s effect, else what the next staging
      *  plays — on text rows (version 2) where the text-row gate is in force and [m]'s effect plays there, else from the

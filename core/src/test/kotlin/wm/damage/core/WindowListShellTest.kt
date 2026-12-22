@@ -837,7 +837,7 @@ class WindowListShellTest {
     /** The reorder case (the K1-2 spec §1 and §6, "Order: row re-stages"; decisions BC O5): two rows on screen trade places in
      *  a bound window list of the same count — row 1 below the band and row 11, shown above it by the wrap. The compose
      *  compare finds both; each is re-staged by withdrawal (its entries CLEARed, its strip segments written, the SETs again),
-     *  one per 5 s, with no new staging and the mark kept, and a notch after is local with belief equal to both lenses.
+     *  one straight after the other, with no new staging and the mark kept, and a notch after is local with belief equal to both lenses.
      *  Without the compare only the round-robin finds them: row 11 a minute after the staging. */
     @Test
     fun aReorderOnScreenIsReStagedRowByRowWithTheMarkKept_K12S3b(): Unit = virtualTest {
@@ -862,7 +862,7 @@ class WindowListShellTest {
             val took = r.vt.millis() - t0
             r.windowBound("offered again")
             val (bytes1, marks1) = r.onLoop { r.shell.windowListBinding.restagedBytes to r.shell.windowListBinding.composeMarks }
-            println("K12S3b reorder: rows 1 and 11 re-staged ${bytes1 - bytes0} B in ${took} ms of the rig's stepped clock (one per 5 s); compose marks ${marks1 - marks0}; " +
+            println("K12S3b reorder: rows 1 and 11 re-staged ${bytes1 - bytes0} B in ${took} ms of the rig's stepped clock (one after the other); compose marks ${marks1 - marks0}; " +
                 "${r.notes("liststage").filter { it.startsWith("withdrawn") || "re-staged" in it }.takeLast(4)}")
             assertTrue(marks1 - marks0 >= 2, "the compose compare marked the two rows")
             assertTrue(r.notes("liststage").count { it.startsWith("withdrawn — row 1 changed: its strip segment(s)") || it.startsWith("withdrawn — row 11 changed: its strip segment(s)") } == 2, "each withdrawn for its strip write")

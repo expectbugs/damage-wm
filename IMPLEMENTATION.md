@@ -1182,9 +1182,18 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
   · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (C2) · 5 and EFFECTS (C3; RIGHT's flags 0x7c) · 6 and the phone's
   text rows (C4; stage 5's flags) · 7 and PULSE (C4; 0xfc). Set only by `c1=N`, armed at the next session start, never above the build's top
-  stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops stages 1–3 one stage
-  and arms a stored 4..7 as 3 without lowering it. `transport/LadderRecord.kt` keeps the stage, the last stage-4
-  arming, the case-in, the hold-back and the session's cache size in the phone's files, so an install keeps them.
+  stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops a stored 1–3 one stage;
+  a reset at any time after the arming arms a stored 4..7 as 3 and leaves it stored, and a further one within
+  `HOLD_BACK_MS` of an arming under that hold-back lowers what is ARMED by one, never above what that
+  hold-back holds (`heldBackTo`, in memory, keyed by the hold-back's set time). A case-in excuses a reset only while no rung was armed after it (`lastArmedAtMs`). A stored 4..7
+  falls only by RIGHT's reset in that window with no hold-back in force (a start that ended before BIND, the case-in after
+  its last rung), by an uncaught error of the app (to 0) and by `c1=N`; without bit 10 it falls as
+  1–3 do. LEFT's end is only a sign
+  (`bindEvidence` writes "may have restarted"; `leftEnd`, in memory, waits for the start): `ladderAtStart` takes it once and
+  reads an absence where the start comes `LEFT_ABSENCE_MS` (60 s) or more after it on `elapsedMs()` — the phone's
+  `elapsedRealtime` — unless RIGHT reset; an end under a hold-back that lowers nothing is one note (`FIRMWARE.md` §6.8).
+  `transport/LadderRecord.kt` keeps the stage, the last stage-4 arming, the case-in, the hold-back and the session's
+  cache size in the phone's files, so an install keeps them.
   `MotionTransportTest` (each stage adds only its own change; stage 0 writes the awake start byte for byte),
   `BindTransportTest`, `LocalStartTest`.
 - **`tools/ladder.py state|0|4|5|6|7`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
@@ -1367,7 +1376,8 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   (`ListForm.STRIP_WINDOWS`, no press), laid downward into the space the map gives it. **Resident lists**
   (`shell/ResidentRows.kt`, `Shell.WindowListBind`): the window lists staged since the session's start stay
   between the end of Main's staging and the wheel's block; a return to one writes nothing — it is offered as it
-  stands once counted, a row changed while away written in place; a new list takes the highest gap or evicts the
+  stands once counted; where a row on screen changed while it was away, or its pans are another motion's, it is offered
+  once that row is written and the pans re-made (`WindowListBind.returned`, `ListBinding.hold`; `ListReturnShellTest`); a new list takes the highest gap or evicts the
   fewest, never the one used last and never one whose motion may still draw (`ResidentRows.place`); a stage-lane
   write that meets a list whose report said it drew waits for RIGHT's 114 body, the slot's next fire or the ack of a
   flush sent with no burst open (`ResidentRows.holds`); after a session start the lists are staged again behind Main,
@@ -1381,7 +1391,7 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   budget term) on a build reporting bit 12 (`GlassFirmwareSim.FEATURE_ROWS`); `Version2MotionTest` rebuilds every v6
   ship vector's row records through the DSL. `RowRecordsTest`, `RowsDslTest`, `RowsSimTest`, `MainTextRowsTest`,
   `MainTextRowsShellTest`, `MainFinalLayoutTest`, `WindowRowsTest`, `WindowRowsShellTest`, `ResidentRowsTest`,
-  `ResidentListsShellTest`, `ShipRowsTest` (with `ShipRowsListTest`, `ShipRowsRingTest`, `ShipRowsResidentTest`),
+  `ResidentListsShellTest`, `ListReturnShellTest`, `RowPaceShellTest`, `ShipRowsTest` (with `ShipRowsListTest`, `ShipRowsRingTest`, `ShipRowsResidentTest`),
   `--local-check`'s and `--motion-check`'s stage-6 cases, the `v6-ship-*` vectors.
 - **A window's scrolled document** (S2–S5; `FIRMWARE.md` §7.11 "A document", §8.9 "A document on text rows";
   `WindowView.DocView`, `Shell.WindowListBind`, `ListStaging`): at stage 6, where text rows are in force, a document

@@ -137,7 +137,7 @@ class SettingsWindow(
         Entry("Taps", {
             val t = get().taps
             t.word + (if (t == wm.damage.core.local.Taps.REPORT) " (default)" else "") +
-                (if (localInput().startsWith("held back")) " (no effect: local input held back, stage 3 armed)"
+                (if (localInput().startsWith("held back")) " (no effect: local input held back)"
                  else if (localInput() != "on") " (no effect: this firmware / stage)" else "")
         }, { s, d ->
             val ts = wm.damage.core.local.Taps.entries
