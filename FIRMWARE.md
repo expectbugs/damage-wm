@@ -5016,8 +5016,9 @@ old glyph alone flips through its half of the noise and its last bottom half at 
 n without `flap`** (role 2's new codes whole, role 1 nothing, no tile), so a bound list's step T is its rest picture.
 **The paint:** the half draws are `damage_glyph_draw` with a narrower row clip (its 56-B frame); the tiles and the hinge
 a leaf beside `damage_rows_box` (40 B); the flip decision beside `damage_rows_phase` (24 B) — sizes to aim at, inside
-§14.13's bound on ROWS' path. The leaf of `flap`'s half is 68 B against the 40 B aimed at (measured, the fork's PC build
-at `2004706`; not read on the glasses).
+§14.13's bound on ROWS' path. The leaf for the tiles and the hinge is 68 B against the 40 B aimed at, and the flip
+decision 48 B, with a 16-B leaf under it, against 24 B (measured, the fork's PC build at `2004706`; not read on the
+glasses).
 
 ### 14.5 Shimmer: sparkle noise (ROWS opt bit 4)
 
@@ -5264,11 +5265,11 @@ glasses, and none of `2fa8f60`, `a685b2c` and `2004706` has been flashed.
 | piece | code (modeled, I; measured, M) | context a lens | cache | paint frame (to aim at, I; measured, M) |
 |---|---|---|---|---|
 | decay | 0.3–0.6 KB | 0 (`eng_bytetab`, call-scoped) | 0 | a `noinline` leaf of `damage_motion_paint` beside the level fill, no deeper than the path through `damage_effects_paint` it sits beside |
-| `flap` | 1–1.5 KB; 1,260 B measured | 0 | 0 | the half draws in `damage_glyph_draw` (56 B), the tiles beside `damage_rows_box` (40 B; the half's leaf 68 B measured), the decision beside `damage_rows_phase` (24 B, M: `-fstack-usage`, `ANIM-AFXR.md`) |
+| `flap` | 1–1.5 KB; 1,260 B measured | 0 | 0 | the half draws in `damage_glyph_draw` (56 B), the tiles beside `damage_rows_box` (40 B; the leaf for the tiles and the hinge 68 B measured), the decision beside `damage_rows_phase` (24 B, M: `-fstack-usage`, `ANIM-AFXR.md`; the decision 48 B measured, with a 16-B leaf under it) |
 | sparkle | 0.4–0.8 KB; 1,004 B measured | 0 | 0 | a leaf ≤ 40 B; 104 B measured |
 | sparks | 0.5–1 KB; 940 B measured | 0 | 0 | a leaf ≤ 40 B; 84 B measured |
 | drum | 1.5–2 KB; 1,044 B measured | 0 | the drum record, 40 + 4n ≤ 172 B, with a list's resident records | the row-mapped writer ≤ 56 B, the entry's leaf ≤ 24 B; that leaf 36 B measured |
-| **§14** | **≈ 3.7–5.9 KB** modeled, the decay's part with it; **4,248 B** measured for bits 21–24 (the decay's part was built before them). **196,400 B of room left** below 0x007F0000, the engine's block 179,628 B (measured; 203,176 B left at `2fa8f60`, 200,648 B at `a685b2c`; §12's and §13's code already taken off) | **0** (15,876 B with §12, measured on the PC; about 20,692 B with §13's TILES and ≤ 21,028 B with LINES, modeled; 22,048 B with BEATS, §8.6, measured at `a685b2c`, and the same with bits 21–24 at `2004706`) | ≤ 172 B a list height | **ROWS' whole path on the display task's stack ≤ 1,000 B** (counted as below; 936 B measured); the display task's worst stays the stock copy's 1,916 of 2,048 B (measured; `-fstack-usage` and `tools/verify.py` step 7 decide on the candidate) |
+| **§14** | **≈ 3.7–5.9 KB** modeled, the decay's part with it; **4,248 B** measured for bits 21–24 (the decay's part was built before them). **196,400 B of room left** below 0x007F0000, the engine's block 179,628 B (measured; 203,176 B left at `2fa8f60`, 200,648 B at `a685b2c`; §12's and §13's code already taken off) | **0** (15,876 B with §12, measured on the PC at the build with §12 alone; about 20,692 B with §13's TILES and ≤ 21,028 B with LINES, modeled; 22,048 B with BEATS, §8.6, measured at `a685b2c`, and the same with bits 21–24 at `2004706`) | ≤ 172 B a list height | **ROWS' whole path on the display task's stack ≤ 1,000 B** (counted as below; 936 B measured); the display task's worst stays the stock copy's 1,916 of 2,048 B (measured; `-fstack-usage` and `tools/verify.py` step 7 decide on the candidate) |
 
 **The stack bound:** ROWS' whole path on the display task's stack is at most 1,000 B, counted over the path's five
 frames: the engine's present, the motion paint, the effects' paint, the rows' paint and the deepest leaf below it.
@@ -5278,8 +5279,9 @@ Measured on the fork's PC builds:
 - `2004706`, with bits 21–24: 176 + 248 + 120 + 288 + 104 = 936 B; the deepest leaf is sparkle's dots
   (`damage_rows_dots`). 64 B are left under the bound.
 
-The frame figures of §14.4–§14.7 and of the table above are sizes to aim at (I), not limits. Four measured leaves are
-above theirs (`flap`'s half, sparkle's dots, sparks' and the drum's entry) and stand: the path is what is bounded.
+The frame figures of §14.4–§14.7 and of the table above are sizes to aim at (I), not limits. Five measured frames are
+above theirs (`flap`'s leaf for the tiles and the hinge, its flip decision, sparkle's dots, sparks' and the drum's
+entry) and stand: the path is what is bounded.
 
 Inside `ANIM-B1-spec.md` §1's ceiling for P7–P9 (≈ 2.8–4.1 KB of it here) and `ANIM-B2-spec.md` §5's for the ROWS bits
 (+1–2 KB; its +16 B of frame is a size to aim at too). The heap's fields 8 and 28 are read before the sitting (D28).

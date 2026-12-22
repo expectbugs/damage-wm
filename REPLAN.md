@@ -175,9 +175,9 @@ resumes after the video.
    in tempo, Speaker ring), built ahead of his look at the first ones on his word of 2026-12-18: "I would build them
    now, I trust you, and if they are problematic we can still revisit them." What remains is §13's and the rest of
    §14's (`FIRMWARE.md`): TILES (bit 18: the specks behind Swarm, Dust and Hologram) is in the offline model and on the
-   fork, LINES (bit 19) on the fork alone. Built ahead next, in this order: the fork's LINES fix round (tests, tools
-   and lists), LINES in the offline model, the effects on TILES and LINES with his clips, §14's row effects. They reach
-   the glasses with the image after this one.
+   fork, LINES (bit 19) on the fork alone. The fork's side of §14's row effects is built on the PC and not flashed.
+   Built ahead next, in this order: the fork's LINES fix round (tests, tools and lists), LINES in the offline model, the
+   effects on TILES and LINES with his clips, §14's row effects. They reach the glasses with the image after this one.
 6. **The scrolled bodies, S2–S5** (Reader and Tmux; `private/build087/SCR-size.md`), all in 0.88: S2, a window's
    scrolled document bound on text rows; S3, a document's figures staged at stage 6, the coarse picture first; S4a,
    Tmux's history bound on text rows; S4b, Tmux's live pane offered as a document and bound on the glasses while the
