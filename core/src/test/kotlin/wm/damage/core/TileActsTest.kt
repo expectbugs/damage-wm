@@ -129,7 +129,7 @@ class TileActsTest {
                 assertEquals(-5, walk(half, b, TransitionRehearsal.C5F_FEATURES), "$at: the $name half without bit 18")
                 val s = half.tracks.single().segments.single()
                 assertTrue(half.tracks.single().backdrop is Motion.Backdrop.None && s.verb == Motion.TILES, at)
-                assertTrue(s.h0 == p.seed && s.opt == 0 && s.w0 == TileActs.DENSITY && s.w1 == 0 && s.lvl0 == 15 && s.lvl1 == 15, "$at: the $name half's segment")
+                assertTrue(s.h0 == p.seed && s.opt == 0 && s.w0 == 256 && s.w1 == 0 && s.lvl0 == 15 && s.lvl1 == 15, "$at: the $name half's segment")
             }
             assertEquals(0, b.out.tracks.single().segments.single().aux0, at)
             assertEquals(p.timing.outSteps, b.inn.tracks.single().segments.single().aux0, "$at: the in half's clock")

@@ -114,22 +114,19 @@ class TilePick private constructor(
             return lit
         }
 
-        /** The most specks one step draws on a lens (§13.7: a speck of level 0 is not drawn and not counted; one off the
-         *  area or over a standing tile is counted): the out half's steps τ = 1..n0, the in half's n0 + 1..n0 + n1 − 1 (its
-         *  last step copies the shadow and draws none). */
+        /** The most specks one step draws on a lens (§13.7: one off the area or over a standing tile is counted), a speck of
+         *  each age of its life: the out half's steps τ = 1..n0, the in half's n0 + 1..n0 + n1 − 1 (its last step copies the
+         *  shadow and draws none). One of level 0 is counted too, though §13.7 leaves it out: never under what is drawn. */
         private fun most(out: TilesSim.Record, inn: TilesSim.Record, g: TilesSim.Grid, seed: Int, t: Transitions.Timing, lit: Lit): Int {
             val n0 = t.outSteps; val last = n0 + t.steps - 1
             val s = TilesSim.Schedule(inn, g, seed)
-            val hi = inn.lv and 15; val lo = inn.lv shr 4
-            val oldAges = (0 until inn.life).filter { a -> (hi * (inn.life - a) + lo * a) / inn.life != 0 }
-            val newAges = (-inn.nlife until 0).filter { a -> (hi * (inn.nlife + a) - lo * a) / inn.nlife != 0 }
             val at = IntArray(last + 1)
             for (p in 0 until g.count) {
                 if (lit.old[p]) s.lift(p).toInt().let { lift ->
-                    for (a in oldAges) { val tau = lift + a; if (tau in 1..last && (if (tau <= n0) out else inn).has(TilesSim.OLD)) at[tau]++ }
+                    for (a in 0 until inn.life) { val tau = lift + a; if (tau in 1..last && (if (tau <= n0) out else inn).has(TilesSim.OLD)) at[tau]++ }
                 }
                 if (lit.new[p]) s.land(p).toInt().let { land ->
-                    for (a in newAges) { val tau = land + a; if (tau in 1..last && (if (tau <= n0) out else inn).has(TilesSim.NEW)) at[tau]++ }
+                    for (a in -inn.nlife until 0) { val tau = land + a; if (tau in 1..last && (if (tau <= n0) out else inn).has(TilesSim.NEW)) at[tau]++ }
                 }
             }
             return at.max()
