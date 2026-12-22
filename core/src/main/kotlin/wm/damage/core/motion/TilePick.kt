@@ -88,7 +88,8 @@ class TilePick private constructor(
             error("the ladder's last grid always plays")
         }
 
-        private fun walked(r: Motion.TileRecord): TilesSim.Record = TilesSim.walk(r.bytes, 0)!!
+        /** The model's reading of one of [TileActs]' records, which hold nothing of bit 19's. */
+        private fun walked(r: Motion.TileRecord): TilesSim.Record = TilesSim.walk(r.bytes, 0, lines = false, perLens = false)!!
 
         /** Which [CELL] px cells of [area] hold a pixel that is not level 0 in [g] or lie under one of [full]. */
         private fun cellsLit(g: Gray8, area: Rect, full: List<Rect> = emptyList()): BooleanArray {

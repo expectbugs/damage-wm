@@ -87,6 +87,9 @@ object DamageMsg {
     /** `FIRMWARE.md` §13.10: bit 18 TILES (verb 9: the grid, the mask, the schedule, the tile pass, the specks; on EFFECTS
      *  alone). The phone sends it only with the bit. */
     const val FEATURE_TILES = 1 shl 18
+    /** `FIRMWARE.md` §13.10: bit 19 LINES (verb 10: the line, MESH, BOLT; on EFFECTS alone), and with bit 18 TILES' streak,
+     *  overlay and bolt column. The phone sends them only with the bit. */
+    const val FEATURE_LINES = 1 shl 19
     /** `FIRMWARE.md` §14.9: bit 20, the backdrop decay (0x22, §14.2) — the Trails row's backdrop; the phone sends it only
      *  with the bit. */
     const val FEATURE_DECAY = 1 shl 20

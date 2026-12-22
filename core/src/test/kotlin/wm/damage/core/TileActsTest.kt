@@ -154,7 +154,7 @@ class TileActsTest {
                 assertTrue(kotlin.math.abs(kotlin.math.abs(i.p[k]) * it - px) <= it, "$at: P$k ${i.p[k]} over $n steps") }
             if (f.e == Effect.SWARM) { goes(3, 24); goes(5, 40) }
             if (f.e == Effect.DUST) { goes(0, 40); goes(3, 24, 2); goes(5, 96) }
-            val s = TilesSim.Schedule(TilesSim.walk(i.bytes, 0)!!, TilesSim.grid(p.area, p.tw, p.th), p.seed)
+            val s = TilesSim.Schedule(TilesSim.walk(i.bytes, 0, lines = false, perLens = false)!!, TilesSim.grid(p.area, p.tw, p.th), p.seed)
             val tiles = 0 until TilesSim.grid(p.area, p.tw, p.th).count
             assertTrue(tiles.maxOf { s.lift(it) } <= n - 1 && tiles.maxOf { s.land(it) } <= n - 1, "$at: a tile lifts or lands past step ${n - 1}")
             if (f.e == Effect.SWARM && f.landing == TilesSim.FRAGMENT)
@@ -199,7 +199,7 @@ class TileActsTest {
         fun half(prog: MotionProgram, from: ByteArray, steps: Int, tau0: Int): List<ByteArray> {
             val r = rec(prog)
             val raw = r.bytes.copyOf().also { it[28] = sb.toByte(); it[29] = (sb shr 8).toByte() }      // §13.3: sb at 28
-            val w = TilesSim.walk(raw, 0)!!; val s = TilesSim.Schedule(w, g, p.seed)
+            val w = TilesSim.walk(raw, 0, lines = false, perLens = false)!!; val s = TilesSim.Schedule(w, g, p.seed)
             var at = from
             return (1..steps).map { j ->
                 at = at.copyOf()

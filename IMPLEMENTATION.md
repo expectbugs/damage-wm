@@ -1174,7 +1174,7 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–17 and §13's bit 18 (TILES with its specks) are modeled; Melt, Wobble, Fire, Squeeze-pop, Shatter, Swarm, Dust and Hologram send their programs only
+C3, 12–13 C4); §12's bits 14–17 and §13's bits 18 (TILES with its specks) and 19 (LINES, which no program names) are modeled; Melt, Wobble, Fire, Squeeze-pop, Shatter, Swarm, Dust and Hologram send their programs only
 where the session reports their bits (`FIRMWARE.md` §12.11, §13.11; Shatter's are 14 and 17, the last three's 18; the image flashed 2026-12-20 reports bits 14–17, `0x13fdff`). C2's guards are under
 "Review hardening".
 
@@ -1440,9 +1440,16 @@ where the session reports their bits (`FIRMWARE.md` §12.11, §13.11; Shatter's 
 - **§13's TILES, modeled** (AK3a, AK3b; DamageCaps bit 18, `FIRMWARE.md` §13.3–§13.7): the model (`sim/TilesSim.kt` with
   `MotionSim`: the tile record's walk, the grid, each lens's mask — cleared at every release point and at boot — the
   schedule, the tile pass and the specks with §13.2's sine table; verb 9 on bit 18 alone, OWN only, in place; `DamageMsg.FEATURE_TILES`) and the DSL
-  (`Motion.tiles`, `Motion.TileRecord`). The streak, the overlay and the bolt column need bit 19
-  (refused 5). Swarm, Dust and Hologram (the transitions, above) name TILES, only where the session reports bit 18; the engine's
+  (`Motion.tiles`, `Motion.TileRecord`). Its streak, overlay and bolt column need bit 19 (the next entry; 5 without). Swarm, Dust and Hologram (the transitions, above) name TILES, only where the session reports bit 18; the engine's
   inputs (`v7-tiles-*`, `v7-tl-order`, `v7-tl-budget`) are filled by the fork's bit-18 host build and committed; the fuzz draws it under `--c5t`. `TilesSimTest`, `TilesSpecksTest`, `TilesDslTest`.
+- **§13's LINES, modeled** (DamageCaps bit 19, `FIRMWARE.md` §13.2, §13.5, §13.7, §13.8): the model (`sim/LinesSim.kt`: the
+  anti-aliased line with its visit budget, MESH and BOLT, their records' walk and values; verb 10 on bit 19 alone, in any
+  version-2 program, never over an in-place track; `DamageMsg.FEATURE_LINES`) and, with bit 18, TILES' streak, overlay and bolt
+  column (`sim/TilesSim.kt`); the DSL (`Motion.mesh`, `Motion.bolt`, `Motion.Mesh`, `Motion.Bolt`, `Motion.Overlay` in a
+  `TileRecord`), its renderer with both bits, the budget's terms equal in the model, the DSL and `make_vectors.py`. No program
+  names it. Its vectors (`v7-lines-*`, `v7-tiles-overlay`, `v7-tl-order-c5t`) are filled by the fork's host builds; the fuzz
+  draws it under `--c5l`.
+  `LinesSimTest`, `LinesDslTest`, `TilesLinesTest` (against `LinesOracle`, a second reading of the text).
 - **`Trails`** (DamageCaps bit 20, `FIRMWARE.md` §14.2, §14.9, §14.11; the Scroll tier's row, off by default): with
   the row on and the bit reported, a version-2 pan's level-0 tracks take the decay backdrop 0x22, so what a step
   leaves fades over the next steps; Matrix's whole-list track takes it and its rows and band none, and at depth 8 the
