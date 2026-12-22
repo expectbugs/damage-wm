@@ -1310,13 +1310,14 @@ abstract class CfwTransportBase(
      *  the reset then; null: it is LEFT's link end [leftEnd], [awayMs] before this start, and the note says that is what
      *  was read. One start drops one stage: a LEFT end due at the same time is decided with RIGHT's reset. The caller
      *  passes what it read once ([resetDueAt], [takeLeftEnd]); nothing here reads those two fields again.
-     *  With stage 4's hold-back in force over a stored 4–7, the stage armed under it goes down and the stored one stays. */
+     *  With stage 4's hold-back in force over a stored 4–7, the stage armed under it goes down, never up, and the stored one
+     *  stays. */
     private fun ladderHoldBack(resetAt: Long?, leftEnd: LeftEnd?, awayMs: Long): Int {
         val armedAt = lastArmedAtMs!!
         val was = ladderArmedStage
         val held = if (bindJudges()) record.holdBackAt else null
-        // what was armed under the hold-back was never more than its level, so one less is a step down
-        val to = if (held == null) setC1Stage { minOf(it, was - 1) } else (was - 1).also { heldBackTo = held to it }
+        // never above what the hold-back already holds: until its first start arms something, [was] is the stage armed before it
+        val to = if (held == null) setC1Stage { minOf(it, was - 1) } else minOf(heldStage(held), was - 1).also { heldBackTo = held to it }
         val why = if (resetAt != null) {
             heldBackForResetAt = resetAt
             "the glasses reset ${(resetAt - armedAt) / 1000} s after the C1 ladder armed stage $was"

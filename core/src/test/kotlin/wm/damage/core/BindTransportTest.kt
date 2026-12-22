@@ -870,38 +870,49 @@ class BindTransportTest {
 
     /** §6.8: RIGHT's reset 67 s after a held-back start lowers what is armed to stage 2 and leaves the stored 7, and is
      *  counted once. A case-in after the hold-back lifts it at the start after that one. First seen by the arming's own read,
-     *  the reset leaves the stored 7 too; that session arms nothing. */
+     *  the reset leaves the stored 7 too; that session arms nothing. Seen there in the FIRST start under the hold-back, while
+     *  the last arming is still stage 7's from before it, the reset leaves the hold-back's 3: the stage armed never goes up. */
     @Test
     fun rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8(): Unit = runBlocking {
-        for (how in listOf("at the start", "after a case-in", "in the arming")) {
+        for (how in listOf("at the start", "after a case-in", "in the arming", "in the first held-back arming")) {
             notes.clear(); Files.deleteIfExists(recordFile)
             var clock = day0
             val sim = c4()
             val t = rig(sim) { clock }
+            // op 5 goes out after the start's own decision, so the read before the arming is the first to show the reset
+            val resetsAtOp5: (Arm, ByteArray) -> ByteArray? = { _, p -> if (StartRig.damageOp(p) == DamageMsg.OP_CACHE_SIZE) sim.uptimeOffsetMs = clock; p }
+            val first = how == "in the first held-back arming"
             t.devProbe("c1", "7")
             t.start(full)
-            leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
-            assertEquals(0x2c, t.state.value.flagsInForce, "$how: held back to stage 3: ${said()}")
-            clock += 60_000L
-            if (how == "after a case-in") {
-                sim.pushCase(inCase = 1)
-                waitUntil(10_000, message = { "the case-in is kept: ${stored()}" }) { stored().caseInAt == clock }
+            if (first) {
+                assertEquals(0xfc, t.state.value.flagsInForce, "$how: stage 7 armed: ${said()}")
+                assertEquals(160 * 1024, t.state.value.cacheSize, "$how: no size rung, so stage 7 stays the last arming")
+                t.onWrite = resetsAtOp5
             }
-            clock += 7_000L
-            if (how == "in the arming")
-                t.onWrite = { _, p -> if (StartRig.damageOp(p) == DamageMsg.OP_CACHE_SIZE) sim.uptimeOffsetMs = clock; p }
-            else sim.uptimeOffsetMs = clock
-            assertTrue(t.restartSession("test: after the reset"))
-            if (how != "in the arming") clock += 20_000L
-            t.start(full)
+            leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+            if (!first) {
+                assertEquals(0x2c, t.state.value.flagsInForce, "$how: held back to stage 3: ${said()}")
+                clock += 60_000L
+                if (how == "after a case-in") {
+                    sim.pushCase(inCase = 1)
+                    waitUntil(10_000, message = { "the case-in is kept: ${stored()}" }) { stored().caseInAt == clock }
+                }
+                clock += 7_000L
+                if (how == "in the arming") t.onWrite = resetsAtOp5 else sim.uptimeOffsetMs = clock
+                assertTrue(t.restartSession("test: after the reset"))
+                if (how != "in the arming") clock += 20_000L
+                t.start(full)
+                saw("keeper", "hold-back: the glasses reset 67 s after the C1 ladder armed stage 3 — stage 2 from here")
+                if (how != "in the arming") assertEquals(0x24, t.state.value.flagsInForce, "$how: stage 2 armed: ${said()}")
+            }
             t.onWrite = null
             assertEquals(7, stored().stage, "$how: the stored stage stays 7: ${said()}")
-            saw("keeper", "hold-back: the glasses reset 67 s after the C1 ladder armed stage 3 — stage 2 from here")
-            if (how != "in the arming") assertEquals(0x24, t.state.value.flagsInForce, "$how: stage 2 armed: ${said()}")
             assertTrue(t.restartSession("test: the next session")); clock += 20_000L
             t.start(full)
             assertEquals(7, stored().stage)
-            assertEquals(if (how == "after a case-in") 0xfc else 0x24, t.state.value.flagsInForce, "$how: stage 2 still, or lifted: ${said()}")
+            assertEquals(when { first -> 0x2c; how == "after a case-in" -> 0xfc; else -> 0x24 }, t.state.value.flagsInForce,
+                "$how: stage 2 still, lifted, or never above the 3 held: ${said()}")
+            if (first) saw("keeper", "hold-back: the glasses reset 30 s after the C1 ladder armed stage 7 — stage 3 from here")
             assertEquals(1, count("keeper", "hold-back: the glasses reset"), "$how: the reset counted once: ${said()}")
             t.stop()
         }
