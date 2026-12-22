@@ -760,8 +760,9 @@ on both lenses (the meeting's row 11).
   (otherwise §10's rule decides): RIGHT's reset within `HOLD_BACK_MS` (120 s) of the last arming, or — while a rung is
   armed — a reboot-like link end of LEFT (not one the phone made) in that window after the last arming (R5 B-S1) that is
   under 60 s old at the start (60 s or more is an absence, §6.8, and drops nothing), drops one stage and keeps the rest,
-  said as a `keeper` note and a `holdback` fault with its reason. While §6.8's hold-back is in force an end of LEFT
-  drops nothing here. The start reads each end once (R6 B6-2), and one LEFT end holds back once. A reset seen only by the arming's own read drops one
+  said as a `keeper` note and a `holdback` fault with its reason. What drops is the STORED stage where 1–3 is stored, and
+  on a build without bit 10 whatever is stored; on a bit-10 build with 4–7 stored it is §6.8's. The start reads each end
+  once (R6 B6-2), and one LEFT end holds back once. A reset seen only by the arming's own read drops one
   stage, and that session arms nothing. Each start re-arms and re-stamps, so the window runs from the last
   reconnect: a link that drops twice inside two minutes costs a stage each time, down to 0, each said, and a short
   radio drop of LEFT (back within 60 s) reads like a restart — the feel session reads LEFT's end reasons before taking a drop for a lens
@@ -1692,20 +1693,34 @@ that `tools/journal_report.py` counts by cause):
   the reset.** It is lifted at the first start after a `case` note with `in case 1` received after the hold-back was
   set (the evening case-in), or failing that at the first start on a later calendar day (04:00 local), or by the
   Settings row `Local input · re-arm` on the glasses or `probe c1=4` by hand (the same act at a stored stage 4; at a stored 5 the row keeps the stage, §7.9). A reset that follows a case-in holds nothing back; a flash
-  restarts the glasses outside the case and holds stage 4 back for that day (or until the row). It costs one stage
-  (4 → 3), never more: while it is in force a further end of LEFT's link does not lower the stored stage; stages 1–3
-  keep §5.8's rule. The overnight charge does not restart the
+  restarts the glasses outside the case and holds stage 4 back for that day (or until the row). It arms
+  stage 3 and leaves the stored stage as it is; stages 1–3 keep §5.8's rule. The overnight charge does not restart the
   glasses (708 h of unbroken uptime across five nights, M): the day's first start re-arms stage 4 with no hand action.
+- **Under the hold-back a further restart lowers the stage ARMED, never the stored one.** By §5.8's window (within 120 s
+  after an arming that left stage 1–3): RIGHT's reset, or an end of LEFT's link under 60 s before the start, takes one
+  from what the last arming left — six restarts of LEFT, each 10 s after its arming, arm 3, 2, 1, 0, 0, 0 with a stored
+  7 — said as §5.8's hold-back is, with the stored stage named. The end of LEFT that SET the hold-back arms 3; RIGHT's
+  reset in the middle of an arming both sets it and takes the rung it followed. The lowered stage is the phone's memory
+  only, and belongs to this one hold-back: what lifts the hold-back ends it, and a restart of the phone's process begins
+  at 3 again. A restart weighed at the very start that would lift the hold-back is weighed first: that session arms the
+  lower stage, the next start lifts. A further end of LEFT that lowers nothing (an absence, or later than the 120 s) is
+  one `keeper` note at its start: the seconds, which of the two it was, the stage armed now, the stage stored.
+- **What still lowers a STORED 4–7** on a build with bit 10: RIGHT's reset within 120 s of an arming that left stage 1–3
+  while NO hold-back is in force — a start that ended between its first rung and BIND, the reset excused by a case-in —
+  by §5.8's rule (a stored 7 becomes 2 after ENGINE's rung); an uncaught error of the app (to 0); `probe c1=N`. An end of
+  LEFT's link never does. On a build without bit 10, §5.8's rule as it stands.
 - **An absence is not a restart.** LEFT cannot report its uptime, so its link's end says only that the lens MAY have
   restarted: the note at the end says so (the hold-back is written then, so a restart of the phone's process does not
   lose it), and the next start decides. A start 60 s or more after the end, with no reset of RIGHT, lifts it and arms the
   stored stage; under 60 s it holds back. One `keeper` note says which, with the seconds. The 60 s (`LEFT_ABSENCE_MS`)
   stands between two figures from the glass: a restarted lens in reach was back in about 9 s (`CLAIMS.md`, September's
-  link ends; 35–38 s where the first try failed), and four absences out of the phone's reach on 2026-12-20 and 12-21 took
+  link ends: 8.2–15.3 s; two at 35–38 s, where the first try failed), and four absences out of the phone's reach on 2026-12-20 and 12-21 took
   180 s to 19 min from the end to the start. They are counted on a clock that no wall-clock step moves and that runs on
   while the phone sleeps, from the FIRST end since a start last weighed one. RIGHT's reset is certain: it holds back
-  however long the absence was. Two limits: a drop of LEFT under 60 s still reads as a restart; a real restart of LEFT
-  alone whose start comes 60 s later or more is armed again, and is held back only when it comes again within reach.
+  however long the absence was. Three limits: a drop of LEFT under 60 s still reads as a restart; a real restart of LEFT
+  alone whose start comes 60 s later or more is armed again, and is held back only when it comes again within reach; and a
+  fault that restarts LEFT alone at every start BEFORE BIND goes out, with a case-in after the last BIND arming, is never
+  held back, since the case-in excuses each end (none on record; the way back is `probe c1=0`, `tools/ladder.py 0`).
   Where the phone's process ended during the absence, the hold-back stands until one of its lifts.
 
 ### 6.9 What waits on C1's measured numbers
@@ -1923,7 +1938,7 @@ case-in (the journal; the calendar fallback covers a miss) · COMMIT CRCs equal 
 | phone: the table repair (§6.7): the objects owed a re-send; per bound list, whether a scroll 115 was handled since the last SETTLE sent | the owed objects at the batch that carries them; the per-list mark at each SETTLE sent; all at a session start | a re-send that does not land: the next evidence re-sends again; refused: P1's paths | list (the scroll entries), entry (SET, CLEAR); a stale LIST is the riding LIST's (P9); a scroll's fields 10–14 are evidence only on outcome drew (a fire refused 19 is none, C3 X3M0) | the reader thread hands the evidence over in order (P2); the shell's loop composes the re-sends after the batch's drawing subs and skips one whose object the batch already carries | once per 115 or unreported stock message | P1's re-sends (the refusal record naming 27 or a batch dropped whole, the refused flush); the cover's CLEAR and the return's SET; P3's and the tap rule's tests, which name the evidence |
 | phone: the refusal records' gate (§6.7 P1, decisions BS.3): each message carrying a mode 26 with a sub-message after it, over the last two read spans and at least 4 s after it was written (A1); one latch against a standing refusal, for records naming 26 and 27 | each session start, with the record's baseline; a message leaves the span at the first RIGHT record that finds two reads and 4 s passed since it was written; the latch clears at a read with the record unchanged | nothing waits; a repair that does not land takes P1's paths, and a new refusal at the next read meets the latch; the rules repair nothing at a read whose flags show BIND gone (A3) | the read count and the transport's clock; the record's (mode, reason, sequence) for "new" | written by the image writer, read by the notify thread, one lock; RIGHT's record only (LEFT cannot report) | once per record | P1's repair for 27 and its batch-14 re-send (not under the latch); B-S2's keyframe; the refused flush's re-send |
 | phone: batch order (26/27 after the drawing subs; a LIST before its slot's answer, D0) | — | a refused sub loses the present only | — | both lenses alike | — | every flush carrying COMMIT, DISCARD, SETTLE, SET, CLEAR or LIST; the LIST with shift 0 before every answer naming a list (LIST-RING on a ring list, §7.11) |
-| phone: the persisted stage, `Taps`, the last stage-4 arming, the last case-in, the hold-back | never by a restart of the process; the hold-back at its lifting | the record is written before the rung's first byte (R2 B-M1) | the restart reads: RIGHT's uptime, LEFT's end reasons and the time from that end to the start (60 s or more: an absence) | the transport | each end read once (R6 B6-2) | C1's stages 1–3 |
+| phone: the persisted stage, `Taps`, the last stage-4 arming, the last case-in, the hold-back; in memory, the stage armed under it | never by a restart of the process (the stage under it: then 3 again); the hold-back at its lifting, the stage under it with it | the record is written before the rung's first byte (R2 B-M1) | the restart reads: RIGHT's uptime, LEFT's end reasons and the time from that end to the start (60 s or more: an absence) | the transport | each end read once (R6 B6-2) | C1's stages 1–3 |
 | phone: unknown bound areas (P10); the batch's diff taken with COMMIT's END applied | the SETTLE that ends the burst | — | slot | mirror lock (C1's) | — | C1's unknown drawing areas; the per-slot answer's "no drawing sub meets the areas" |
 
 ### 6.12 Not in this contract
@@ -5511,4 +5526,5 @@ phone's keeper applies the hold-back rule before re-arming.
   and life from n; the values in §7.2's order; the open points ruled (§12.16, §13.16 and §14.14 list what is not built).
 - 2026-12-21 — §6.8 and §5.8 (phone rules): an absence is not a restart — an end of LEFT's link 60 s old or more at the
   start, with no reset of RIGHT, holds nothing back; the note at the end says "may have restarted" and the start gives the
-  verdict; an end of LEFT while a hold-back is in force does not lower the stored stage (KPR-2).
+  verdict; an end of LEFT never lowers a stored 4–7 on a build with bit 10; under a hold-back a further restart, RIGHT's
+  reset included, lowers the stage armed and not the stored one (KPR-2).
