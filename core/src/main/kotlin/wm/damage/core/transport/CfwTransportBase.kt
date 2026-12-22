@@ -1288,6 +1288,8 @@ abstract class CfwTransportBase(
             record.holdBackAt.let { it == null || it != heldBackTo?.first })) return false
         if (end.atMs < armedAt || end.atMs - armedAt >= HOLD_BACK_MS) return false
         if (awayMs < LEFT_ABSENCE_MS) return true
+        // under a hold-back [bindStageAtStart] says it, with the stage armed
+        if (record.stage >= BIND_STAGE && hasBind(damageCaps)) return false
         emitNote("keeper", "LEFT's link ended as a restart of that lens would (${end.reason}) ${(end.atMs - armedAt) / 1000} s after " +
             "the C1 ladder armed stage $ladderArmedStage; ${absenceSays(awayMs)} — nothing is held back")
         return false
@@ -1366,8 +1368,9 @@ abstract class CfwTransportBase(
     /** Stage 4 or 5 at a start: lifted first — where LEFT's link end [end], [awayMs] before this start, set it and proves an
      *  absence ([LEFT_ABSENCE_MS] or more), by a case-in received after the hold-back was set (the evening case-in),
      *  or at the first start on a later calendar day (04:00 local) — then, while one is in force, held back to stage 3,
-     *  said once as a `keeper` note and a `holdback` fault naming the stage the session arms and what is held back. Any
-     *  other stage, or a build without bit 10, passes as it is. */
+     *  said once as a `keeper` note and a `holdback` fault naming the stage the session arms and what is held back; a
+     *  further [end] that lowers nothing is one note at its start. Any other stage, or a build without bit 10, passes as it
+     *  is. */
     private fun bindStageAtStart(stage: Int, caps: DamageMsg.Caps, end: LeftEnd?, awayMs: Long): Int {
         if (stage < BIND_STAGE || !hasBind(caps)) return stage
         val r = record
@@ -1395,6 +1398,10 @@ abstract class CfwTransportBase(
                 "this session arms stage 3; Settings · Local input re-arms stage $top (or probe c1=$stage)"
             emitNote("keeper", text)
             emitFault("holdback", text)
+        } else if (end != null) {
+            emitNote("keeper", "LEFT's link ended as a restart of that lens would (${end.reason}), " +
+                (if (awayMs >= LEFT_ABSENCE_MS) absenceSays(awayMs) else restartSays(awayMs)) + "; the hold-back set at ${hhmm(at)} stands: " +
+                "this session arms stage ${heldStage(at)}, and stage $stage stays stored")
         }
         // `FIRMWARE.md` §7.9: a held-back stage 4 or 5 arms stage 3 — on a bit-11 build stage 4
         // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left
@@ -4927,8 +4934,9 @@ abstract class CfwTransportBase(
         /** `FORK.md` §3.2: a reset this soon after an arming disarms the feature until asked again. A placeholder, not measured; Adam's to set. */
         private const val HOLD_BACK_MS = 120_000L
         /** `FIRMWARE.md` §6.8: a start this long or longer after LEFT's link ended reads an absence, an earlier one a restart
-         *  of that lens. Measured on glass: a restarted lens in reach was back in about 9 s; four absences out of the
-         *  phone's reach lasted 180 s to 19 min, from the end to the start. */
+         *  of that lens. Measured on glass: a restarted lens in reach was back in about 9 s; of September's 14 link ends in
+         *  reach (`CLAIMS.md`) the display was back in 8.2–15.3 s, and twice in 35–38 s, where the first restart failed on the
+         *  other lens; four absences out of the phone's reach lasted 180 s to 19 min, from the end to the start. */
         private const val LEFT_ABSENCE_MS = 60_000L
         /** The cache writes refused 14 in a row that are said, once a session. */
         private const val CACHE_BUSY_RUN = 3

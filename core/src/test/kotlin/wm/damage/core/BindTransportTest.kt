@@ -791,7 +791,8 @@ class BindTransportTest {
     /** §6.8, "one stage, never more": held back to stage 3, LEFT's link ends again 67 s after the start that armed it —
      *  inside stages 1–3's 120 s window — and the stored stage stays 7. A further end that turns out an absence does not
      *  lift the hold-back an earlier start decided on, and lowers nothing; nor does a restart 200 s after the arming; the
-     *  one inside the window lowers what is armed to stage 2. */
+     *  one inside the window lowers what is armed to stage 2. Each is said in one `keeper` note at its start: the seconds,
+     *  a restart or an absence, the stage armed now and the stored one. */
     @Test
     fun aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8(): Unit = runBlocking {
         var clock = day0
@@ -806,6 +807,7 @@ class BindTransportTest {
         t.start(full)
         assertEquals(0x2c, t.state.value.flagsInForce, "held back to stage 3: ${said()}")
         val heldAt = assertNotNull(stored().holdBackAt)
+        var notesOfEnds = 0
         for ((afterMs, awayMs, flags) in listOf(Triple(67_000L, 180_000L, 0x2c), Triple(200_000L, 15_000L, 0x2c), Triple(67_000L, 15_000L, 0x24))) {
             clock += afterMs
             t.endLink(leftTimeout)
@@ -814,6 +816,18 @@ class BindTransportTest {
             assertEquals(7, stored().stage, "$awayMs ms away: the stored stage stays 7: ${said()}")
             assertEquals(heldAt, stored().holdBackAt, "the hold-back in force stands")
             assertEquals(flags, t.state.value.flagsInForce, "$afterMs ms after the arming, $awayMs ms away: ${said()}")
+            val says = when {
+                awayMs >= 60_000L -> "${awayMs / 1000} s from LEFT's link end to this start (60 s or more): an absence, not a restart; the hold-back set " +
+                    "at 15:00 stands: this session arms stage 3, and stage 7 stays stored"
+                flags == 0x2c -> "15 s before this start (under 60 s: read as a restart); the hold-back set at 15:00 stands: this session arms " +
+                    "stage 3, and stage 7 stays stored"
+                else -> "67 s after the C1 ladder armed stage 3, 15 s before this start (under 60 s: read as a restart) — "
+            }
+            saw("keeper", says)
+            delay(300)
+            assertEquals(1, count("keeper", says), "said once: ${said()}")
+            assertEquals(notesOfEnds + 1, count("keeper", "LEFT's link ended as a restart of that lens would"), "one note for one end: ${said()}")
+            notesOfEnds++
         }
         t.stop()
         assertEquals(1, count("keeper", "hold-back: LEFT's link ended"), "one end lowered what is armed: ${said()}")
