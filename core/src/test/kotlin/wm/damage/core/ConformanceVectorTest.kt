@@ -1287,7 +1287,7 @@ class ConformanceVectorTest {
                 .associateWith { "ROWS' scale is refused 5 on a build without bit 25 (§8.7)" }
         /** The files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x13fdff, its filter off), by design; TILES' and LINES' names inferred, not run at that build
-         *  (verb 9 is 5 without bit 18, verb 10 without bit 19, §13.10). */
+         *  (verb 9 is 5 without bit 18, verb 10 without bit 19, §13.10); so are ROWS' scale's (opt bit 0 is 5 without bit 25). */
         val KEEP_WITHOUT_C5F = KEEP_WITHOUT_C5D.filterValues { !it.startsWith("model 3 is refused") } +
             ("v7-order-fall-c5d" to "it sends model 3 as a refused value, which bit 17 defines (§12.10)")
         /** The capability token Warp's out half is built with (TransitionsTest's). */
