@@ -34,7 +34,7 @@ class TransitionsTest {
             Transitions.effectsOf(Transitions.Tier.LOCK).flatMap { listOf(Triple(Transitions.Tier.LOCK, it, false), Triple(Transitions.Tier.LOCK, it, true)) }
     /** The plays whose programs are paths (C3 DM-T: Encode and Matrix draw from the atlas and have rows of their own below).
      *  Stage A1: the Batman and CRT with them (their builders are their own; the Batman's emblem at [EMBLEM_AT4]). */
-    private val pathPlays = plays.filter { !it.second.glyphs }
+    private val pathPlays = plays.filter { !it.second.glyphs && !it.second.tiles }
 
     /** Stage A1: where these tests' model holds the Batman's emblem (the shell's block is below its slots; any free place
      *  serves the model) — written by [program] beside every program's records. */
@@ -74,9 +74,11 @@ class TransitionsTest {
     }
 
     /** The rehearsal's plan at the word the effect's build reports: its default (C3's, or 0x11fdff for bits 14–16), and
-     *  for Shatter the fall's word beside them (0x13fdff, bit 17), which its rehearsal names. */
+     *  for Shatter the fall's word beside them (0x13fdff, bit 17), which its rehearsal names. A TILES effect's plan is
+     *  counted over the two screens at the same length and frames ([TileActsTest] pins its halves). */
     private fun plan(e: Transitions.Effect, rev: Boolean, h: Int, timing: Transitions.Timing, batches: Int, lateBy: Int = -1) =
-        TransitionRehearsal.Plan(e, rev, h, timing, batches = batches, lateBy = lateBy).let {
+        if (e.tiles) TransitionRehearsal.tilePlan(e, rev, h, 450, 10, oldScreen(), newScreen(), batches, lateBy)
+        else TransitionRehearsal.Plan(e, rev, h, timing, batches = batches, lateBy = lateBy).let {
             if (e.needs and DamageMsg.FEATURE_FALL != 0) it.copy(features = TransitionRehearsal.C5F_FEATURES) else it }
 
     /** "A window not ready holds the out half's last pose" (`MOTION.md` §7): the PLAY-AFTER two periods after the out
@@ -154,7 +156,7 @@ class TransitionsTest {
         val pairs = (Transitions.effectsOf(Transitions.Tier.SELECT).map { Transitions.Tier.SELECT to it } + Transitions.effectsOf(Transitions.Tier.LOCK).map { Transitions.Tier.LOCK to it })
             .filter { !it.second.glyphs }                 // C3 DM-T: Encode's and Matrix's reversal has its own row
             .filter { it.second != Transitions.Effect.CRT }   // stage A1: CRT plays its own pair both ways (the dot is not a reversal)
-            .filter { !it.second.forwardOnly }                // §12.11: Melt, Wobble and Fire play their forward form (pinned below)
+            .filter { !it.second.sharesFrames }               // §12.11, §13.12: no reversal in time (pinned below and in TileActsTest)
         val failures = ArrayList<String>()
         for ((tier, e) in pairs) {
             val fwd = buildT(e, false, area, timing, 1024, 2048)
@@ -959,7 +961,7 @@ class TransitionsTest {
                     off += "$what, $len ms / ${if (f == 0) "Auto" else "$f"}: ${t.outSteps} + ${t.steps} × ${t.period} plays ${t.wholeMs} ms"
             }
             check("the setting's timing", Transitions.timing(len, f))
-            for (e in Transitions.Effect.entries.filter { it !in fitted }) for (h in listOf(288, 352, 416, 480))
+            for (e in Transitions.Effect.entries.filter { it !in fitted && !it.tiles }) for (h in listOf(288, 352, 416, 480))
                 check("${e.label} at $h", Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h)))
             for (h in listOf(288, 352, 416, 480)) {
                 val area = Rect(0, 0, Geometry.PANEL_W, h)
@@ -1268,7 +1270,7 @@ class TransitionsTest {
         }
         println("AK1b-2 halves at 450 ms, Auto:\n$table")
         // the seven, the Batman and CRT keep their timing (one figure a half)
-        for (e in Transitions.Effect.entries.filter { !it.forwardOnly }) for (f in listOf(0, 10)) t(e, 450, f, 352).let { assertEquals(it.steps, it.outSteps, "${e.label}") }
+        for (e in Transitions.Effect.entries.filter { !it.sharesFrames }) for (f in listOf(0, 10)) t(e, 450, f, 352).let { assertEquals(it.steps, it.outSteps, "${e.label}") }
     }
 
     /** The run's two ends read each half's own steps: the out half's end its T₀ periods from the out PLAY's ack, the

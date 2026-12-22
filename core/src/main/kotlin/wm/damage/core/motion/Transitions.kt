@@ -53,24 +53,33 @@ object Transitions {
         MELT("melt", "Melt", DamageMsg.FEATURE_FLOW), WOBBLE("wobble", "Wobble", DamageMsg.FEATURE_FLOW),
         FIRE("fire", "Fire", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_BURN),
         SQUEEZEPOP("squeezepop", "Squeeze-pop", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_SQUEEZE),
-        SHATTER("shatter", "Shatter", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_FALL);
+        SHATTER("shatter", "Shatter", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_FALL),
+        /** `FIRMWARE.md` §13.12's, on the bit-18 engine ([TileActs]): the screen leaves as small tiles — a flock that lands
+         *  as the new one, dust blown off to one side, tiles that twinkle over from one screen to the other. */
+        SWARM("swarm", "Swarm", DamageMsg.FEATURE_TILES), DUST("dust", "Dust", DamageMsg.FEATURE_TILES),
+        HOLOGRAM("hologram", "Hologram", DamageMsg.FEATURE_TILES);
         val glyphs: Boolean get() = this == ENCODE || this == MATRIX
         /** Draws from the resident emblem block ([CfwModes.EMBLEM_BLOCK]: the Batman its emblem, Squeeze-pop its
          *  pop-burst) — the shell leaves it out of an act's pick until the block's write is counted. */
         val resident: Boolean get() = this == BATMAN || this == SQUEEZEPOP
-        /** A §12 effect: Back and leaving the silent clock play its forward form (§12.11), and its halves take their own
-         *  steps ([Timing.outSteps]). */
-        val forwardOnly: Boolean get() = needs != 0
+        /** Drawn on TILES (§13): its grid, steps and speck count come from the two pictures ([TilePick]). */
+        val tiles: Boolean get() = needs and DamageMsg.FEATURE_TILES != 0
+        /** Its two halves take their own share of the act's frames ([halves], [Timing.outSteps]): §12's and §13's. */
+        val sharesFrames: Boolean get() = needs != 0
+        /** Back and leaving the silent clock play its forward form (§12.11, §13.12) — all of those but Dust, whose wind
+         *  blows from the other side. */
+        val forwardOnly: Boolean get() = needs != 0 && this != DUST
         companion object { fun of(id: String): Effect? = entries.firstOrNull { it.id == id } }
     }
 
     /** The effects each tier offers, in its rows' order — `MOTION.md` §7's (Close/Back: Select's, each reversed in time
-     *  except the §12 effects, which play forward ([Effect.forwardOnly])). */
+     *  except those that play forward ([Effect.forwardOnly])). */
     fun effectsOf(tier: Tier): List<Effect> = when (tier) {
         Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE,
-            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP, Effect.SHATTER)
+            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP, Effect.SHATTER,
+            Effect.SWARM, Effect.DUST, Effect.HOLOGRAM)
         Tier.LOCK -> listOf(Effect.FADE, Effect.BUILD, Effect.MATRIX, Effect.ENCODE, Effect.GLITCH, Effect.EXPLODE, Effect.BATMAN, Effect.CRT,
-            Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP, Effect.SHATTER)
+            Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP, Effect.SHATTER, Effect.SWARM, Effect.DUST, Effect.HOLOGRAM)
     }
 
     /** §12.11's offer gate: [effect] is offered on a session whose DamageCaps [features] hold every bit it needs. */
@@ -87,7 +96,7 @@ object Transitions {
      *  45 ms, the measured step of the scroll pans — `MOTION.md` §7's "450 ms at 10 frames"). Each half is half the length;
      *  an in-place or `new` step costs ≈ 1–3 ms (§7.12, I), so the period is set by the length and frames. */
     data class Timing(val steps: Int, val period: Int,
-                      /** The out half's steps where they differ from the in half's [steps] (the §12 effects' share,
+                      /** The out half's steps where they differ from the in half's [steps] (the share of [Effect.sharesFrames],
                        *  [timingFor]); every other effect plays [steps] in both halves. */
                       val outSteps: Int = steps) {
         /** The act's nominal length in ms: both halves' steps at P ticks (a tick is 1/1024 s). */
@@ -137,7 +146,7 @@ object Transitions {
      * frames at 450 ms; an explicit `Frames` plays as [timing] gives it, as for every effect. Every other effect: [timing].
      */
     fun timingFor(effect: Effect, lengthMs: Int, frames: Int, area: Rect, cells: Int = 0): Timing {
-        if (effect.forwardOnly) return halves(effect, lengthMs, frames, area)
+        if (effect.sharesFrames) return halves(effect, lengthMs, frames, stepMs(effect, area))
         val base = timing(lengthMs, frames)
         // `Auto`'s lift for the effects he has seen ([OWN_FIT_UNDER_AUTO]), the Batman and CRT
         val auto = frames <= 0 && (effect in OWN_FIT_UNDER_AUTO || effect == Effect.BATMAN || effect == Effect.CRT)
@@ -174,11 +183,11 @@ object Transitions {
      * at 450 ms at 352 — his bar is 19 frames); an explicit `Frames` value is honoured, giving only where the period would
      * pass 128 ticks or fall under the fit. The out half takes the effect's [outShare] of them (§12.12's at 450 ms and
      * 352, the same fraction at every other length and height: modeled), each half at least [LEAST_STEPS]; the period is
-     * the whole tick that fills the length with them, never under the fit.
+     * the whole tick that fills the length with them, never under the fit. [ms] is the step's time: [stepMs]'s, or a TILES
+     * effect's from its count ([TilePick]).
      */
-    private fun halves(e: Effect, lengthMs: Int, frames: Int, area: Rect): Timing {
+    internal fun halves(e: Effect, lengthMs: Int, frames: Int, ms: Double): Timing {
         val ticks = lengthMs * 1.024
-        val ms = stepMs(e, area)
         val fit = maxOf(CfwModes.MOTION_PERIODS.first, Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt()).coerceAtMost(CfwModes.MOTION_PERIODS.last)
         val held = Math.floor(ticks / fit).toInt()
         val fewest = Math.ceil(ticks / CfwModes.MOTION_PERIODS.last).toInt()
@@ -188,15 +197,17 @@ object Transitions {
     }
 
     /** A §12 effect's step (ms) over [area] on the phone's fit form, modeled: its figures at 640 × 352 and 640 × 480,
-     *  carried to the area linearly through both. */
+     *  carried to the area linearly through both. A TILES effect's follows its pictures ([TilePick]), so it has none here. */
     fun stepMs(e: Effect, area: Rect): Double {
+        if (e.tiles) throw LintError("${e.label}'s step is counted from its two pictures (TilePick)")
         val (at352, at480) = when (e) { Effect.FIRE -> FIRE_STEP_MS; Effect.SQUEEZEPOP -> SQUEEZE_STEP_MS; Effect.SHATTER -> SHATTER_STEP_MS; else -> FLOW_STEP_MS }
         return at352 + (at480 - at352) * (area.w.toDouble() * area.h - PX_352) / (PX_480 - PX_352)
     }
 
     /** §12.12's out half's share of the frames at 450 ms and 352 (Melt 7 of 28, Wobble 6 of 28, Fire 7 of 28,
-     *  Squeeze-pop 8 of 28, Shatter 6 of 28). */
-    fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28; else -> 7.0 / 28 }
+     *  Squeeze-pop 8 of 28, Shatter 6 of 28), and §13.12's (Swarm and Hologram 9 of 28, Dust 8 of 28). */
+    fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE, Effect.SHATTER -> 6.0 / 28; Effect.SQUEEZEPOP -> 8.0 / 28
+        Effect.SWARM, Effect.HOLOGRAM -> 9.0 / 28; Effect.DUST -> 8.0 / 28; else -> 7.0 / 28 }
     /** The fewest steps a §12 half plays (modeled: under `Auto` it never binds; at `Frames` 4 it gives 2 + 2). */
     const val LEAST_STEPS = 2
     /** The step (ms) at 640 × 352 and 640 × 480 on the phone's fit form, modeled (`ANIM-B1-spec.md` §2.1, §2.4). */
@@ -269,7 +280,8 @@ object Transitions {
             // its out half Explode's; its in half the pieces arriving one after another
             Effect.BUILD -> Path(spread = SPREAD, level = 0, ease = EaseKind.OUT) to Path(spread = SPREAD, level = 0, stagger = true)
             Effect.ENCODE, Effect.MATRIX -> throw LintError("${e.label} is not a path (C3 DM-T: [build] draws it from the atlas)")
-            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP, Effect.SHATTER -> throw LintError("${e.label} is not a path ([build] has a builder of its own for it)")
+            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE, Effect.SQUEEZEPOP, Effect.SHATTER,
+            Effect.SWARM, Effect.DUST, Effect.HOLOGRAM -> throw LintError("${e.label} is not a path ([build] has a builder of its own for it)")
         }
     }
 
@@ -280,7 +292,9 @@ object Transitions {
                                      /** Encode: the out half's cell lists (written with the records) and the in half's (above the
                                       *  out lists: with the records when the three fit one compressed message, else after the
                                       *  out PLAY, where they meet no range the out half reads). */
-                                     val outLists: Write? = null, val inLists: Write? = null) {
+                                     val outLists: Write? = null, val inLists: Write? = null,
+                                     /** A TILES effect's pick: its grid, count and `sb`. */
+                                     val tiles: TilePick? = null) {
         /** The out half's and the in half's C (§7.12, u) and the sum the PLAY-AFTER is judged by (the in half waits on
          *  the out half: the larger). Each worked out once a plan, at its first read, and kept —
          *  the share check, the PLAY, the PLAY-AFTER and the `owed:` line read these. */
@@ -290,7 +304,8 @@ object Transitions {
             (if (timing.outSteps == timing.steps) "${timing.steps} steps a half" else "${timing.outSteps} + ${timing.steps} steps (out + in)") + " at P ${timing.period}, " +
             "records ${blob.size} B at off4 $at4 (out ${out.bytes.size} B, in ${inn.bytes.size} B), C out ${outCost} / in ${inCost} u" +
             (outLists?.let { o -> ", cell lists ${o.bytes.size} B at off4 ${o.at4} (out) and ${inLists?.bytes?.size} B at off4 ${inLists?.at4} (in)" } ?: "") +
-            (if (effect.glyphs) ", glyph walk ${maxOf(out.walkBytes(), inn.walkBytes())} B" else "")
+            (if (effect.glyphs) ", glyph walk ${maxOf(out.walkBytes(), inn.walkBytes())} B" else "") +
+            (tiles?.let { ", ${it.describe()}, ${maxOf(outCost, inCost) * 100 / Motion.BUDGET_CAP} % of the step budget" } ?: "")
         /** The bytes Encode's lists take in the stage reserve, both halves' (null: none — every other
          *  effect, or an Encode whose screens hold no cell). */
         val listsRange: IntRange? get() = listOfNotNull(outLists, inLists).takeIf { it.isNotEmpty() }
@@ -310,11 +325,18 @@ object Transitions {
      * (the shell's) —
      * and Matrix's rain grid sits at it in both halves; [depth] stays Global `Depth`, which only the Depth effect reads.
      * [start]: the rain's out-half travel (the built one unless a comparison names another). [emblem]: the record a
-     * resident effect draws from the emblem block — the Batman's emblem, Squeeze-pop's pop-burst.
+     * resident effect draws from the emblem block — the Batman's emblem, Squeeze-pop's pop-burst. [tiles]: the pick a
+     * TILES effect plays, made over this act's pictures — its seed and timing are the programs'.
      */
     fun build(effects: Motion.Effects, effect: Effect, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int,
               depth: Int = 8, seed: Int = 0x5EED, glyphs: Glyphs? = null, plane: Int = depth, start: RainStart = RAIN_START,
-              emblem: Motion.Source.Record? = null): Built {
+              emblem: Motion.Source.Record? = null, tiles: TilePick? = null): Built {
+        if (effect.tiles) {
+            val pick = tiles ?: throw LintError("${effect.label}: its two pictures were not counted")
+            if (pick.effect != effect || pick.reversed != reversed || pick.area != area || pick.timing != timing)
+                throw LintError("${effect.label}: the pick is another act's (${pick.effect.label} over ${pick.area})")
+            return TileActs.build(effects, pick, at4, room)
+        }
         if (effect == Effect.BATMAN) return batman(effects, reversed, area, timing, at4, room, plane,
             emblem ?: throw LintError("The Batman: the emblem block is not on the glasses"))
         if (effect == Effect.CRT) return crt(effects, reversed, area, timing, at4, room, plane)
@@ -975,7 +997,7 @@ object Transitions {
     }
 
     /** The slot's bytes from [at4] to [end4]: every record of [out] and [inn] there (a record elsewhere is a list's). */
-    private fun blobOf(at4: Int, end4: Int, room: Int, out: MotionProgram, inn: MotionProgram): ByteArray {
+    internal fun blobOf(at4: Int, end4: Int, room: Int, out: MotionProgram, inn: MotionProgram): ByteArray {
         val size = (end4 - at4) * 4
         if (size > room) throw LintError("the transition's records are $size B, past the $room B their slot holds")
         val blob = ByteArray(size)
@@ -990,7 +1012,7 @@ object Transitions {
     fun rainCols(area: Rect): Int = ((area.w + RAIN_CW - 1) / RAIN_CW).coerceIn(1, 128)
 
     /** [build]'s refusal of one half, said with its name ("the out half: …"), so the journal says which half it was. */
-    private fun <T> half(name: String, f: () -> T): T =
+    internal fun <T> half(name: String, f: () -> T): T =
         try { f() } catch (e: LintError) { throw LintError("the $name half: ${e.message}") }
 
     /** The out half: one in-place track over [area] (backdrop none, its first and only track, §7.2). */
@@ -1041,7 +1063,7 @@ object Transitions {
     /** A staggered in half delays each piece by up to about a third of its steps (n' = n − stagger ≥ 1, §7.4). */
     private fun stagger(n: Int): Int = (n / 3).coerceAtMost(n - 1)
 
-    private fun words(bytes: Int) = (bytes + 3) / 4
+    internal fun words(bytes: Int) = (bytes + 3) / 4
 
     /** The Batman's emblem: drawn from this width (the least that covers every step pair on the firmware's maps,
      *  `private/build087/work-ana87/contain24.py`) to this one at the peak (the logo across the screen), coming
@@ -1071,6 +1093,6 @@ object Transitions {
      *  one character while the light runs down its column). */
     const val RAIN_TAIL_LVL = 3
     const val RAIN_FLICKER = 255
-    /** The DM spec §3: an Encode or Matrix half takes at most this share of the step budget's cap. */
+    /** The DM spec §3: an Encode, Matrix or TILES half takes at most this share of the step budget's cap. */
     const val SHARE_MAX_PERCENT = 80L
 }

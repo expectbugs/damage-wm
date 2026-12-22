@@ -1276,7 +1276,8 @@ class ConformanceVectorTest {
                 .associateWith { "model 3 is refused 5 on a build without bit 17, which 0x11fdff lacks (§12.10)" } +
             (listOf("v7-tiles-grid", "v7-tiles-record", "v7-tiles-mask", "v7-tiles-sched", "v7-tiles-fold-frame", "v7-tl-order", "v7-tl-budget",
                 "v7-tiles-specks", "v7-tiles-depth", "v7-tiles-bounds", "v7-tiles-edges", "v7-tiles-largest", "v7-tiles-waits", "v7-tiles-walk",
-                "v7-tiles-take") +
+                "v7-tiles-take", "v7-tl-acts-dust-352-back") +
+                listOf("swarm", "dust", "hologram").flatMap { e -> listOf(352, 480).flatMap { h -> listOf("v7-tl-acts-$e-$h", "v7-tl-acts-$e-$h-late") } } +
                 listOf("random", "sweep", "radial").flatMap { f -> listOf("v7-tiles-fold-$f-a", "v7-tiles-fold-$f-b") } +
                 listOf("flock", "drift", "radial", "twinkle").flatMap { f -> listOf("v7-tiles-specks-fold-$f-a", "v7-tiles-specks-fold-$f-b") })
                 .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" } +

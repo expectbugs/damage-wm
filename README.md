@@ -55,7 +55,10 @@ instead of one per region is the whole thesis: the round-trip cost is per messag
 
 **Built ahead of the author's devices** ([`REMINDER.md`](REMINDER.md)): the drawing pieces behind the next animations
 (`FIRMWARE.md` §13) — glowing specks and anti-aliased lines, each in the PC's model of the glasses' drawing engine and
-on a branch of the firmware fork, compared by shared test vectors. No effect plays them yet. The code cleanup is finished and changed
+on a branch of the firmware fork, compared by shared test vectors. Three screen transitions are built on the specks,
+Swarm, Dust and Hologram, in the shell and the model; they play where the glasses' firmware reports the specks
+(DamageCaps bit 18), and neither the firmware on the glasses nor the builds on the phone and the PC hold them yet. No
+effect plays the lines yet. The code cleanup is finished and changed
 nothing the glasses show (its record: [`archive/CLEANUP.md`](archive/CLEANUP.md)).
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md), The order from here (ruled 2026-11-29): first

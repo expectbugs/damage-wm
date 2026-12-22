@@ -28,6 +28,8 @@ internal class TransitionRun(
     /** Encode: the in half's cell lists' mode-19 message — written after the out PLAY, above the out lists; null
      *  when they ride [write] (the records and both halves' lists fit one compressed message). */
     val listWrite: ByteArray? = null,
+    /** A TILES effect: how long the phone took to read and count the two screens (ms, measured); null for every other. */
+    val pickMs: Double? = null,
 ) {
     enum class Phase { OWED, FRAME, IN }
 
@@ -81,7 +83,8 @@ internal class TransitionRun(
         else -> maxOf(inDoneAtMs, outEndMs()) + Math.round((steps + 1) * periodMs) + ACKS_ALLOWANCE_MS
     }
 
-    fun describe(): String = "${tier.word} ${built.describe()}; tags out 0x%04x in 0x%04x".format(tagOut, tagIn)
+    fun describe(): String = "${tier.word} ${built.describe()}" + (pickMs?.let { ", picked in %.1f ms".format(it) } ?: "") +
+        "; tags out " + "0x%04x in 0x%04x".format(tagOut, tagIn)
 
     companion object {
         /** The engine's slots: 0 the bound list, 1 the wrap's PLAY, 2 a transition's out half, 3 its in half. */

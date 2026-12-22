@@ -27,9 +27,11 @@ work: `REPLAN.md`.
 
 ## Ahead of his devices
 
-- TILES (verb 9, bit 18: the specks behind Swarm, Dust and Hologram) in the offline model, the DSL and the encoders
-  (nothing the phone sends names it). Its 30 vectors are filled by the fork's bit-18 host build (`anim3`, `544cfaf`,
-  local, twice reviewed); the model equals the C on each (simulator and host harness, measured).
+- TILES (verb 9, bit 18: specks) in the offline model, the DSL and the encoders, and three transitions on it in the
+  shell, Swarm, Dust and Hologram: offered and played where the session reports bit 18. The image on his glasses does
+  not report it, and 0.88 does not hold them. TILES' 30 vectors and the transitions' 13 are filled by the fork's bit-18
+  host build (`anim3`, `544cfaf`, local, twice reviewed); the model equals the C on each (simulator and host harness,
+  measured).
 - LINES (verb 10, bit 19: the lines behind Vector 3D, Lightning and Arc) with TILES' streak, overlay and bolt column, in
   the offline model, the DSL and the encoders, twice reviewed. Its 23 vectors are filled by the fork's host build
   with both bits (`anim3x`, `2fa8f60`, local, twice reviewed). No effect uses it yet.
@@ -54,7 +56,7 @@ work: `REPLAN.md`.
    the song, and it and Music's visualizers come after the beat; (b) after the Scroll effect is changed in
    Settings, a notch plays the new effect over the rows as the earlier effect staged them (Crush after Depth or
    Scramble; others too); (c) Crush slides and does not crush. His phone's journal of that evening is kept.
-2. `REPLAN.md` step 5, built ahead: the effects on TILES and LINES with his clips, §14's row effects. Then the rest
+2. `REPLAN.md` step 5, built ahead: the other effects on TILES and LINES with his clips, §14's row effects. Then the rest
    of `REPLAN.md`.
 3. `tools/ladder.py`: built. Raised from stage 0 to 5 or more it rests 105 s, so that the first session may have the
    256 KiB cache its bound lists need; where the phone's log does not tell the stage it says what that session lacks.

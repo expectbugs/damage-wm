@@ -4332,7 +4332,7 @@ build, and four v7 inputs list only the builds without a bit they answer otherwi
 bit 14, `v7-order-c5a` bit 16, `v7-order-fall-c5d` bit 17): every other list in `firmware/vectors/` names `0x13fdff`, and
 every one but the fall's (§12.7's model 3, `0x13fdff` alone) names `0x11fdff` (`ConformanceVectorTest` holds both). The `v7-acts-*` inputs are
 written by `V7ActsVectorsTest` in `core`'s tests (through `TransitionRehearsal` and `Transitions.build`), not by
-`make_vectors.py`. Each vector below is played at
+`make_vectors.py`; so are the `v7-tl-acts-*` inputs (§13.13), whose grid, steps and `sb` are the phone's pick over the two pictures. Each vector below is played at
 every step and, where it is in place, as a `"pair"` (two wake schedules, the same `P`).
 
 | vector | what it exercises |
@@ -4399,7 +4399,7 @@ exists, §7.1); rotating, tumbling or free-polygon shards; FLOW, BURN or model 3
 programs stay absolute); a RETARGET of any of them; a firmware curve table (every curve is the phone's, in the program's
 bytes); a flag bit, telemetry field, reason or ladder stage for §12.
 
-## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; TILES — bit 18's walk, grid, mask, schedule, tile pass and specks, §13.3–§13.7 — modeled on the phone, its inputs filled by the fork's bit-18 host build and committed; LINES — bit 19's line, MESH, BOLT, and TILES' streak, overlay and bolt column, §13.2, §13.5, §13.7, §13.8 — built on the fork and modeled on the phone; neither flashed)
+## 13. Specks and lines (contract 2026-12-01, the animations' second engine family; TILES — bit 18's walk, grid, mask, schedule, tile pass and specks, §13.3–§13.7 — modeled on the phone, its inputs filled by the fork's bit-18 host build and committed, and named by three transitions, Swarm, Dust and Hologram; LINES — bit 19's line, MESH, BOLT, and TILES' streak, overlay and bolt column, §13.2, §13.5, §13.7, §13.8 — built on the fork and modeled on the phone; neither flashed)
 
 §13 is the contract for the second engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B2-spec.md` §2, §4, §5): Swarm, Dust, Hologram, Vector 3D, Hyperspace,
@@ -4714,7 +4714,8 @@ dots, / 204: 21,140, every tile's old speck and 1,940 more); LINES alone about 4
 of about 11,000 points with no visit.
 
 **The designed programs** (I; the larger half with LAND counted, full width; lit tiles from `ANIM-B2-spec.md` §2.9; at
-4 × 4, and where 4 × 4 passes 80 % of the cap at 8 × 4, else 8 × 8 — the phone's per-act pick, §13.11;
+4 × 4, and where 4 × 4 passes 80 % of the cap at 8 × 4, else 8 × 8 — by the share alone; the phone's per-act pick asks
+for 19 frames too and may play a coarser grid, §13.11;
 `private/build087/work-ac387/budget13.py` with the streak's and GLOW's terms, `work-ACF/acf.py`):
 
 | program | 352: median · p90 · book page | 480: median · p90 · book page |
@@ -4760,9 +4761,13 @@ larger (§7.12's chain rule).
   their ages, the overlay moves on, and new tiles land through the same motion.
 - **The bounds:** sb and vb (the tile record's, the overlay's and LINES' record's) are set at or above the largest count
   its model draws on either lens at any step; the model logs any step a bound would stop (none should).
-- **The per-act pick** (D28): the tile size and density from the panel mirror and the frame it writes, so that the term
-  keeps 20 % of the cap — 4 × 4, else 8 × 4, else 8 × 8 (a book page); an in half with OLD and NEW counts a tile lit in
-  both pictures twice (D35).
+- **The per-act pick** (D28): the tile size from the panel mirror and the frame it writes — the first of 4 × 4, 8 × 4
+  and 8 × 8 whose term keeps 20 % of the cap and whose act plays 19 frames at the tier's length under `Auto`
+  (`MOTION.md` §7); where none does both, of those that keep the 20 % the one that plays the most frames, the finer on a
+  tie. An in half with OLD and NEW counts a tile lit in both pictures twice (D35). An act that does not keep the 20 % even
+  on 8 × 8 leaves the effect out of its pick. `sb` is the count of the fullest step and an eighth more, where the term
+  holds it; what the phone has not painted yet when it counts (the bars' rows, what a notice box covers) is in `sb` as
+  fully lit and not in the step's time.
 - **Behind the standing text** (D28): a mesh needs a hole ahead of its projected radius (Vector 3D's radial schedule);
   a bolt needs its own channel lifted as the leader reaches it (Lightning's bolt column).
 - **Gates:** Swarm, Dust and Hologram need bit 18; Vector 3D, Hyperspace and Lightning bits 18 and 19; Arc bit 19; each
@@ -4879,7 +4884,7 @@ streak's and the bolt column's. Each is played at every step and, where it is in
 | `v7-tl-order-c5t` | verb 10 (MESH, BOLT; a PLAY and a SET) and TILES with the streak, an overlay and the bolt column, each well formed, on the builds without bit 19 (5; `[0xfdff, 0x1fdff, 0x11fdff, 0x13fdff, 0x3fdff, 0x17fdff]`) |
 | `v7-tl-order` | one refusal per reason in §13.9's order; verbs 9 and 10 on builds without their bits (5; verb 10: `v7-tiles-walk`); TILES at a SET, a fire, a COMMIT and without OWN (5); a later track over TILES and one waiting out its steps (12); each unused field (5). LINES' own: `v7-lines-order` |
 | `v7-tl-budget` | for each of bit 18's terms — the dot, the fragment, GLOW — a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (as `v7-budget`) |
-| `v7-tl-acts` | §13.12's six transitions, both halves at 352 and 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late, every step, LAND; Arc on Main's pan |
+| `v7-tl-acts` | §13.12's six transitions, both halves at 352 and 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late, every step, LAND, and Dust's Back at 352 on time (Swarm's, Dust's and Hologram's inputs are `V7ActsVectorsTest`'s, `0x17fdff` alone; Swarm's 352 pair over two sparse screens, so on 4 × 4 tiles); Arc on Main's pan |
 
 Damage's differential fuzz (`firmware/fuzz_vectors.py`) gains TILES (with its halves' equal parameters) under a new
 switch beside `--c5f` (`--c5t`), and LINES records (with TILES' streak, overlay and bolt column) under one of their own (`--c5l`) —
