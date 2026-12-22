@@ -3783,8 +3783,8 @@ key holds telemetry). A PULSE as a boot's first engine message makes the flags a
 `engnull` 1 or 2 it is refused 11 and changes no schedule (with 2 the flags it made are kept), and the next PULSE
 makes what is missing — a host pin, as a PLAY's (`host/test_damage_ext.py` 246–253); no vector key sees the thread.
 
-**The next image's files** (BEATS' contract, not written; `scale`'s five `v7-rows-scale*` inputs written by
-`make_vectors.py`, waiting for the fork's runner; the ship acts not recorded). Each carries `[0x61ffdff]` alone, the word of the first build that
+**The next image's files.** `scale`'s five, `v7-rows-scale*`, are written by `make_vectors.py` and wait for the fork's
+runner; BEATS' are contract, not written; the ship acts are not recorded. Each carries `[0x61ffdff]` alone, the word of the first build that
 holds its piece, but for the two refusal-only files, which list the words of the builds without the bit and are not run
 on a build with it. Later words join these lists, and the new word joins the earlier files', in a pass of its own, every
 expectation coming back byte-identical. They need no new harness op or key (`brightness` and `B` serve).
