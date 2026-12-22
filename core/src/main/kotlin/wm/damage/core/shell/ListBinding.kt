@@ -31,6 +31,9 @@ import wm.damage.core.local.BoundList
  * - The withdrawal for a strip write ([withdrawnFor]): the list is not offered from the pump that withdraws it until the
  *   write is submitted, which goes in a LATER pump — the rules' CLEAR rides the flush between (their list in front is
  *   read at the top of every pump's flush section, and the idle step that writes never runs in a pump that flushes).
+ * - The rows a return holds ([held], a window's list on text rows): what its first compose found drawing otherwise than their records; the
+ *   list is not offered until each was written, or painted again and found alike. Each is owed from there, so a later pump writes it;
+ *   a write that is lost or counted short ends the staging, which is then staged whole. Made anew at every return.
  * - The re-staging's pace ([RESTAGE_PACE_MS] from a row's own last write, the stalest due row first; [VERIFY_PACE_MS]). No wait of its own: the
  *   idle pump decides on each pass and asks the loop back when the next row is due; writes only while the list's window is in front (never
  *   behind the clock), no burst is open (P9) and nothing else is in flight (the stage lane's own rule).
@@ -140,6 +143,8 @@ internal class ListBinding(
     /** A re-stage write of it failed: what the glasses hold there is not known, so it is written again whatever it shows. */
     /** When each row's re-stage became owed (its staleness, decisions AF.8: the stalest goes first). */
     private var owedSinceMs = LongArray(0)
+    /** The rows the last return's compose found drawing otherwise ([hold]). */
+    private val held = HashSet<Int>()
     /** When each row was last written, by its slot ([RESTAGE_PACE_MS] counts from it), and the last write of any row. */
     private var rowWriteMs = LongArray(0)
     private var lastWriteMs = NEVER
@@ -193,7 +198,7 @@ internal class ListBinding(
         mark = books.mark()
         list = ms.boundList(mark, list = listNo, entryIds = entryIds)
         withdrawnFor = null
-        patches.clear()
+        patches.clear(); held.clear()
         reprogram = null
         keys = keysNow.toTypedArray()
         dirty = BooleanArray(ms.rows); owed = BooleanArray(ms.rows)
@@ -211,7 +216,7 @@ internal class ListBinding(
         harvestRoom()
         val out = records + patches.map { it.record } + listOfNotNull(reprogram?.record)
         books.gone(mark)
-        staging = null; records = emptyList(); list = null; patches.clear(); withdrawnFor = null; reprogram = null
+        staging = null; records = emptyList(); list = null; patches.clear(); held.clear(); withdrawnFor = null; reprogram = null
         keys = emptyArray()
         dirty = BooleanArray(0); owed = BooleanArray(0); owedSinceMs = LongArray(0); rowWriteMs = LongArray(0)
         paints = 0
@@ -220,6 +225,14 @@ internal class ListBinding(
 
     /** Every base record counted (field 17): the list may be offered. */
     val counted: Boolean get() = records.isNotEmpty() && records.all { it.state == StagedRecord.State.PROVEN }
+
+    /** What an offer needs of the books: every base record counted, no row withdrawn for its write, none held. */
+    val ready: Boolean get() = counted && withdrawnFor == null && held.isEmpty()
+    val heldRows: Int get() = held.size
+
+    /** The list is back in front and its compose found [rows] drawing otherwise than their records: each is owed, and held until it has
+     *  gone — written ([submitted]), or painted again and found alike ([same]). What an earlier return held is forgotten. */
+    fun hold(rows: Collection<Int>, nowMs: Long) { held.clear(); for (k in rows) { changed(k, nowMs); held += k } }
 
     fun stale(row: Int): Boolean = row in dirty.indices && (dirty[row] || owed[row])
 
@@ -250,23 +263,26 @@ internal class ListBinding(
      *  costs the phone's CPU). */
     val composeMarks: Int get() = books.composeMarks
 
-    fun nextDirty(): Int? = dirty.indices.firstOrNull { dirty[it] }
+    /** The next row to paint again; none while rows are held (their writes go first: the list waits for them). */
+    fun nextDirty(): Int? = if (held.isEmpty()) dirty.indices.firstOrNull { dirty[it] } else null
 
     /** Decisions AU.2: every row painted again and compared (a live font set changed under the staging's pictures). */
     fun recheckAll() { if (staging != null) for (i in dirty.indices) dirty[i] = true }
 
     /** A repaint of [row] found its pictures what the glasses hold. */
-    fun same(row: Int) { dirty[row] = false; owed[row] = false }
+    fun same(row: Int) { dirty[row] = false; owed[row] = false; held -= row }
     /** A repaint of [row] found them changed: a re-stage is owed (since [nowMs], if it was not already). */
     fun changed(row: Int, nowMs: Long = System.currentTimeMillis()) { dirty[row] = false; if (!owed[row]) owedSinceMs[row] = nowMs; owed[row] = true }
 
     /** The write row [row]'s pace counts from: its own last one. Below ladder stage 5 Main's is the only bound list and its messages stay as
      *  they were: there it is the last write of any row. */
     private fun paceFrom(row: Int): Long = if (staging?.stage5 == true) rowWriteMs[row] else lastWriteMs
-    /** The owed rows a write may take when their pace ends. None while a write is not yet acknowledged or a re-make of the pans is under way
-     *  (each ends with a flush, which pumps again); not a row whose last write is not yet counted (its registry key is that write's). */
-    private fun writable(): List<Int> = if (patches.any { p -> !p.released } || reprogram != null) emptyList()
-        else owed.indices.filter { owed[it] && patches.none { p -> p.row == it } }
+    /** The owed rows a write may take when their pace ends. None while a write is not yet acknowledged; none but a held row while a re-make of
+     *  the pans is under way (each ends with a flush, which pumps again) — the re-make's old pans go once its SETs landed, those wait for
+     *  the offer and the offer for the held row, whose write on text rows touches no pan and moves no band; not a row whose last write is
+     *  not yet counted (its registry key is that write's). */
+    private fun writable(): List<Int> = if (patches.any { p -> !p.released }) emptyList()
+        else owed.indices.filter { owed[it] && (reprogram == null || it in held) && patches.none { p -> p.row == it } }
 
     /** The owed row to write at [nowMs], or null: a row is written again no sooner than [RESTAGE_PACE_MS] after its own last write
      *  (`FIRMWARE.md` §6.7 P9), the row owed longest first; [dueInMs] says when the next one is. */
@@ -294,7 +310,7 @@ internal class ListBinding(
         if (r.band != null) list = ms.boundList(mark, previous = list, list = listNo, entryIds = entryIds)
         if (withdrawnFor == r.row) withdrawnFor = null
         patches += Patch(r.row, rec, r)
-        owed[r.row] = false; dirty[r.row] = false
+        same(r.row)
         rowWriteMs[r.row] = nowMs; lastWriteMs = nowMs
         books.restagedBytes += r.bytes
         books.restageCount++

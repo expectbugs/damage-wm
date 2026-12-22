@@ -241,6 +241,48 @@ class ScrollEffectChangeShellTest {
     @Test
     fun aNotchAtTheReturnShowsTheNewWord_stage7(): Unit = virtualTest { noOldWord("stage 7, 6 s on the tier's page, a notch at the return", "Slide", aChangeThenNotches(7, 6_000, 0)) }
 
+    /** From the Back on: a notch as soon as its transition has ended and one every 0.9 s after it, on an ordinary and on a slow link — the
+     *  phone draws the first ones, and none shows the earlier word or plays the earlier effect. */
+    @Test
+    fun aNotchInsideTheFirstSecondAfterTheBackShowsTheNewWord_stage7(): Unit = virtualTest {
+        for (ackMs in listOf(0L, 300L)) {
+            val r = rig(7, "slide")
+            try {
+                animations(r)
+                if (ackMs > 0) RowPaceShellTest.slowAcks(r, ackMs)
+                changeAndBack(r, "depth", 1_350, 0)
+                val ns = listOf(down, up, down, up).map { read(r, it, 0, "Slide", "Depth") }
+                noOldWord("acks $ackMs ms late, notches from the Back on", "Slide", ns)
+                assertTrue(ns.all { !it.local || it.plays == ScrollEffect.DEPTH }, "each notch of the glasses' own plays Depth: $ns")
+            } finally { r.close() }
+        }
+    }
+
+    /** Two checkbox rows of a tier's page switched on in turn, each followed by notches: the motion's last picture is the phone's own rows. */
+    @Test
+    fun checkboxRowsSwitchedInTurnScrollWithTheirNewValues_stage7(): Unit = virtualTest {
+        val r = rig(7, "slide")
+        val t = wm.damage.core.motion.Transitions.Tier.entries.first()
+        val offered = wm.damage.core.motion.Transitions.offered(t, FEATURES)
+        try {
+            animations(r)
+            toRow(r, 1); into(r, "animations · ${t.title.lowercase()}"); r.windowBound("the tier's page")
+            val off = r.onLoop { offered.indices.filter { offered[it].id !in r.shell.settings.effectsOf(t) } }
+            val k = off.first { it + 1 in off }
+            toRow(r, 2 + k); quiet(r)
+            val ns = ArrayList<Notch>()
+            for (i in listOf(k, k + 1)) {
+                adjust(r, offered[i].label) { offered[i].id in r.shell.settings.effectsOf(t) }
+                delay(500)
+                ns += read(r, down, 2 + i)                                    // on to the next row, which is switched next
+            }
+            ns += read(r, up, 2 + k + 1)
+            println("${offered[k].label} and ${offered[k + 1].label} switched on:\n  ${ns.joinToString("\n  ")}")
+            assertTrue(ns.any { it.local }, "at least one notch was the glasses' own")
+            assertTrue(ns.all { !it.local || it.endStands() }, "every motion ends on the phone's rows: ${ns.map { it.local to it.endStands() }}")
+        } finally { r.close() }
+    }
+
     /** Two rows of one page changed in turn: the effect, then the length under it, and a notch on. */
     @Test
     fun aSecondRowChangedOnTheSamePageShowsItsNewValue_stage7(): Unit = virtualTest {
