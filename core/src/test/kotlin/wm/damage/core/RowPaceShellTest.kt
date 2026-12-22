@@ -85,8 +85,8 @@ class RowPaceShellTest {
                 assertTrue(at.size >= 4, "row $row keeps going: $at")
             }
             assertEquals(live.toSet(), w.map { it.second }.toSet())
-            // on a slow link the seven rows' writes follow one another without a gap: one is always waiting for its count
-            slowAcks(r, 500)
+            // seven writes one after another take longer than the pace here: a row is always due again when the last one is counted
+            slowAcks(r, 800)
             r.shell.updateSettings { it.copy(scrollEffect = "depth") }
             var inForceAt = -1
             run(15) { if (inForceAt < 0 && r.onLoop { r.shell.windowListBinding.staging?.plays?.effect?.id } == "depth") inForceAt = k - 21 }
