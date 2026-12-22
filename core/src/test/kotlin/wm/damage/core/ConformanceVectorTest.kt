@@ -1090,9 +1090,8 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), problems, problems.joinToString("\n"))
     }
 
-    /** AK1aF (review AK1a-V1 b, gap 5; the fill's twelve cases that changed no pixel): every v7 and v8 input says what each
-     *  engine message is for, and the model and the filled answer are held to it (`intentProblems`); `v7-shrink-path`'s
-     *  Warp cases are `Transitions`' Warp (`warpProblems`, review AK1a-V1 a, finding 2). */
+    /** Every v7 and v8 input says what each engine message is for, and the model and the filled answer are held to it
+     *  (`intentProblems`); `v7-shrink-path`'s Warp cases are `Transitions`' Warp (`warpProblems`). */
     @Test
     fun theV7InputsSayWhatEachMessageIsFor_AK1aF() {
         val problems = ArrayList<String>()

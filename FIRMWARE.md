@@ -3730,7 +3730,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   level at its base until then): no stretch begins inside a swell, and none starts its first swell less than 342 ticks
   after the last swell the phone started. Count 0 is sub 9's, sent where PULSE's is.
 - **MotionSim** models ROWS, the roles, the two-stage LUT and Pulse's levels from this text; the mirrors and the truth
-  oracle draw ROWS from it as every other verb. `scale` and BEATS, when built, are modeled the same way.
+  oracle draw ROWS from it as every other verb. BEATS is modeled the same way; `scale` is to be, when it is built.
 
 ### 8.10 Conformance vectors: the v6 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 

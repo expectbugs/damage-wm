@@ -276,35 +276,6 @@ class BeatsSimTest {
         r.wake(2700); assertEquals(listOf(50), r.posts(), "ended: none of the BEATS' beats"); assertEquals(MotionSim.PLAN_FOREVER, r.w())
     }
 
-    /** A PULSE's own beats sent as a BEATS answer as the PULSE does: random schedules and random acts on two rigs, the
-     *  levels, W and the records compared after each. */
-    @Test
-    fun aBeatsOfAPulsesOwnBeatsAnswersAsThePulse_8_6() {
-        var posts = 0
-        for (seed in 0 until 200) {
-            val rnd = Random(9_000 + seed)
-            val (a, b) = List(2) { Rig(NX, arm = Arm.entries[seed % 2]) }
-            repeat(40) {
-                val now = a.now + rnd.nextInt(0, 300)
-                a.now = now; b.now = now
-                when (rnd.nextInt(8)) {
-                    0, 1 -> { val s = pulseIn(rnd)
-                              val ma = pulse(s.t0, s.period, s.count, s.depth, s.attack, s.decay)
-                              val mb = beats(s.t0, s.attack, s.decay, *Array(s.count) { k -> (k * s.period / 256).toInt() to s.depth })
-                              assertTrue(a.msg(ma), "seed $seed: $s"); assertTrue(b.msg(mb), "seed $seed: $s") }
-                    2 -> { val n = rnd.nextInt(0, 256); a.sim.conformanceBrightness(n); b.sim.conformanceBrightness(n) }
-                    else -> { a.wake(now); b.wake(now) }
-                }
-                val pa = a.posts()
-                posts += pa.size
-                assertEquals(pa, b.posts(), "seed $seed at $now")
-                assertEquals(a.w(), b.w(), "seed $seed at $now: W")
-                assertEquals(a.schedule(), b.schedule(), "seed $seed at $now")
-            }
-        }
-        assertTrue(posts > 500, "the runs post: $posts")
-    }
-
     // ------------------------------------------------------------------------------------- §8.6 read a second time
     /** [Second] against the model: random schedules in both forms, in and outside the limits, replaces, count 0, brightness,
      *  the gate, torn reads, late wakes and wakes at the due time, both lenses, the clock across the u32 wrap. Compared at

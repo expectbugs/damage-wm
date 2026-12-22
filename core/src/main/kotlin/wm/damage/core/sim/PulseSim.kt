@@ -1,7 +1,7 @@
 package wm.damage.core.sim
 
 /**
- * `FIRMWARE.md` §8.6 (build C4, DamageCaps bit 13; BEATS, bit 26): Pulse on one lens, written from the contract's text
+ * `FIRMWARE.md` §8.6 (DamageCaps bit 13; BEATS, bit 26): Pulse on one lens, written from the contract's text
  * alone — the one schedule a PULSE (mode 26 sub 9) or a BEATS (sub 10) writes and a release point clears, and the engine
  * thread's part at each wake: the timeline on the 32-tick grid, the envelope, the level, the post rule (with its swelled
  * mark and last posted level), the stock display gate and the next due time the plan reads (§8.6 "The plan"). Telemetry

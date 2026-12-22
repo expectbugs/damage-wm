@@ -4477,7 +4477,7 @@ abstract class CfwTransportBase(
         require(image.isNotEmpty()) { "empty image buffer" }
         bindGate(image)                    // build C2: no mode 27, 28 or 26 sub 3..5 without bit 10 and BIND in force
         effectsGate(image)                 // build C3: no 26/8, 27/4 or kind 3 without bit 11 and EFFECTS in force
-        pulseGate(image)                   // build C4: no 26/9 or 26/10 without bit 13 and PULSE in force, no 26/10 without bit 26
+        pulseGate(image)                   // §8.9: no 26/9 or 26/10 without bit 13 and PULSE in force, no 26/10 without bit 26
         engineRefusals.wrote(image)        // decisions BS.3: a mode 26 with more of its batch behind it, for the next reads
         lastImageAtMs = nowMs()
         if (sessionPenalty) {

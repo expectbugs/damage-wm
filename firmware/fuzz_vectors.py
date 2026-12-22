@@ -149,10 +149,11 @@ the start. `--c4` with `--c5a` is an error. Its sets are written under the stage
 switch writes what it wrote before; its files list "features" `[0x61ffdff]`. Pulse's one schedule in either form: BEATS and
 PULSEs inside the limits — even and uneven gaps, the least gap, depths of both signs, a first start above 0, t0 on both
 sides of the handling and at ±65,536, 1 to 256 beats — each value at its limit and one past it, a message cut, long or
-with a count that does not match its length, one byte changed; alone, in a batch and in a self-test step; the forms
-replacing each other mid-swell, count 0 over either; wakes aimed at the running schedule's grid points and ticks between
-them, late ones that miss whole swells, and at random ticks; the `brightness` op, a renewal, a live keyframe, a disarm, a
-lapse and every release point; a drawing instance beside it (`W`); one file in six starts under the clock's u32 wrap.
+with a count that does not match its length, one byte changed, a decay of 40,000 or 65,535; alone, in a batch (at an even
+byte after a fill, at an odd one after a CLOSE) and in a self-test step; the forms replacing each other mid-swell, count 0
+over either; wakes aimed at the running schedule's grid points and ticks between them, along a long swell, late ones that
+miss whole swells, and at random ticks; the `brightness` op, a renewal, a live keyframe, a disarm, a lapse and every
+release point; a drawing instance beside it (`W`); one file in six starts under the clock's u32 wrap.
 """
 import argparse, json, pathlib, random, struct, sys, zlib
 from copy import deepcopy                         # `copy` is make_vectors' mode-9 builder
@@ -2050,7 +2051,7 @@ def edge_beats(r):
     if e == 1: return beats(-65_536, 32, r.choice([1, 100, 310]), [(342 * j, d * (5 + j % 21)) for j in range(r.choice([256, 257]))])
     if e == 2: return beats(d * r.choice([65_536, 65_537]), 32, 192, [(0, 10), (600, -10)])
     if e == 3: return beats(t0, at, de, bs, zero=r.choice([1, 0x80, r.randrange(1, 256)]))
-    if e == 4: return beats(t0, at, 0, bs)
+    if e == 4: return beats(t0, at, 0, bs) if r.random() < 0.5 else beats(0, 0, r.choice([40_000, 65_535]), [(0, d * 20)])      # no decay, or a long one
     if e == 5: return beats(t0, at, de, bs[:k] + [(bs[k][0], r.choice([0, 25, -25, 26, -26, 127, -128]))] + bs[k + 1:])
     if e == 6:                                                              # one gap at the least, or a tick under it
         g = max(342, at + de) - r.randrange(2)
@@ -2104,7 +2105,7 @@ def gen_beats(seed, nsteps):
             if u < 0: d = T0 + 32 * r.randrange(4) if -u < 2000 else d
             else:
                 k = max((i for i, st in enumerate(at) if st <= u), default=-1)
-                if k >= 0 and u - at[k] < dur: d = T0 + (u // 32 + r.choice([1, 1, 1, 2, 3, 9])) * 32
+                if k >= 0 and u - at[k] < dur: d = T0 + (u // 32 + r.choice([1, 1, 1, 2, 3, 9] if dur < 40_000 else [1, 3, dur // 400, dur // 100])) * 32     # a long swell: along it too
                 elif k + 1 < len(at) and at[k + 1] - u < 9000:
                     d = T0 + (at[min(k + r.choice([1, 1, 1, 1, 2]), len(at) - 1)] // 32 + r.choice([0, 1, 2, 3])) * 32
             d += r.randrange(32) if r.random() < 0.3 else 0
@@ -2121,7 +2122,8 @@ def gen_beats(seed, nsteps):
             form = r.random()
             if form < 0.05: ops = [msg(bytes([16, 0])), msg(bytes([16, 1]) + m), msg(bytes([16, 2]))]                # a self-test step: 8
             else:
-                ops = [msg(batch(fill(rnd_rect(r), r.randrange(16)), m) if form < 0.25 else m)]
+                first = lambda: close(r.randrange(4)) if r.random() < 0.5 else fill(rnd_rect(r), r.randrange(16))        # 3 B or 10 B: m at an odd byte or an even one
+                ops = [msg(batch(first(), m) if form < 0.25 else m)]
                 s_ = schedule_of(m)
                 if s_ is None: sw = None
                 elif s_ and s_[1] and live and not lapsed: sw = (now + s_[0], s_[1], s_[2])

@@ -840,7 +840,7 @@ class GlassFirmwareSim() : LensPanels {
         val mode = if (src.isNotEmpty()) src[0].toInt() and 0x7F else -1
         // §5.5: mode 26 takes the display gate — on a build that has it (elsewhere it has no handler); §6.6:
         // mode 28 as mode 17 does, on a bit-10 build. Mode 27 is not gated (§6.3)
-        // §8.6 (C4): an accepted top-level PULSE or BEATS asks for no present and leaves the mark as it was; a refused one marks
+        // §8.6: an accepted top-level PULSE or BEATS asks for no present and leaves the mark as it was; a refused one marks
         val pulseTaken = ok && mode == 26 && src.size >= 2 && pulseBuild() && src[1].toInt().let { it == MotionSim.SUB_PULSE || it == MotionSim.SUB_BEATS }
         if ((mode in GATED_MODES || (mode == 26 && engineBuild()) || (mode == 28 && bindBuild())) && !c.presented && !pulseTaken) c.panelStale = true
         // decision A.2: the ui_task's notifies go at the end of the image worker, after its present — slot order,
@@ -1889,7 +1889,7 @@ class GlassFirmwareSim() : LensPanels {
         if (arm == Arm.RIGHT && sub == 3) endCrcs[Triple(slot, s, 0)] = e.lastCommitCrc
         // as ruled: every accepted mode-26 message presents as the other gated modes do, a CLOSE too; §6.5: a SETTLE
         // only when it stopped one (alone, one that stopped nothing leaves the panel stale, [dispatchTop])
-        // §8.6 (C4): a PULSE and a BEATS draw nothing and ask for no present (in a batch they ride the batch's)
+        // §8.6: a PULSE and a BEATS draw nothing and ask for no present (in a batch they ride the batch's)
         if (present && sub != MotionSim.SUB_PULSE && sub != MotionSim.SUB_BEATS && (sub != 5 || !c2 || stopped)) present(arm, now, batch)
         return true
     }

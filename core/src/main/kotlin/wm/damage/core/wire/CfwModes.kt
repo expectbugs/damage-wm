@@ -620,7 +620,7 @@ object CfwModes {
     const val MOTION_PLAY = 0
     const val MOTION_RETARGET = 1
     const val MOTION_CLOSE = 2
-    /** §7.7 (build C3): sub 8 PLAY-AFTER (subs 6, 7 and 11..255 stay unknown). */
+    /** §7.7: sub 8 PLAY-AFTER (subs 6, 7 and 11..255 stay unknown). */
     const val MOTION_PLAY_AFTER = 8
     /** §8.6 (build C4, DamageCaps bit 13): sub 9 PULSE. */
     const val MOTION_PULSE = 9

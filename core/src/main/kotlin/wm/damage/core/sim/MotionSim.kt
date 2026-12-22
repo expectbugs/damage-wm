@@ -210,10 +210,10 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
 
     // ------------------------------------------------------------------------------------------------- state
     val slots = arrayOfNulls<Instance>(SLOTS)
-    /** §5.2: the thread exists from the first accepted PLAY of a boot and is never deleted (field 30 bit 8); §8.6 (C4): a
+    /** §5.2: the thread exists from the first accepted PLAY of a boot and is never deleted (field 30 bit 8); §8.6: a
      *  PULSE or a BEATS that is a boot's first engine message makes it too. */
     var threadExists = false
-    /** §8.6 (build C4): this lens's Pulse — its schedule, in either form, and the engine thread's part of each wake. */
+    /** §8.6: this lens's Pulse — its schedule, in either form, and the engine thread's part of each wake. */
     val pulse = PulseSim()
     /** §5.8 field 31: the last notify sequence taken (one per body, since boot). */
     var sequence = 0L
