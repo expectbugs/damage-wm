@@ -163,7 +163,7 @@ class BeatsSimTest {
         r.wake(2090); assertEquals(listOf(50), r.posts(), "T0 ahead: the panel goes back to b"); assertEquals(100L, r.w())
         r.now = 3000; assertTrue(r.msg(beats(0, 64, 128, 0 to 10)))
         r.wake(3064); assertEquals(listOf(55), r.posts())
-        r.now = 3070; assertTrue(r.msg(beats(-564, 64, 128, 0 to -25, 500 to 10)))     // its point 3,070 is u 564, v 64 → 55 = E
+        r.now = 3070; assertTrue(r.msg(beats(-576, 64, 128, 0 to -25, 512 to 10)))     // its point 3,070 is u 576, v 64 → 55 = E
         r.wake(3070); assertEquals(emptyList(), r.posts(), "a replace mid-swell continues from E")
         r.sim.conformanceBrightness(80); r.wake(3071); assertEquals(listOf(88), r.posts(), "a brightness change followed")
         r.now = 3080; assertTrue(r.msg(pulse(0, 0, 0, 0, 0, 0)))

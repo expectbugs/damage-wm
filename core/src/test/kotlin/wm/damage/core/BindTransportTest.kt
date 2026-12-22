@@ -46,6 +46,7 @@ import wm.damage.core.transport.CfwTransportBase
 import wm.damage.core.transport.LadderRecord
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
+import wm.damage.core.transport.beats
 import wm.damage.core.transport.bind
 import wm.damage.core.transport.pulse
 import wm.damage.core.transport.rows
@@ -1636,5 +1637,87 @@ class BindTransportTest {
         assertEquals(emptyList(), got.toList(), "nothing sent")
         assertTrue(!has("fault", "pulse: "), "no gate fault: ${said("fault")}")
         t.stop()
+    }
+
+    // ========================================================================================== BEATS (§8.6, §8.7, §8.9)
+
+    private val nx = 0x61ffdff
+    private fun beats() = Motion.beats(0, 32, 192, listOf(CfwModes.Beat(0, 10), CfwModes.Beat(500, -20), CfwModes.Beat(1_200, 25)))
+
+    /** §8.9's gate, for a BEATS: none leaves the phone unless bits 13 and 26 are reported and PULSE is in force — top level,
+     *  in a batch and in a self-test step each raise a `pulse` fault that says which is missing, and nothing reaches the
+     *  glasses. With all three they arrive, and [LinkState.beats] is true there alone. A build without bit 26 at stage 7
+     *  still takes a PULSE. */
+    @Test
+    fun noBeatsReachesTheWireWithoutBit26OrBelowStage7_8_9(): Unit = runBlocking {
+        val batch = CfwModes.batch(listOf(CfwModes.fill(Rect(0, 0, 8, 8), 3), beats()), engine = true)
+        val offers = listOf("live:" + beats().hex(), "live:" + batch.hex(), "step:" + beats().hex())
+        for ((features, stage, why) in listOf(Triple(0x1dff, 7, "this build reports no Pulse (DamageCaps bit 13)"),
+                Triple(0x1ffdff, 7, "this build reports no BEATS (DamageCaps bit 26)"), Triple(nx, 6, "PULSE is not in force (flags 0x7c, stage 6)"),
+                Triple(nx, 7, null))) {
+            notes.clear()
+            val sim = GlassFirmwareSim().apply { damageContract = 2; damageFeatures = features }
+            val got = java.util.concurrent.CopyOnWriteArrayList<String>()
+            sim.imageObserver = { arm, img -> if (arm == Arm.LEFT && CfwModes.carriesPulse(img)) got += img.hex() }
+            val t = rig(sim) { day0 }
+            t.devProbe("c1", "$stage")
+            t.start(full)
+            val what = "0x${features.toString(16)} stage $stage"
+            assertEquals(why == null, t.state.value.let { st -> st.beats }, "$what: a BEATS may be sent")
+            for (o in offers) { t.devProbe("selftest", o); delay(100) }
+            if (why == null) {
+                waitUntil(10_000, message = { "$what: the offers arrive: $got ${said("fault")}" }) { got.size == offers.size }
+                assertEquals(0, count("fault", "pulse: "), "$what: none refused")
+            } else {
+                waitUntil(10_000, message = { "$what: each is refused: $got ${said("fault")}" }) { count("fault", "pulse: ") == offers.size }
+                assertTrue("carrying a BEATS" in said("fault") && why in said("fault"), "$what: ${said("fault")}")
+                assertEquals(emptyList(), got.toList(), "$what: no BEATS on the wire")
+            }
+            if (features == 0x1ffdff) {
+                t.devProbe("selftest", "live:" + pulse().hex())
+                waitUntil(10_000, message = { "$what: a PULSE arrives: ${said("fault")}" }) { got.toList() == listOf(pulse().hex()) }
+            }
+            t.stop()
+        }
+    }
+
+    /** §8.9: a BEATS in a flush of its own, as a PULSE: it arrives while PULSE is in force; after a disarm it is dropped with
+     *  the `local` note and no fault, its flush answered. On a build without bit 26 the gate refuses it and the flush is
+     *  answered as failed. */
+    @Test
+    fun aBeatsInAFlushArrivesOrIsDroppedAsAPulse_8_9(): Unit = runBlocking {
+        fun flush() = wm.damage.core.transport.FlushRequest(emptyList(), 0, "BEATS", tail = listOf(beats()))
+        for (features in listOf(nx, 0x1ffdff)) {
+            notes.clear(); events.clear()
+            val sim = GlassFirmwareSim().apply { damageContract = 2; damageFeatures = features }
+            val t = rig(sim) { day0 }
+            t.devProbe("c1", "7")
+            t.start(full)
+            assertEquals(0xfc, t.state.value.flagsInForce, "stage 7: ${said()}")
+            val got = java.util.concurrent.CopyOnWriteArrayList<String>()
+            sim.imageObserver = { arm, img -> if (arm == Arm.LEFT && CfwModes.carriesBeats(img)) got += img.hex() }
+            suspend fun sent(): Boolean {
+                val id = t.submit(flush())
+                waitUntil(10_000, message = { "the flush is answered: $events" }) { events.any { it is TransportEvent.FlushDone && it.id == id } }
+                return events.filterIsInstance<TransportEvent.FlushDone>().single { it.id == id }.ok
+            }
+            if (features == nx) {
+                assertTrue(sent(), "taken")
+                assertEquals(listOf(beats().hex()), got.toList())
+                for (arm in Arm.entries) assertEquals(listOf(0, 500, 1_200), sim.pulseForTest(arm).starts.toList(), "$arm holds it")
+                t.devProbe("flags", "0x7c")
+                waitUntil(10_000, message = { "the disarm: ${said("pulse")}" }) { t.state.value.flagsInForce == 0x7c }
+                delay(200)
+                got.clear(); notes.clear()
+                assertTrue(sent(), "dropped, and answered")
+                saw("local", "a flush's 1 local-input message(s) not sent: PULSE is no longer in force")
+                assertTrue(!has("fault", "pulse: "), "no gate fault: ${said("fault")}")
+            } else {
+                assertTrue(!sent(), "the gate refuses it")
+                saw("fault", "this build reports no BEATS (DamageCaps bit 26)")
+            }
+            assertEquals(emptyList(), got.toList(), "nothing sent")
+            t.stop()
+        }
     }
 }

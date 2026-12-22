@@ -1787,6 +1787,9 @@ V7_TILES_SETS = [FEATURES_C5T]             # a v7 input that holds TILES (§13.3
 FEATURES_C5L = 0x1FFDFF                    # §13.10: 0x17fdff with bit 19 (LINES) — the set a build with both bits reports
 V7_LINES_SETS = [FEATURES_C5L]             # a v7 input that holds LINES (§13.8), or TILES with its streak, overlay or bolt column
 V7_NOLINES_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5, FEATURES_C5T]   # `-c5t`: the verbs refused on the builds without bit 19 (5)
+FEATURES_NX = 0x61FFDFF                    # §8.7, §8.10: 0x1ffdff with bit 25 (`scale`) and bit 26 (BEATS) — the next image's word
+V8_SETS = [FEATURES_NX]                    # §8.10: a v8 input (BEATS, §8.6) lists the word of the first build that holds it alone
+V8_NONE_SETS = [FEATURES_C4] + V7_SETS + [FEATURES_C5T, FEATURES_C5L]   # `v8-beats-none`: the builds with bit 13 (it arms flag bit 7) and without bit 26
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
                                            # sets of the builds without bit 14 (a v7 input carries the refusal with 0x12)
 TAP, DOUBLE, LONG, UP, DOWN, PRESS, RELEASE = 0, 1, 3, 4, 5, 0xD, 0xE    # §6.1 stock's event ids (4 UPROLL, 5 DOWNROLL)
@@ -5158,12 +5161,13 @@ def check_neutral_c3(vecs):
                     assert not (len(m) >= 2 and m[0] & 0x7F == 27 and m[1] == 4), f"{where}: mode-27 sub 4"
     return n
 
-def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
+def check_v3(vecs, c2=False, c3=False, c4=False, c5=False, nx=False):
     """Raise AssertionError on the first message, op or program that does not decode as built (C1's set, or with
     `c2` C2's: modes 26 subs 3..5, 27 and 28, the ops `input` and `page`, the programs SET and COMMIT name; with `c3`
     C3's too: mode 26 sub 8 (17 B), mode 27 sub 4 (13 B), version-2 records walked by their 8-B header and 40-B
-    segments, and what each GLYPHS segment of a program built well formed names — `walk_glyphs`)."""
-    c4 = c4 or c5
+    segments, and what each GLYPHS segment of a program built well formed names — `walk_glyphs`; with `nx` the v8 set's:
+    C4's, and mode 26 sub 10 as long as its count says, §8.6)."""
+    c4 = c4 or c5 or nx
     c3 = c3 or c4
     c2 = c2 or c3
     LEN26 = {0: 18, 1: 11, 2: 3, **({3: 18, 4: 8, 5: 10} if c2 else {}), **({8: 17} if c3 else {}), **({9: 16} if c4 else {})}   # §8.6: PULSE, 16 B
@@ -5199,6 +5203,8 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
                     else V7_SETS if vec["name"] == "v7-decay-order" else V7_DECAY_SETS if vec["name"].startswith("v7-decay")
                     else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget", "v7-table-close")) else V7_SETS)
             assert vec["features"] == want and vec["panel"] is True, f"{vec['name']}: features or panel"
+        elif nx:                                        # §8.10: the next image's word alone; `-none` the builds without bit 26
+            assert vec["features"] == (V8_NONE_SETS if vec["name"].endswith("-none") else V8_SETS) and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c4:
             assert vec["features"] == [FEATURES_C4] + V7_SETS and vec["panel"] is True, f"{vec['name']}: features or panel"
             for i, j in vec.get("same", []):            # §8.10 v6-rows-pic: two steps of this vector whose answers are equal
@@ -5253,6 +5259,9 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
                     elif mode == 26:
                         n_msgs += 1
                         assert clock_set, f"{where}: an engine message with no tick op before it in its step"
+                        if nx and m[1] == 10:       # §8.6 BEATS: 12 B and 4 a beat
+                            assert len(m) >= 12 and len(m) == 12 + 4 * (m[6] | m[7] << 8), f"{where}: a BEATS of {len(m)} B"
+                            continue
                         assert len(m) >= 2 and m[1] in LEN26 and len(m) == LEN26[m[1]], f"{where}: mode 26 of {len(m)} B"
                         if m[1] in (0, 8): named(m[4] | m[5] << 8)
                         if m[1] == 3: named(m[8] | m[9] << 8)
@@ -5309,6 +5318,12 @@ def fillers(S):
 PF = 0x80                                                               # §8.7 flag bit 7: Pulse
 def pulse(t0, period, count, depth, attack, decay):
     return bytes([26, 9]) + struct.pack("<iIHbBH", t0, period, count, depth, attack, decay)
+PULSE_END = pulse(0, 0, 0, 0, 0, 0)                                     # §8.6 count 0: the one clear, of a schedule in either form
+def beats(t0, attack, decay, bs, zero=0, count=None):
+    """§8.6 BEATS: `t0 s32 · count u16 · attack u8 · 0 u8 · decay u16 · count × beat u32` — [bs] is (start, depth) a beat,
+    the start in bits 0-23 and the depth (s8) in bits 24-31."""
+    return (bytes([26, 10]) + struct.pack("<iHBBH", t0, len(bs) if count is None else count, attack, zero, decay)
+            + b"".join(struct.pack("<I", s_ | (d & 0xFF) << 24) for s_, d in bs))
 
 def vectors_v6_rows(kf):
     """Build C4 stage K1 (`FIRMWARE.md` §8.10): the `v6-rows-*` inputs — GLYPHS kind 2 ROWS (§8.4 the table, the records
@@ -7445,6 +7460,164 @@ def vectors_v7(kf, v5):
     vec("v7-tl-order-c5t", [arm(c)] + s2, feats=V7_NOLINES_SETS)
     return v
 
+def vectors_v8(kf):
+    """The v8 inputs (`FIRMWARE.md` §8.10): `v8-beats-*` — §8.6 BEATS (mode 26 sub 10, DamageCaps bit 26, flag bit 7), a Pulse
+    schedule with a start and a depth for each beat. Four list the next image's word alone (V8_SETS); `v8-beats-none`, the
+    refusals of the builds without bit 26, lists those (V8_NONE_SETS). Each step's `B` is the levels each lens posted; the stock
+    byte is the `brightness` op's (50 at reset); every engine message and wake follows a tick op in its step. Every vector
+    carries an "intent" key as the v7 set's: one entry a message — its step and op, the code it is meant to get and, for a
+    taken PULSE or BEATS, the last step of the window in which it posts a level ("to"; ConformanceVectorTest fails where it
+    posts none, unless the entry says why: "still")."""
+    v = []
+    P = 34                                                        # §5.3's starting period
+    def em(m, code=0, span=1, still=None):
+        o = msg(m); o["_i"] = (code, span, still); return o
+    END = lambda: em(PULSE_END, still="count 0: a clear")
+    def vec(name, steps, feats=V8_SETS):
+        intent = []
+        for i, st_ in enumerate(steps):
+            for j, op in enumerate(st_["ops"]):
+                if "_i" not in op:
+                    assert "msg" not in op or op["msg"][:2] != "1a", f"{name}: an engine message with no intent at {i, j}"
+                    continue
+                code, span, still = op.pop("_i")
+                e = {"step": i, "op": j, "code": code}
+                if code == 0: e["to"] = i + span - 1
+                if still: e["still"] = still
+                intent.append(e)
+        v.append({"name": name, "steps": steps, "contract": 2, "start": "zero", "panel": True, "features": list(feats), "intent": intent})
+    def arm(t, *more):
+        return step(tk(t), {"lease": "acquire"}, flags(FULL5 | PF), page(True), msg(kf), *more)
+    def wakes(*ts): return [step(tk(t_), wake()) for t_ in ts]
+    def played(t, m, at, *before, still=None):
+        """A message taken at t, a wake at each t + d of `at`; its window is all of them."""
+        return [step(tk(t), *before, em(m, span=1 + len(at), still=still))] + wakes(*[t + d for d in at])
+
+    # v8-beats-play — its first engine message is a BEATS (it makes the thread: a host pin). Three beats at uneven gaps with
+    # unlike depths and both signs: wakes at a start, on and off the grid, at a peak, twice at one grid point, at the swell's
+    # end, between swells and past the end. The same shape woken so late that a whole swell is missed (none is made up). A
+    # first start above 0. Attack 0 (the peak at the start itself) and attack 255. `brightness` 100 (a swell posts nothing, a
+    # dip does), 2 (neither), 90 (25 above it is over 100: 100 posted, then a dip) and a stored 1 (the floor's 2). In a batch
+    # with a fill. W beside a drawing instance: the earlier of the two. The phone's own form: t0 < 0 names the beat whose
+    # swell has ended, attack 32, decay 192. The limits played: 256 beats 342 ticks apart from t0 -65,536, woken in the
+    # 192nd, in the last and at the end, and starts past 65,535 and past 131,071 (the word's third byte). The lease is
+    # renewed before each of those two.
+    THREE = [(0, 10), (500, -20), (1_400, 25)]
+    c = Cache2()
+    pd = c.add(prog2(track(rect(20, 20, 200, 40), 1, f2(6, 9))))
+    st = [arm(1000, *[msg(m) for m in c.messages()])]
+    st += played(2000, beats(0, 64, 128, THREE), (0, 32, 50, 64, 70, 130, 192, 300, 512, 560, 700, 1_408, 1_470, 1_580, 1_600, 1_700))
+    st += played(4000, beats(0, 64, 128, THREE), (64, 1_470, 1_600))                          # beat 1's swell missed whole
+    st += played(6000, beats(0, 64, 128, [(300, -15), (900, 15)]), (0, 128, 319, 320, 384, 500, 928, 960, 1_100))
+    st += played(8000, beats(0, 0, 200, [(0, 10), (342, -10)]), (0, 96, 224, 352, 576))
+    st += played(9000, beats(0, 255, 87, [(0, 10), (342, 20)]), (128, 256, 320, 352, 608, 700))
+    st += played(10_000, beats(0, 64, 64, [(0, 20), (400, -20)]), (64, 128, 416, 448, 544), {"brightness": 100})
+    st += played(11_000, beats(0, 64, 64, [(0, -25), (400, 25)]), (64, 128, 448, 544), {"brightness": 2}, still="2 · 25 / 100 rounds to 0")
+    st += played(12_000, beats(0, 64, 64, [(0, 25), (400, -25)]), (32, 64, 96, 128, 448, 544), {"brightness": 90})
+    st += played(13_000, beats(0, 64, 64, [(0, -25)]), (64, 128), {"brightness": 1})
+    st += [step(tk(14_000), {"brightness": 50}, em(batch(fill(rect(300, 300, 40, 20), 5), beats(0, 32, 64, [(0, -8), (350, 12)])), span=5))]
+    st += wakes(14_032, 14_064, 14_384, 14_448)
+    st += [step(tk(16_000), em(beats(0, 100, 200, [(0, 15), (500, -15)]), span=12), em(play(0, P, pd, 0x7C00), span=6))]
+    st += wakes(*[16_000 + P * k for k in range(1, 6)], 16_200, 16_310, 16_512, 16_600, 16_700, 16_830)
+    st += played(18_000, beats(-258, 32, 192, [(0, 18), (613, 9), (1_230, -14), (1_846, 22)]),
+                 (0, 100, 382, 414, 478, 600, 990, 1_022, 1_200, 1_598, 1_630, 1_800, 1_840))
+    st += played(70_000, beats(-65_536, 32, 192, [(342 * k, 25 if k % 2 else -25) for k in range(256)]),
+                 (0, 15, 47, 21_700, 21_728, 21_900), {"lease": "acquire"})
+    st += played(100_000, beats(-65_536, 32, 192, [(0, 5), (66_000, -20), (155_000, 25)]), (0, 464, 512, 800, 89_472, 89_504, 89_700), {"lease": "acquire"})
+    vec("v8-beats-play", st)
+
+    # v8-beats-replace — each form over the other mid-swell, a BEATS over a BEATS mid-swell, one whose T0 is still ahead over
+    # a swelled panel (back to b until its first beat); count 0 of sub 9 over a BEATS mid-swell (the restore at the next
+    # wake, and nothing after it); the stock byte changed mid-swell, followed by the next wakes; a stock byte that becomes
+    # the posted level, so that the end's wake posts nothing and the mark clears: the byte changed again, nothing posted.
+    TWO = [(0, 15), (600, -15)]
+    st = [arm(1000)]
+    st += played(2000, pulse(0, 102_400, 6, 10, 64, 128), (32, 64))
+    st += played(2070, beats(0, 32, 64, TWO), (0, 32, 64, 128, 416, 620, 650, 720))             # none of the PULSE's beats at 400, 800
+    st += played(3000, beats(0, 64, 128, [(0, 20), (450, -20), (1_000, 20)]), (64,))
+    st += played(3080, pulse(0, 102_400, 2, -10, 64, 128), (0, 64, 200, 416, 464, 640, 1_000))  # none of the BEATS' beats at 370, 920
+    st += played(5000, beats(0, 64, 128, [(0, 20), (450, -20)]), (64,))
+    st += played(5070, beats(-64, 64, 128, [(0, -25), (342, 25)]), (0, 60, 150, 282, 342, 500))
+    st += played(6000, beats(0, 64, 128, [(0, 12)]), (64,))
+    st += played(6070, beats(200, 64, 128, [(100, 12)]), (0, 200, 330, 370, 500))
+    st += played(7000, beats(0, 64, 128, TWO), (64,))
+    st += [step(tk(7080), END())] + wakes(7080, 7090, 7664)
+    st += played(8000, beats(0, 64, 128, [(0, 20), (400, 20)]), (64,)) + [step(tk(8070), {"brightness": 80})] + wakes(8096, 8160, 8200, 8464, 8600)
+    st += played(9000, beats(0, 64, 128, [(0, 20)]), (64,), {"brightness": 50}) + [step(tk(9070), {"brightness": 60})] + wakes(9200)
+    st += [step(tk(9300), {"brightness": 70})] + wakes(9300)
+    vec("v8-beats-replace", st)
+
+    # v8-beats-release — §5.6's release points mid-swell, as `v6-pulse-release`: a lapse noticed by a fill and by a BEATS
+    # (each refused 3), FB_RELEASE, a fresh acquire after a lapse no message noticed, mode 11 — each ends the schedule, and
+    # the wake after it posts the restore once with the flags clear; a renewal, a page rebuild's live keyframe and a disarm
+    # of flag bit 7 end nothing. Each case: beats at 0 and 400 with unlike depths, a wake in the first swell, the act, then
+    # wakes where a schedule that plays on posts another level and one that ended posts b.
+    def case(T0, act, w=(32,), after=(64, 96, 464, 700)):
+        return played(T0, beats(0, 64, 192, [(0, 25), (400, -25)]), w) + [act] + wakes(*[T0 + d for d in after])
+    st = [arm(1000)]
+    st += case(2100, step(tk(2140), {"lease": "acquire"}))                                      # a renewal: plays on
+    st += case(3100, step(tk(3140), msg(kf)))                                                   # a live keyframe: plays on
+    st += case(4100, step(tk(4140), flags(FULL5)))                                              # a disarm of bit 7: plays on
+    st += [step(tk(4900), flags(FULL5 | PF))]
+    st += case(5100, step(tk(5140), {"lease": "release"}))                                      # FB_RELEASE: ends
+    st += [arm(6000)]
+    st += case(6100, step(tk(6140), em(bytes([11]), still="mode 11: a release point")))         # mode 11: ends
+    st += [arm(8000)]
+    LATE = (160, 192, 464, 700)
+    st += case(97_900, step(tk(98_050), em(fill(rect(0, 0, 8, 8), 3), 3)), (32, 64), LATE)      # the lapse (8,000 + 90,000), a fill
+    st += [arm(100_000)]
+    st += case(189_900, step(tk(190_050), {"lease": "acquire"}), (32, 64), LATE)                # a fresh acquire, the lapse unnoticed
+    st += [arm(200_000)]
+    st += case(289_900, step(tk(290_050), em(beats(0, 64, 192, [(0, -25)]), 3)), (32, 64), LATE)   # the lapse, a BEATS
+    vec("v8-beats-release", st)
+
+    # v8-beats-fail — length (1): 3 B, 11 B, one byte short, one long, a count of one beat more and one less than the message
+    # holds; ENGINE clear and flag bit 7 clear (15), each for a good message and for one whose values are out too; no lease
+    # (3); a self-test step (8). The values (12, or taken at the limit): count 0 in 12 B, 257 in 1,040 B, 256; t0; the byte at
+    # 9; decay 0; a gap of 342 and 341; a gap of attack + decay above 342 and one tick less; the last word's depth; the end at
+    # 90,000 and 90,001; a first start of 1. A taken one is woken where it posts a level, then cleared and restored, all in
+    # its own step. Last, mid-swell, one refused by its last word (12) and one by its length (1): the schedule plays on.
+    ok_ = beats(0, 0, 20, [(0, 10)])
+    two = beats(0, 0, 20, [(0, 10), (400, -10)])
+    st = [arm(1000)]
+    for k, m in enumerate((ok_[:3], two[:11], two[:19], two + b"\0", beats(0, 0, 20, [(0, 10), (400, -10)], count=3), beats(0, 0, 20, [(0, 10), (400, -10)], count=1))):
+        st += [step(tk(2000 + 10 * k), em(bad(m), 1))]
+    over = beats(0, 0, 0, [(0, 26)])                                     # the values' 12, were the flags to pass
+    st += [step(tk(2100), flags((FULL5 & ~ENGINE) | PF)), step(tk(2110), em(ok_, 15)), step(tk(2120), em(over, 15)),
+           step(tk(2200), flags(FULL5)), step(tk(2210), em(ok_, 15)), step(tk(2220), em(over, 15)), step(tk(2300), flags(FULL5 | PF))]
+    lim = [(beats(0, 0, 20, []), 12), (beats(0, 0, 1, [(342 * k, 2) for k in range(257)]), 12), (beats(0, 0, 1, [(342 * k, 2) for k in range(256)]), 0),
+           (beats(65_536, 0, 20, [(0, 10)]), "its T0 is 65,536 ticks ahead"), (beats(65_537, 0, 20, [(0, 10)]), 12),
+           (beats(-65_536, 0, 20, [(65_536, 10)]), 0), (beats(-65_537, 0, 20, [(65_537, 10)]), 12),
+           (beats(0, 0, 20, [(0, 10)], zero=1), 12), (beats(0, 0, 20, [(0, 10)], zero=0x80), 12),
+           (beats(0, 0, 0, [(0, 10)]), 12), (beats(0, 0, 1, [(0, 10)]), 0),
+           (beats(0, 0, 20, [(0, 10), (342, 10)]), 0), (beats(0, 0, 20, [(0, 10), (341, 10)]), 12),
+           (beats(0, 0, 20, [(0, 10), (400, 10), (742, 10)]), 0), (beats(0, 0, 20, [(0, 10), (400, 10), (741, 10)]), 12),
+           (beats(-96, 100, 300, [(0, 10), (400, 10)]), 0), (beats(-96, 100, 300, [(0, 10), (399, 10)]), 12),
+           (beats(0, 0, 20, [(0, 10), (400, 0)]), 12), (beats(0, 0, 20, [(0, 10), (400, 25)]), 0), (beats(0, 0, 20, [(0, 10), (400, 26)]), 12),
+           (beats(0, 0, 20, [(0, 10), (400, -25)]), 0), (beats(0, 0, 20, [(0, 10), (400, -26)]), 12), (beats(0, 0, 20, [(0, 0), (400, 10)]), 12),
+           (beats(0, 0, 200, [(0, 10), (89_800, 10)]), 0), (beats(0, 0, 200, [(0, 10), (89_801, 10)]), 12),
+           (beats(-32, 0, 200, [(1, 10)]), 0)]
+    for k, (m, code) in enumerate(lim):
+        t = 2400 + 10 * k
+        if code == 12: st += [step(tk(t), em(m, 12))]
+        else: st += [step(tk(t), em(m, still=code or None), wake(), END(), wake())]
+    st += [step(tk(2700), msg(bytes([16, 0]))), step(tk(2700), em(bytes([16, 1]) + ok_, 8)), step(tk(2700), msg(bytes([16, 2])))]
+    st += [step(tk(2800), {"lease": "release"}), step(tk(2810), em(ok_, 3)), arm(2900)]
+    st += [step(tk(3000), em(beats(0, 64, 128, [(0, 10), (500, -20)]), span=2))] + wakes(3032)
+    st += [step(tk(3034), em(beats(0, 64, 128, [(0, -10), (500, -26)]), 12)), step(tk(3036), em(bad(beats(0, 64, 128, [(0, -10), (500, 20)]) + b"\0"), 1))]
+    st += wakes(3064, 3096, 3250, 3564, 3700)
+    vec("v8-beats-fail", st)
+
+    # v8-beats-none — on the builds without bit 26 sub 10 is an unknown sub (§8.6, R1.8): every length but 3 B is 1 — one beat's 16
+    # B, which is a PULSE's length, two beats', 12 B with count 0, a BEATS in a batch — and 3 B is 12. They arrive mid-swell of
+    # a PULSE, which plays on.
+    st = [arm(1000), step(tk(2000), em(pulse(0, 102_400, 2, 10, 64, 128), span=2))] + wakes(2032)
+    for k, (m, code) in enumerate(((ok_, 1), (two, 1), (beats(0, 0, 20, []), 1), (bad(ok_[:3]), 12), (batch(two), 1))):
+        st += [step(tk(2034 + 2 * k), em(m, code))]
+    st += wakes(2064, 2096, 2200, 2464, 2700)
+    vec("v8-beats-none", st, V8_NONE_SETS)
+    return v
+
 def check_pairs(vecs):
     """Spec §3 DV: a "pair" key names exactly two vectors that send the same messages and differ only in their wakes
     (ticks and wake ops), so both harnesses can compare their final P."""
@@ -7494,21 +7667,23 @@ def main():
     v5x += vectors_v5_fzs(kf)                        # C4 stage FZS: one new file (`v5-fzs-held-lapse`), the held copy with the lease lapsed
     v6 = vectors_v6_rows(kf)                         # C4 stage K1: the `v6-rows-*` inputs (§8.10)
     v7 = vectors_v7(kf, v5)                          # C5 stage AK1a: the `v7-*` inputs of bits 14 and 15 (§12.13)
+    v8 = vectors_v8(kf)                              # the next image: the `v8-beats-*` inputs (§8.10)
     n_msgs, n_progs, found3, _ = check_v3(v3)
     m4, p4, found4, _ = check_v3(v4, c2=True)
     m5, p5, found5, g5 = check_v3(v5 + v5x, c3=True)
     m6, p6, found6, g6 = check_v3(v6, c4=True)
     m7, p7, found7, _ = check_v3(v7, c5=True)
+    m8, p8, found8, _ = check_v3(v8, nx=True)
     n_pairs = check_pairs(v5)
     n_pairs7 = check_pairs(v7)
-    check_found(found3 | found4 | found5 | found6 | found7)
+    check_found(found3 | found4 | found5 | found6 | found7 | found8)
     n_neutral = check_neutral(v12 + v3)
     n_neutral3 = check_neutral_c3(v12 + v3 + v4)
     # every input names its contract and start: without them a runner plays contract 1, where modes 17-28 are refused 8
     # and every feature set answers alike by refusing (AK1a's first v7 cut)
-    bare = [v_["name"] for v_ in v12 + v3 + v4 + v5 + v5x + v6 + v7 if v_.get("contract") not in (1, 2) or v_.get("start") != "zero"]
+    bare = [v_["name"] for v_ in v12 + v3 + v4 + v5 + v5x + v6 + v7 + v8 if v_.get("contract") not in (1, 2) or v_.get("start") != "zero"]
     assert not bare, f"vectors with no contract or start: {bare}"
-    for build, got in ((vectors_v3, v3), (vectors_v4, v4), (vectors_v5, v5), (lambda k: vectors_v5_x2(k) + vectors_v5_x3(k) + vectors_v5_dw(k) + vectors_v5_dm(k) + vectors_v5_dm2b(k) + vectors_v5_txb(k) + vectors_v5_fzs(k), v5x), (vectors_v6_rows, v6), (lambda k: vectors_v7(k, vectors_v5(k)), v7)):
+    for build, got in ((vectors_v3, v3), (vectors_v4, v4), (vectors_v5, v5), (lambda k: vectors_v5_x2(k) + vectors_v5_x3(k) + vectors_v5_dw(k) + vectors_v5_dm(k) + vectors_v5_dm2b(k) + vectors_v5_txb(k) + vectors_v5_fzs(k), v5x), (vectors_v6_rows, v6), (lambda k: vectors_v7(k, vectors_v5(k)), v7), (vectors_v8, v8)):
         assert json.dumps(build(kf)) == json.dumps(got), f"{build.__name__} is not deterministic"
     print(f"self-check: {len(v3)} C1 vectors, {n_msgs} mode-25/26 messages decoded, {n_progs} named programs walked; "
           f"{len(v4)} C2 vectors, {m4} mode-26/27/28 messages and inputs decoded, {p4} named programs walked; "
@@ -7516,6 +7691,7 @@ def main():
           f"walked, {g5} GLYPHS segments' tables, lists, alphabets, rain records and glyphs read; "
           f"{len(v6)} C4 vectors, {m6} messages and inputs decoded, {p6} named programs walked, {g6} GLYPHS segments read; "
           f"{len(v7)} v7 vectors ({n_pairs7} fold pairs), {m7} messages and inputs decoded, {p7} named programs walked; "
+          f"{len(v8)} v8 vectors, {m8} messages decoded, {p8} named programs walked; "
           f"{n_neutral} v1/v2/v3 messages build-neutral; {n_neutral3} v1–v4 messages neutral on a bit-11 build; "
           f"{len(WELL_FORMED)} programs built well formed, "
           f"{len(BAD_SHAPE)} malformed on purpose")
@@ -7523,7 +7699,7 @@ def main():
     prefixes = tuple(x for x in a.only.split(",") if x) if a.only else None
     out = pathlib.Path(a.out) if a.out else OUT
     out.mkdir(parents=True, exist_ok=True)
-    for vec in v12 + v3 + v4 + v5 + v5x + v6 + v7:
+    for vec in v12 + v3 + v4 + v5 + v5x + v6 + v7 + v8:
         if prefixes and not vec["name"].startswith(prefixes): continue
         p = out / f"{vec['name']}.json"
         vec = _merged(p, vec)

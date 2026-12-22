@@ -439,7 +439,7 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), out.problems, "the simulator disagrees with the firmware C:\n" + out.problems.joinToString("\n"))
     }
 
-    /** Every file of the project's sets (`v1-` to `v7-`) whose `features` is a list names 0x11fdff, the image
+    /** Every file of the project's sets (`v1-` to `v8-`) whose `features` is a list names 0x11fdff, the image
      *  planned for his glasses, so the fork's runner and this class play it on that build — or is one of
      *  [KEEP_WITHOUT_C5D], those that answer otherwise on it by design (and so do not name it). A new file whose list
      *  misses the word fails here. Any folder: the fuzz's files (`fuzz*`) are not the project's sets. */
@@ -457,7 +457,7 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), problems, "features lists:\n" + problems.joinToString("\n"))
     }
 
-    /** The project's files (`v1-` to `v7-`) with a `features` list that misses [word] while not in [keep], or names it
+    /** The project's files (`v1-` to `v8-`) with a `features` list that misses [word] while not in [keep], or names it
      *  while in [keep]. */
     private fun listsWithout(word: Int, keep: Map<String, String>, what: String): List<String> {
         val problems = ArrayList<String>()
@@ -466,7 +466,7 @@ class ConformanceVectorTest {
             val vec = Json.parseToJsonElement(Files.readString(f)).jsonObject
             val name = vec["name"]!!.jsonPrimitive.content
             val list = vec["features"] as? JsonArray ?: continue
-            if (!Regex("v[1-7]-.*").matches(name)) continue
+            if (!Regex("v[1-8]-.*").matches(name)) continue
             val names = list.any { it.jsonPrimitive.int == word }
             val why = keep[name]
             if (why == null && !names) problems += "$name: its features $list do not name $hex, $what"
@@ -1024,7 +1024,12 @@ class ConformanceVectorTest {
             val name = vec["name"]!!.jsonPrimitive.content
             val same = vec["same"]?.jsonArray?.map { p -> p.jsonArray.map { it.jsonPrimitive.int } }
             val v7 = name.startsWith("v7-")
-            if (same == null && !name.startsWith("v6-") && !v7) continue
+            val v8 = name.startsWith("v8-")
+            if (same == null && !name.startsWith("v6-") && !v7 && !v8) continue
+            // §8.10: a v8 input lists the word of the first build that holds BEATS (0x61ffdff), `-none` only builds without bit 26
+            if (v8 && featureSets(vec)?.let { fs -> if (name.endsWith("-none")) fs.isNotEmpty() && fs.none { it and BEATS_FEATURE != 0 }
+                    else NX_FEATURES in fs && fs.all { it and BEATS_FEATURE != 0 } } != true)
+                problems += "$name: its features ${vec["features"]} do not name 0x61ffdff and only builds with bit 26, nor (-none) only builds without it (§8.10)"
             if (name.startsWith("v6-") && featureSets(vec)?.contains(C4_FEATURES) != true) problems += "$name: its features ${vec["features"]} do not list 0x3dff (§8.10)"
             // AK1aF (the lead, D60 (3)): every §12 build's set the inputs answer alike on — 0x11fdff with the three; AK1b-1: a
             // vector that holds BURN every set with bit 16 (verb 8 is 5 without it), `-c4` and `-c5a` only builds without bit 14, 16
@@ -1058,10 +1063,10 @@ class ConformanceVectorTest {
                     val posts = sim.conformancePosts(arm)
                     if (features == featureSets(vec)?.first() && (arm == Arm.RIGHT || posts.isNotEmpty()))
                         println("v6 model: $name step $i lens $arm rc $rcs ref ${sim.refusalRecord(arm)} sent ${sent.size} B $posts W ${sim.conformancePlan(arm, now)}")
-                    if (v7) listOf(sim.shadowCrc32(arm), sim.panelCrc32(arm), sim.refusalRecord(arm).toList(), rcs.toList())
+                    if (v7 || v8) listOf(sim.shadowCrc32(arm), sim.panelCrc32(arm), sim.refusalRecord(arm).toList(), rcs.toList(), posts)
                     else sim.shadowCrc32(arm) to sim.panelCrc32(arm)
                 }
-                if (v7) {
+                if (v7 || v8) {
                     bySet.getOrPut(arm) { ArrayList() } += features to answers
                     vec["pair"]?.jsonPrimitive?.content?.let { p -> finals.getOrPut("$p@$features $arm") { ArrayList() } += name to answers.last() }
                     // a fold pair plays programs that are taken: a refused one ends both alike by drawing nothing
@@ -1076,7 +1081,7 @@ class ConformanceVectorTest {
             }
             for ((arm, runs) in bySet) for ((fs, ans) in runs.drop(1)) {
                 val i = ans.indices.firstOrNull { ans[it] != runs[0].second[it] } ?: continue
-                problems += "$name lens $arm step $i: 0x${fs?.toString(16)} answers ${ans[i]}, 0x${runs[0].first?.toString(16)} ${runs[0].second[i]} (§12.13: the sets answer alike)"
+                problems += "$name lens $arm step $i: 0x${fs?.toString(16)} answers ${ans[i]}, 0x${runs[0].first?.toString(16)} ${runs[0].second[i]} (§12.13, §8.10: the sets answer alike)"
             }
         }
         for ((key, ends) in finals) if (ends.size != 2 || ends[0].second != ends[1].second)
@@ -1085,7 +1090,7 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), problems, problems.joinToString("\n"))
     }
 
-    /** AK1aF (review AK1a-V1 b, gap 5; the fill's twelve cases that changed no pixel): every v7 input says what each
+    /** AK1aF (review AK1a-V1 b, gap 5; the fill's twelve cases that changed no pixel): every v7 and v8 input says what each
      *  engine message is for, and the model and the filled answer are held to it (`intentProblems`); `v7-shrink-path`'s
      *  Warp cases are `Transitions`' Warp (`warpProblems`, review AK1a-V1 a, finding 2). */
     @Test
@@ -1095,13 +1100,13 @@ class ConformanceVectorTest {
         for (f in vectorFiles(vectorDir())) {
             val vec = Json.parseToJsonElement(Files.readString(f)).jsonObject
             val name = vec["name"]!!.jsonPrimitive.content
-            if (!name.startsWith("v7-")) continue
+            if (!name.startsWith("v7-") && !name.startsWith("v8-")) continue
             n++
             problems += intentProblems(vec)
             if (name == "v7-shrink-path" && vec["warp"] == null) problems += "$name: no \"warp\" key (Warp's out half: review AK1a-V1 a, finding 2)"
             if (vec["warp"] != null) problems += warpProblems(vec)
         }
-        println("ConformanceVectorTest: $n v7 vector(s) held to their intent")
+        println("ConformanceVectorTest: $n v7 and v8 vector(s) held to their intent")
         assertEquals(emptyList(), problems, problems.joinToString("\n"))
     }
 
@@ -1140,6 +1145,14 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), intentProblems(vec("v7-e", still, listOf(e(1, 1, 0, 5, "meant to draw nothing")))), "a still case that says why")
         val c12 = Json.parseToJsonElement("""{"rc": {"L": [-1], "R": [-1]}, "ref": {"L": [26, 12, 1, 0], "R": [26, 12, 1, 0]}}""").jsonObject
         assertTrue(intentProblems(vec("v7-f", moves, listOf(e(1, 1, 0, 5)), c12)).any { "the C answers 12, the input means 0" in it }, "a filled answer")
+        // a schedule (§8.6) is held to a level it posts: a BEATS of depth 10 at b 50, and one of depth 1, which rounds to b
+        fun beats(name: String, depth: Int, still: String? = null) = JsonObject(vec(name, moves, listOf(e(1, 0, 0, 1, still))) + mapOf(
+            "features" to JsonArray(listOf(JsonPrimitive(NX_FEATURES))), "steps" to JsonArray(listOf(
+                step(op("tick", 1000), op("lease", "acquire"), op("flags", 0xFC), op("msg", h(wm.damage.core.wire.CfwModes.keyframe(wm.damage.core.gfx.Zl.encodeCfw(picture))))),
+                step(op("msg", h(wm.damage.core.wire.CfwModes.motionBeats(0, 0, 100, listOf(wm.damage.core.wire.CfwModes.Beat(0, depth))))), op("tick", 1000), op("wake", true))))))
+        assertEquals(emptyList(), intentProblems(beats("v8-a", 10)), "a taken schedule that posts")
+        assertTrue(intentProblems(beats("v8-b", 1)).any { "posts no level" in it }, "one that posts nothing")
+        assertEquals(emptyList(), intentProblems(beats("v8-c", 1, "50 · 1 / 100 rounds to 0")), "one that says why it posts nothing")
         assertTrue(intentProblems(JsonObject(mapOf("name" to JsonPrimitive("v7-g"), "steps" to JsonArray(emptyList())))).any { "no \"intent\" key" in it })
     }
 
@@ -1147,8 +1160,9 @@ class ConformanceVectorTest {
      *  get (0 taken, else the refusal's reason) and, for a taken case, the last step of its changed-pixel window ("to").
      *  The model is run at the vector's first set on both lenses: each message's code must be the entry's, and where the step is filled the C's
      *  (its "rc", and its "ref" for the step's last refused message) too; a taken case must change a pixel of the picture
-     *  (the filled "P" where the step is filled, else the model's) at one of its steps, unless the entry says why it draws
-     *  nothing ("still"); every engine message (modes 26, 27) has an entry and every other message is taken. */
+     *  (the filled "P" where the step is filled, else the model's) at one of its steps — or, where it carries Pulse's
+     *  schedule (§8.6), post a level (the filled "B", else the model's) — unless the entry says why it does
+     *  not ("still"); every engine message (modes 26, 27) has an entry and every other message is taken. */
     private fun intentProblems(vec: JsonObject): List<String> {
         val out = ArrayList<String>()
         val name = vec["name"]!!.jsonPrimitive.content
@@ -1161,6 +1175,7 @@ class ConformanceVectorTest {
             val sim = newSim(vec["contract"]?.jsonPrimitive?.int ?: 1, featureSets(vec)?.first())
             var now = 0L
             val codes = HashMap<Pair<Int, Int>, Int>()
+            val levels = ArrayList<List<Int>>()
             fun filled(i: Int) = (steps[i].jsonObject["expect"] as? JsonObject)?.takeIf { it.isNotEmpty() }
             val panels = steps.mapIndexed { i, stepEl ->
                 val rcs = ArrayList<Int>()
@@ -1169,6 +1184,8 @@ class ConformanceVectorTest {
                     now = runOp(sim, arm, opEl.jsonObject, now, rcs) ?: run { out += "$name step $i: unknown op $opEl"; now }
                     if (rcs.size > before) codes[i to j] = if (rcs.last() == 0) 0 else sim.refusalRecord(arm)[1]
                 }
+                val posts = sim.conformancePosts(arm)
+                levels += filled(i)?.let { e -> e["B"]?.jsonObject?.get(lens)?.jsonArray?.map { it.jsonPrimitive.int } ?: emptyList() } ?: posts
                 filled(i)?.get("P")?.jsonObject?.get(lens)?.jsonPrimitive?.content ?: "%08x".format(sim.panelCrc32(arm))
             }
             steps.forEachIndexed { i, stepEl ->
@@ -1194,7 +1211,9 @@ class ConformanceVectorTest {
                         if (c == null || (c != want && !(c == -1 && want != 0))) out += "$name step $i op $j lens $lens: the C answers ${c ?: "nothing"}, the input means $want"
                     }
                     val to = en["to"]?.jsonPrimitive?.int
-                    if (want == 0 && to != null && en["still"] == null && i > 0 && (i..minOf(to, steps.size - 1)).all { panels[it] == panels[i - 1] })
+                    if (want == 0 && to != null && en["still"] == null && wm.damage.core.wire.CfwModes.carriesPulse(hex(m))) {
+                        if ((i..minOf(to, steps.size - 1)).all { levels[it].isEmpty() }) out += "$name step $i lens $lens: a taken schedule (steps $i..$to) posts no level"
+                    } else if (want == 0 && to != null && en["still"] == null && i > 0 && (i..minOf(to, steps.size - 1)).all { panels[it] == panels[i - 1] })
                         out += "$name step $i lens $lens: a taken case (steps $i..$to) changes no pixel of the picture"
                 }
             }
@@ -1278,7 +1297,8 @@ class ConformanceVectorTest {
                 .associateWith { "verb 9 is refused 5 on a build without bit 18 (§13.10)" } +
             (listOf("table", "wu", "mesh", "bolt", "bound", "order", "budget", "streak", "readings").map { "v7-lines-$it" } + "v7-tiles-overlay" +
                 listOf("mesh", "bolt", "arc", "streak", "overlay", "column").flatMap { f -> listOf("v7-lines-fold-$f-a", "v7-lines-fold-$f-b") })
-                .associateWith { "LINES and TILES' streak, overlay and bolt column are refused 5 on a build without bit 19 (§13.10)" }
+                .associateWith { "LINES and TILES' streak, overlay and bolt column are refused 5 on a build without bit 19 (§13.10)" } +
+            listOf("play", "replace", "release", "fail").associate { "v8-beats-$it" to "sub 10 is an unknown sub on a build without bit 26 (§8.6)" }
         /** The files whose lists do not name [C5F_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x13fdff, its filter off), by design; TILES' and LINES' names inferred, not run at that build
          *  (verb 9 is 5 without bit 18, verb 10 without bit 19, §13.10). */
@@ -1298,6 +1318,9 @@ class ConformanceVectorTest {
         /** Stage X3D's model-follows-§7.3 file (`make_vectors.py`): a hinted present with an owner open (the R1.21 row's
          *  names). */
         const val X3_HINT = "v5-x3-hint"
+        /** §8.7, §8.10: 0x1ffdff with bit 25 (`scale`) and bit 26 (BEATS) — the next image's word, which a v8 input lists. */
+        const val NX_FEATURES = 0x61FFDFF
+        const val BEATS_FEATURE = 1 shl 26
         /** §7.13's four fold pairs (`make_vectors.py`'s `"pair"` keys). */
         val FOLD_PAIRS = setOf("v5-fold-dim", "v5-fold-pieces", "v5-fold-rain", "v5-fold-shrink")
     }
