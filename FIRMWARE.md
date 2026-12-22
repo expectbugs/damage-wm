@@ -4661,7 +4661,8 @@ dots, / 204: 21,140, every tile's old speck and 1,940 more); LINES alone about 4
 of about 11,000 points with no visit.
 
 **The designed programs** (I; the larger half with LAND counted, full width; lit tiles from `ANIM-B2-spec.md` §2.9; at
-4 × 4, and where 4 × 4 passes 80 % of the cap at 8 × 4, else 8 × 8 — the phone's per-act pick, §13.11;
+4 × 4, and where 4 × 4 passes 80 % of the cap at 8 × 4, else 8 × 8 — by the share alone; the phone's per-act pick asks
+for 19 frames too and may play a coarser grid, §13.11;
 `private/build087/work-ac387/budget13.py` with the streak's and GLOW's terms, `work-ACF/acf.py`):
 
 | program | 352: median · p90 · book page | 480: median · p90 · book page |
@@ -4707,11 +4708,13 @@ larger (§7.12's chain rule).
   their ages, the overlay moves on, and new tiles land through the same motion.
 - **The bounds:** sb and vb (the tile record's, the overlay's and LINES' record's) are set at or above the largest count
   its model draws on either lens at any step; the model logs any step a bound would stop (none should).
-- **The per-act pick** (D28): the tile size from the panel mirror and the frame it writes, so that the term
-  keeps 20 % of the cap and the act plays 19 frames at the tier's length under `Auto` (`MOTION.md` §7) — 4 × 4, else 8 × 4, else 8 × 8 (a book page),
-  which plays with what frames it holds; an in half with OLD and NEW counts a tile lit in
-  both pictures twice (D35). An act past 20 % even on 8 × 8 leaves the effect out of its pick. `sb` is the count of the
-  fullest step and an eighth more, where the term holds it.
+- **The per-act pick** (D28): the tile size from the panel mirror and the frame it writes — the first of 4 × 4, 8 × 4
+  and 8 × 8 whose term keeps 20 % of the cap and whose act plays 19 frames at the tier's length under `Auto`
+  (`MOTION.md` §7); where none does both, of those that keep the 20 % the one that plays the most frames, the finer on a
+  tie. An in half with OLD and NEW counts a tile lit in both pictures twice (D35). An act that does not keep the 20 % even
+  on 8 × 8 leaves the effect out of its pick. `sb` is the count of the fullest step and an eighth more, where the term
+  holds it; what the phone has not painted yet when it counts (the bars' rows, what a notice box covers) is in `sb` as
+  fully lit and not in the step's time.
 - **Behind the standing text** (D28): a mesh needs a hole ahead of its projected radius (Vector 3D's radial schedule);
   a bolt needs its own channel lifted as the leader reaches it (Lightning's bolt column).
 - **Gates:** Swarm, Dust and Hologram need bit 18; Vector 3D, Hyperspace and Lightning bits 18 and 19; Arc bit 19; each

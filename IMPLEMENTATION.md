@@ -1289,14 +1289,16 @@ where the session reports their bits (`FIRMWARE.md` §12.11, §13.11; Shatter's 
   from the bottom on a gravity table, the pieces drifting apart, each band's edges at the crack level on its first moving step and at the edge level after it, the new screen
   coming up behind (one seed both halves: the same cuts); its stagger the same fractions of each half at every count
   (modeled). **Swarm, Dust and Hologram** (`motion/TileActs.kt`, §13.12): one TILES segment a half, the two records made by one
-  function from one set of values, so the halves differ in their flags alone (and Swarm's landing draw: its in half lands
-  the new picture's own pieces, `TileActs.SWARM_LANDS_AS`); Dust's Back and leaving the clock turn the sweep and the wind. What
-  they play is counted at the act (`motion/TilePick.kt`, no shell in it) from four pictures — each lens's panel as the
-  compositor believes it (`Compositor.expectedLens`) and the arriving frame under the plane map (`Compositor.arrivingLens`),
-  where the two bars' rows and what a notice box covers count as lit, not painted yet: the lit tiles, the specks of the
-  fullest step on the fuller lens, from them the step's time (modeled) and the frames; the first of 4 × 4, 8 × 4 and 8 × 8
-  that keeps the 80 % share and 19 frames at the tier's length under `Auto` plays, else 8 × 8; `sb` is the count and an
-  eighth more, inside the share. The act's `owed:` line says the grid, the count, `sb`, the step and the share; a screen past the share
+  function from one set of values, so the halves differ in their flags alone (Swarm's specks land as dots; its other form,
+  whose in half lands the new picture's own pieces, is `TileActs.SWARM_LANDS_AS`'s other value); Dust's Back and leaving
+  the clock turn the sweep and the wind. What they play is counted at the act (`motion/TilePick.kt`, no shell in it) from
+  four pictures — each lens's panel as the compositor believes it (`Compositor.expectedLens`) and the arriving frame under
+  the plane map (`Compositor.arrivingLens`): the lit tiles and the specks of each half's fullest step on the fuller lens,
+  from them the step's time (modeled; the longer half's, each at the rate of what it draws) and the frames. The first of
+  4 × 4, 8 × 4 and 8 × 8 that keeps the 80 % share and 19 frames at the tier's length under `Auto` plays, else the one inside
+  the share with the most frames, the finer on a tie; `sb` is the count and an eighth more, inside the share. The two bars'
+  rows and what a notice box covers are not painted yet: they count as lit in `sb` and not in the step's time. The act's
+  `owed:` line says the grid, the counts, `sb`, the step, the share and how long the pick took; a screen past the share
   leaves the effect out of the act's pick, saying why. `TileActsTest`, `TileActsShellTest`. Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
   in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
   (slot 3, `after` 2; OWN + LAND, drawn from the shadow). Every flush from the out PLAY to the end is held by both
