@@ -790,7 +790,8 @@ class BindTransportTest {
 
     /** §6.8, "one stage, never more": held back to stage 3, LEFT's link ends again 67 s after the start that armed it —
      *  inside stages 1–3's 120 s window — and the stored stage stays 7. A further end that turns out an absence does not
-     *  lift the hold-back an earlier start decided on. */
+     *  lift the hold-back an earlier start decided on, and lowers nothing; nor does a restart 200 s after the arming; the
+     *  one inside the window lowers what is armed to stage 2. */
     @Test
     fun aFurtherEndOfLeftWhileHeldBackKeepsTheStoredStage_6_8(): Unit = runBlocking {
         var clock = day0
@@ -805,16 +806,105 @@ class BindTransportTest {
         t.start(full)
         assertEquals(0x2c, t.state.value.flagsInForce, "held back to stage 3: ${said()}")
         val heldAt = assertNotNull(stored().holdBackAt)
-        for (awayMs in listOf(15_000L, 180_000L)) {
-            clock += 67_000L
+        for ((afterMs, awayMs, flags) in listOf(Triple(67_000L, 180_000L, 0x2c), Triple(200_000L, 15_000L, 0x2c), Triple(67_000L, 15_000L, 0x24))) {
+            clock += afterMs
             t.endLink(leftTimeout)
             clock += awayMs
             t.start(full)
             assertEquals(7, stored().stage, "$awayMs ms away: the stored stage stays 7: ${said()}")
             assertEquals(heldAt, stored().holdBackAt, "the hold-back in force stands")
-            assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 armed: ${said()}")
+            assertEquals(flags, t.state.value.flagsInForce, "$afterMs ms after the arming, $awayMs ms away: ${said()}")
         }
-        assertEquals(0, count("keeper", "hold-back: LEFT's link ended"), "stages 1–3's rule lowered nothing: ${said()}")
+        t.stop()
+        assertEquals(1, count("keeper", "hold-back: LEFT's link ended"), "one end lowered what is armed: ${said()}")
+    }
+
+    /** §6.8: a stage 1–3 fault that restarts LEFT alone 10 s after every arming steps the ARMED stage down under the
+     *  hold-back — 3, 2, 1, 0, 0, 0 — with the stored 7 kept, so the next day's first start arms stage 7 again; and the
+     *  hold-back after that one begins at 3. */
+    @Test
+    fun restartsUnderTheHoldBackStepTheArmedStageDownOnly_6_8(): Unit = runBlocking {
+        var clock = day0
+        val sim = c4()
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "7")
+        startKnownFresh(t) { clock += pastTheLapse }
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+        for ((stage, flags) in listOf(3 to 0x2c, 2 to 0x24, 1 to 0x24, 0 to 0x04, 0 to 0x04, 0 to 0x04)) {
+            leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+            assertEquals(stage, t.ladder.armed, "the stage armed: ${said()}")
+            assertEquals(flags, t.state.value.flagsInForce, "stage $stage's flags: ${said()}")
+            assertEquals(7, stored().stage, "the stored stage stays 7: ${said()}")
+            assertTrue("stage $stage armed" in t.state.value.localInput, "the row names the stage armed: ${t.state.value.localInput}")
+        }
+        saw("fault", "10 s after the C1 ladder armed stage 3, 20 s before this start (under 60 s: read as a restart)")
+        saw("keeper", "stage 0 from here (nothing of C1); DRAW2 and the rest are armed as before until the hold-back set at 14:02 is lifted; stage 7 stays stored")
+        t.devProbe("flags", "0x24")
+        saw("probe", "flags=0x24: flag bit(s) 0x20 are the C1 ladder's (stage 7, held back to 0)")
+        assertTrue(t.restartSession("test: the next day")); clock += 86_400_000L
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "a later day's first start arms stage 7: ${said()}")
+        leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+        assertEquals(0x2c, t.state.value.flagsInForce, "a new hold-back begins at stage 3: ${said()}")
+        t.stop()
+    }
+
+    /** §6.8: RIGHT's reset 67 s after a held-back start lowers what is armed to stage 2 and leaves the stored 7, and is
+     *  counted once. A case-in after the hold-back lifts it at the start after that one. First seen by the arming's own read,
+     *  the reset leaves the stored 7 too; that session arms nothing. */
+    @Test
+    fun rightsResetUnderTheHoldBackKeepsTheStoredStage_6_8(): Unit = runBlocking {
+        for (how in listOf("at the start", "after a case-in", "in the arming")) {
+            notes.clear(); Files.deleteIfExists(recordFile)
+            var clock = day0
+            val sim = c4()
+            val t = rig(sim) { clock }
+            t.devProbe("c1", "7")
+            t.start(full)
+            leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+            assertEquals(0x2c, t.state.value.flagsInForce, "$how: held back to stage 3: ${said()}")
+            clock += 60_000L
+            if (how == "after a case-in") {
+                sim.pushCase(inCase = 1)
+                waitUntil(10_000, message = { "the case-in is kept: ${stored()}" }) { stored().caseInAt == clock }
+            }
+            clock += 7_000L
+            if (how == "in the arming")
+                t.onWrite = { _, p -> if (StartRig.damageOp(p) == DamageMsg.OP_CACHE_SIZE) sim.uptimeOffsetMs = clock; p }
+            else sim.uptimeOffsetMs = clock
+            assertTrue(t.restartSession("test: after the reset"))
+            if (how != "in the arming") clock += 20_000L
+            t.start(full)
+            t.onWrite = null
+            assertEquals(7, stored().stage, "$how: the stored stage stays 7: ${said()}")
+            saw("keeper", "hold-back: the glasses reset 67 s after the C1 ladder armed stage 3 — stage 2 from here")
+            if (how != "in the arming") assertEquals(0x24, t.state.value.flagsInForce, "$how: stage 2 armed: ${said()}")
+            assertTrue(t.restartSession("test: the next session")); clock += 20_000L
+            t.start(full)
+            assertEquals(7, stored().stage)
+            assertEquals(if (how == "after a case-in") 0xfc else 0x24, t.state.value.flagsInForce, "$how: stage 2 still, or lifted: ${said()}")
+            assertEquals(1, count("keeper", "hold-back: the glasses reset"), "$how: the reset counted once: ${said()}")
+            t.stop()
+        }
+    }
+
+    /** With nothing of the ladder armed under the hold-back RIGHT's reset is not the ladder's: DRAW2's own rule (§1.6)
+     *  weighs it and arms nothing, as before. */
+    @Test
+    fun rightsResetWithNothingOfTheLadderArmedIsDraw2s_6_8(): Unit = runBlocking {
+        var clock = day0
+        val sim = c4()
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "7")
+        startKnownFresh(t) { clock += pastTheLapse }
+        repeat(4) { leftRestartsAndTheStartFollows(sim, t) { clock += it; clock } }
+        assertEquals(0x04, t.state.value.flagsInForce, "stage 0 armed under the hold-back: ${said()}")
+        clock += 10_000L; sim.uptimeOffsetMs = clock; clock += 20_000L
+        assertTrue(t.restartSession("test: after RIGHT's reset"))
+        t.start(full)
+        assertEquals(0, t.state.value.flagsInForce, "DRAW2 is held back: ${said()}")
+        saw("fault", "hold-back: the glasses reset 10 s after flags 0x4 were armed — not re-armed")
+        assertEquals(7, stored().stage)
         t.stop()
     }
 

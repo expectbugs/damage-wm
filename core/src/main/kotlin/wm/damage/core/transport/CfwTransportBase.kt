@@ -1219,9 +1219,9 @@ abstract class CfwTransportBase(
     /** A build that reports local input (`FIRMWARE.md` §6.8: features bit 10, contract 2). */
     private fun hasBind(caps: DamageMsg.Caps?): Boolean = caps != null && caps.contract >= DamageMsg.CONTRACT && caps.has(DamageMsg.FEATURE_BIND)
 
-    /** The stage a start would arm now: stage 4 or 5 held back is 3 (`FIRMWARE.md` §6.8, §7.9). For the
-     *  probe's rule and the state's words. */
-    private fun effectiveStage(): Int = record.let { r -> if (r.stage >= BIND_STAGE && r.holdBackAt != null) C1_TOP_STAGE else r.stage }
+    /** The stage a start would arm now: a stage 4 or more held back is 3, or lower ([heldStage]; `FIRMWARE.md` §6.8, §7.9).
+     *  For the probe's rule and the state's words. */
+    private fun effectiveStage(): Int = record.let { r -> if (r.stage >= BIND_STAGE && r.holdBackAt != null) heldStage(r.holdBackAt) else r.stage }
 
     /** What a hold-back of the stored stage [stage] keeps off on a build with [caps], in words (§7.9: the row and the
      *  keeper's note say it): local input at stage 4, effects and local input where the build arms 5, and text rows too
@@ -1280,10 +1280,12 @@ abstract class CfwTransportBase(
      *  lens — RIGHT's uptime cannot show a restart of LEFT alone — unless LEFT was away [LEFT_ABSENCE_MS] or longer: that
      *  is an absence, said here. A shorter radio drop of LEFT inside the window reads as a restart and costs one stage
      *  ([ladderHoldBack] says so; `c1=N` undoes it). A stored stage 4–7 on a build that arms it is stage 4's hold-back's to
-     *  judge ([bindStageAtStart]), whatever part of it the last arming got to: LEFT's end never lowers that one. */
+     *  judge ([bindStageAtStart]), whatever part of it the last arming got to: LEFT's end never lowers that one. Under a
+     *  hold-back a start has decided on, it drops the stage armed ([heldBackTo]). */
     private fun leftEndDue(end: LeftEnd, awayMs: Long): Boolean {
         val armedAt = lastArmedAtMs ?: return false
-        if (ladderArmedStage !in 1..C1_TOP_STAGE || (record.stage >= BIND_STAGE && hasBind(damageCaps))) return false
+        if (ladderArmedStage !in 1..C1_TOP_STAGE || (record.stage >= BIND_STAGE && hasBind(damageCaps) &&
+            record.holdBackAt.let { it == null || it != heldBackTo?.first })) return false
         if (end.atMs < armedAt || end.atMs - armedAt >= HOLD_BACK_MS) return false
         if (awayMs < LEFT_ABSENCE_MS) return true
         emitNote("keeper", "LEFT's link ended as a restart of that lens would (${end.reason}) ${(end.atMs - armedAt) / 1000} s after " +
@@ -1301,11 +1303,13 @@ abstract class CfwTransportBase(
      *  ZWRITE) goes, the rest stays — with the hold-back's fault and `keeper` note. [resetAt]: RIGHT's uptime showed
      *  the reset then; null: it is LEFT's link end [leftEnd], [awayMs] before this start, and the note says that is what
      *  was read. One start drops one stage: a LEFT end due at the same time is decided with RIGHT's reset. The caller
-     *  passes what it read once ([resetDueAt], [takeLeftEnd]); nothing here reads those two fields again. */
+     *  passes what it read once ([resetDueAt], [takeLeftEnd]); nothing here reads those two fields again.
+     *  With stage 4's hold-back in force over a stored 4–7, the stage armed under it goes down and the stored one stays. */
     private fun ladderHoldBack(resetAt: Long?, leftEnd: LeftEnd?, awayMs: Long): Int {
         val armedAt = lastArmedAtMs!!
         val was = ladderArmedStage
-        val to = setC1Stage { minOf(it, was - 1) }
+        val held = record.let { r -> r.holdBackAt.takeIf { r.stage >= BIND_STAGE && hasBind(damageCaps) } }
+        val to = if (held == null) setC1Stage { minOf(it, was - 1) } else minOf(heldStage(held), was - 1).also { heldBackTo = held to it }
         val why = if (resetAt != null) {
             heldBackForResetAt = resetAt
             "the glasses reset ${(resetAt - armedAt) / 1000} s after the C1 ladder armed stage $was"
@@ -1316,7 +1320,7 @@ abstract class CfwTransportBase(
                 "its restart (a short radio drop of LEFT reads the same)"
         }
         val text = "hold-back: $why — stage $to from here (${ladderSays(to)}); DRAW2 and the rest are armed as before " +
-            "(probe c1=$was to try again)"
+            (if (held == null) "(probe c1=$was to try again)" else "until the hold-back set at ${hhmm(held)} is lifted; stage $c1Stage stays stored")
         emitNote("keeper", text)
         emitFault("holdback", text)
         return to
@@ -1336,7 +1340,7 @@ abstract class CfwTransportBase(
         val resetAt = resetDueAt()
         // `FIRMWARE.md` §6.8: after an arming of stage 4, C1's window is not that stage's rule — a fault in the hook comes at a
         // gesture, any time — so the restart is stage 4's own hold-back, set when its evidence came ([bindEvidence]),
-        // and costs one stage, never more; the reset is spent here so that no later arming is blamed for it
+        // and lowers no stored stage; the reset is spent here so that no later arming is blamed for it
         if (ladderArmedStage >= BIND_STAGE && resetAt != null) {
             heldBackForResetAt = resetAt
             return bindStageAtStart(stage, caps, end, awayMs)
@@ -1351,8 +1355,13 @@ abstract class CfwTransportBase(
 
     // ---- `FIRMWARE.md` §6.8: stage 4's hold-back, its evidence and its lifts --------------------------------------------
 
-    /** Whether this process has said the hold-back now in force (its set time), so a start says it once. */
-    @Volatile private var bindHoldBackSaidFor: Long? = null
+    /** The hold-back the starts of this process have decided on and said — its set time — and the stage they arm under it:
+     *  3, then lower with each further restart ([ladderHoldBack]). It is read only while that hold-back is the one in force
+     *  ([heldStage]), so whatever lifts the hold-back ends it. Not stored: a new process begins at 3. */
+    @Volatile private var heldBackTo: Pair<Long, Int>? = null
+
+    /** The stage a start arms under the hold-back set at [at]. */
+    private fun heldStage(at: Long): Int = heldBackTo?.takeIf { it.first == at }?.second ?: C1_TOP_STAGE
 
     /** Stage 4 or 5 at a start: lifted first — where LEFT's link end [end], [awayMs] before this start, set it and proves an
      *  absence ([LEFT_ABSENCE_MS] or more), by a case-in received after the hold-back was set (the evening case-in),
@@ -1379,8 +1388,8 @@ abstract class CfwTransportBase(
             return stage
         }
         val top = minOf(stage, buildTop(caps))
-        if (bindHoldBackSaidFor != at) {
-            bindHoldBackSaidFor = at
+        if (heldBackTo?.first != at) {
+            heldBackTo = at to C1_TOP_STAGE
             val text = "${heldBackWhat(stage, caps)} held back until tomorrow's first start: ${r.holdBackWhy} while it was on" +
                 (if (weighed) ", ${restartSays(awayMs)}" else "") + " — " +
                 "this session arms stage 3; Settings · Local input re-arms stage $top (or probe c1=$stage)"
@@ -1390,7 +1399,7 @@ abstract class CfwTransportBase(
         // `FIRMWARE.md` §7.9: a held-back stage 4 or 5 arms stage 3 — on a bit-11 build stage 4
         // already runs this build's fire path, so a fault there would come again at every bound gesture were BIND left
         // armed; the stored stage stays and every lift restores it
-        return C1_TOP_STAGE
+        return heldStage(at)
     }
 
     /** Evidence of a lens restart at [at] (phone clock): RIGHT's reset placed at now − uptime ([noteUptime]) or, with
@@ -1631,7 +1640,7 @@ abstract class CfwTransportBase(
         val words = when {
             !hasBind(caps) -> "this firmware has no local input"
             // §7.9 as ruled (decisions W, D-2): the stage the session arms and what is held back
-            r.stage >= BIND_STAGE && r.holdBackAt != null -> "held back until tomorrow: stage 3 armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}"
+            r.stage >= BIND_STAGE && r.holdBackAt != null -> "held back until tomorrow: stage ${heldStage(r.holdBackAt)} armed, ${heldBackWhat(r.stage, caps)} held — ${r.holdBackWhy}"
             st.started && st.flagsInForce and DamageMsg.FLAG_BIND != 0 -> "on"
             // stage 4 whose session is too small for DRAW2, which BIND rides with (a 64 KiB
             // session — a stored 64 at a new process's first start, a refused op 5)
