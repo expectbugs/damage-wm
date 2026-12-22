@@ -49,13 +49,28 @@ object TransitionRehearsal {
                     val emblem: ByteArray? = null,
                     /** The model's DamageCaps features: C3's word, or the candidate image's for an effect that needs bits
                      *  14–16 (the shell offers one only where they are reported, §12.11). */
-                    val features: Int = if (effect.needs == 0) C3_FEATURES else C5D_FEATURES)
+                    val features: Int = when { effect.tiles -> TILES_FEATURES; effect.needs == 0 -> C3_FEATURES; else -> C5D_FEATURES },
+                    /** A TILES effect's pick over the two pictures played ([tilePlan]). */
+                    val tiles: TilePick? = null)
+
+    /** The plan of a TILES effect: [timing][Plan.timing] and the grid counted over the two pictures as the shell counts its
+     *  own (one picture for both lenses: the rehearsal has no planes), at a tier's [lengthMs] and [frames] (0: `Auto`). */
+    fun tilePlan(effect: Transitions.Effect, reversed: Boolean, height: Int, lengthMs: Int, frames: Int, oldPicture: Gray8, newPicture: Gray8,
+                 batches: Int = 2, lateBy: Int = -1, seed: Int = SEED): Plan {
+        val pick = TilePick.of(effect, reversed, Rect(0, 0, Geometry.PANEL_W, height), lengthMs, frames, seed, listOf(TilePick.Lens(oldPicture, newPicture)))
+        return Plan(effect, reversed, height, pick.timing, batches, lateBy, tiles = pick)
+    }
+
+    /** σ where a caller names none ([Transitions.build]'s default). */
+    private const val SEED = 0x5EED
 
     /** C3's DamageCaps features (bit 11, EFFECTS), a build's with bits 14–16 and 20, and one with the fall (bit 17)
      *  beside them — the word a Shatter rehearsal names (`FIRMWARE.md` §12.10). */
     const val C3_FEATURES = 0xdff
     const val C5D_FEATURES = 0x11fdff
     const val C5F_FEATURES = 0x13fdff
+    /** A build's with TILES (bit 18) beside them (§13.10). */
+    const val TILES_FEATURES = 0x17fdff
 
     const val OUT_SLOT = 2
     const val IN_SLOT = 3
@@ -177,7 +192,7 @@ object TransitionRehearsal {
             else Motion.Source.record(EMBLEM_AT4, trial ?: Emblem.record)
         }
         val b = Transitions.build(effects, plan.effect, plan.reversed, area, plan.timing, at4, CfwModes.TRANSITION_SLOT, plan.depth, glyphs = glyphs,
-            start = plan.start, emblem = emblem)
+            start = plan.start, emblem = emblem, tiles = plan.tiles)
         // the records' write: the slot's records and, for Encode, the out half's lists, in one message (the shell's form)
         send("the records", CfwModes.cacheUpdate2(listOfNotNull(CfwModes.CacheWrite2(at4, b.blob), b.outLists?.let { CfwModes.CacheWrite2(it.at4, it.bytes) }), CACHE_KIB * 1024))
         val frames = ArrayList<Frame>()

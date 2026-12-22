@@ -118,12 +118,13 @@ internal fun Shell.transitionAct(before: ScreenKey, tier: wm.damage.core.motion.
         val effect = next?.takeIf { it in pool }
             ?: if (pool.isNotEmpty()) pool[transitionRandom.nextInt(pool.size)] else wm.damage.core.motion.Transitions.defaultsOf(tier).first()
         next = null
-        what = "${tier.word} ${effect.label}${if (reversed && !effect.forwardOnly) " reversed" else ""}"   // a §12 effect plays its forward form
+        what = "${tier.word} ${effect.label}${if (reversed && !effect.forwardOnly) " reversed" else ""}"   // a §12 effect plays its forward form, and Swarm and Hologram
         try {
             run = transitionRunOf(st, tier, effect, reversed, area, at4, k, tagOut, tagIn, before, plane)
         } catch (e: wm.damage.core.geom.LintError) {
-            // and a resident effect (the Batman, Squeeze-pop), whose emblem block is not counted yet
-            if ((effect.glyphs || effect.resident) && pool.remove(effect)) { leftOut += "${effect.label} (${e.message})"; continue }
+            // and a resident effect (the Batman, Squeeze-pop), whose emblem block is not counted yet; and a TILES effect
+            // over two screens too full for the step budget
+            if ((effect.glyphs || effect.resident || effect.tiles) && pool.remove(effect)) { leftOut += "${effect.label} (${e.message})"; continue }
             if (leftOut.isNotEmpty()) journal.note("transition", "left out of this act's pick: ${leftOut.joinToString("; ")}")
             journal.note("transition", "$what is refused offline (${e.message}) — the screen lands at once, as without stage 5")
             return
@@ -171,6 +172,7 @@ internal fun Shell.transitionAct(before: ScreenKey, tier: wm.damage.core.motion.
  * their period and frames follow "the length holds, frames give" ([wm.damage.core.motion.Transitions.timingFor]).
  * [plane] is the act's one plane (the nearest of the two screens' planes and Global `Depth`),
  * which Matrix's rain takes in both halves; the Depth effect keeps Global `Depth` (its push back inside the 16-px budget).
+ * A TILES effect's grid, steps and speck count come from the two screens ([tilePick]), and it too is refused past 80 %.
  */
 private fun Shell.transitionRunOf(st: LinkState, tier: wm.damage.core.motion.Transitions.Tier, effect: wm.damage.core.motion.Transitions.Effect,
                             reversed: Boolean, area: Rect, at4: Int, k: Int, tagOut: Int, tagIn: Int, before: ScreenKey, plane: Int): TransitionRun {
@@ -192,11 +194,12 @@ private fun Shell.transitionRunOf(st: LinkState, tier: wm.damage.core.motion.Tra
             wm.damage.core.motion.Transitions.Glyphs(leaving = leaving, arriving = arriving, reserveAt4 = at / 4, reserveRoom = res.last + 1 - at)
         }
     }
-    val timing = wm.damage.core.motion.Transitions.timingFor(effect, settings.lengthOf(tier), settings.framesOf(tier), area, glyphs?.cells ?: 0)
+    val tiles = if (effect.tiles) tilePick(tier, effect, reversed, area, k and 0xFFFF) else null
+    val timing = tiles?.timing ?: wm.damage.core.motion.Transitions.timingFor(effect, settings.lengthOf(tier), settings.framesOf(tier), area, glyphs?.cells ?: 0)
     val emblem = if (effect.resident) emblemSource(st, effect) else null   // counted this session, or left out
     val b = wm.damage.core.motion.Transitions.build(fx, effect, reversed, area, timing, at4, CfwModes.TRANSITION_SLOT,
-        settings.depth, seed = k and 0xFFFF, glyphs = glyphs, plane = plane, emblem = emblem)
-    if (effect.glyphs && (!b.withinShare || maxOf(b.outCost, b.inCost) * 100 > wm.damage.core.motion.Motion.BUDGET_CAP * transitionShareForTest))
+        settings.depth, seed = k and 0xFFFF, glyphs = glyphs, plane = plane, emblem = emblem, tiles = tiles)
+    if ((effect.glyphs || effect.tiles) && (!b.withinShare || maxOf(b.outCost, b.inCost) * 100 > wm.damage.core.motion.Motion.BUDGET_CAP * transitionShareForTest))
         throw wm.damage.core.geom.LintError("a half costs ${maxOf(b.outCost, b.inCost)} u, past " +
             "${minOf(wm.damage.core.motion.Transitions.SHARE_MAX_PERCENT, transitionShareForTest)} % of the step budget's cap")
     // both halves' C as the plan keeps them (worked out once an act)
@@ -219,6 +222,21 @@ private fun Shell.transitionRunOf(st: LinkState, tier: wm.damage.core.motion.Tra
         ?.takeIf { it.size - 1 <= CfwModes.ZWRITE_MAX && transport.nextListDeflates() }
     return TransitionRun(tier, b, together ?: CfwModes.cacheUpdate2(outAndRecords, st.cacheSize), out, inn, tagOut, tagIn, time.millis(),
         listWrite = if (together != null) null else inWrite?.let { CfwModes.cacheUpdate2(listOf(it), st.cacheSize) })
+}
+
+/** A TILES effect's pick over the two screens as they stand at the act: on each lens what its panel is believed to hold,
+ *  and what the arriving frame puts there under the plane map. Three parts of the arriving one are not painted yet, so
+ *  they count as fully lit: the two bars' rows (the next pump paints them; the silent clock has none) and what a notice
+ *  box covers (the box is lifted for the act), as far to each side as a plane may shift it. */
+private fun Shell.tilePick(tier: wm.damage.core.motion.Transitions.Tier, effect: wm.damage.core.motion.Transitions.Effect, reversed: Boolean,
+                           area: Rect, seed: Int): wm.damage.core.motion.TilePick {
+    val shift = comp.planes.maxOfOrNull { kotlin.math.abs(it.disparity) } ?: 0
+    val bars = if (quiet) emptyList() else listOf(layout.topBar.y until layout.topDivider.bottom, layout.bottomDivider.y until layout.statusBar.bottom)
+        .map { Rect(area.x, it.first, area.w, it.last + 1 - it.first) }
+    val box = notifications.current?.let { notifications.surface.fullRect(it, layout, silent = mode == Mode.SILENT) }
+        ?.let { Rect(it.x - shift, it.y, it.w + 2 * shift, it.h) }
+    return wm.damage.core.motion.TilePick.of(effect, reversed, area, settings.lengthOf(tier), settings.framesOf(tier), seed,
+        listOf(true, false).map { left -> wm.damage.core.motion.TilePick.Lens(comp.expectedLens(left), comp.arrivingLens(left), bars + listOfNotNull(box)) })
 }
 
 /** Matrix's face: of the faces the glasses hold, the one that packs the most of A–Z a–z 0–9 (the DM spec §3); a tie

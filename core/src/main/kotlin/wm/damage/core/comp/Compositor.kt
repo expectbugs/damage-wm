@@ -853,6 +853,19 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         }
     }
 
+    /** What the lens will show of [composed] under the plane map now — [renderTruth]'s picture, drawn into a buffer of its
+     *  own: the diff's truth stays the last assembled one. */
+    internal fun arrivingLens(left: Boolean): Gray8 {
+        val out = Gray8(width, height).also { composed.pix.copyInto(it.pix) }
+        for (p in planes) out.fillRect(p.rect, 0)
+        for (r in splitByPlanes(Rect(0, 0, width, height)).filter { inRegion(it) }.sortedByDescending { disparityAt(it) }) {
+            val dx = if (left) -disparityAt(r) else disparityAt(r)
+            val x0 = maxOf(0, r.x + dx); val x1 = minOf(width, r.right + dx)
+            if (x1 > x0) for (y in r.y until r.bottom) composed.pix.copyInto(out.pix, y * width + x0, y * width + x0 - dx, y * width + x1 - dx)
+        }
+        return out
+    }
+
     private fun paintShifted(dst: Gray8, owner: ShortArray, r: Rect, dx: Int, id: Short) {
         val x0 = maxOf(0, r.x + dx); val x1 = minOf(width, r.right + dx)
         if (x1 <= x0) return

@@ -81,7 +81,7 @@ internal class TransitionRun(
         else -> maxOf(inDoneAtMs, outEndMs()) + Math.round((steps + 1) * periodMs) + ACKS_ALLOWANCE_MS
     }
 
-    fun describe(): String = "${tier.word} ${built.describe()}; tags out 0x%04x in 0x%04x".format(tagOut, tagIn)
+    fun describe(): String = "${tier.word} ${built.describe()}; tags out " + "0x%04x in 0x%04x".format(tagOut, tagIn)
 
     companion object {
         /** The engine's slots: 0 the bound list, 1 the wrap's PLAY, 2 a transition's out half, 3 its in half. */
