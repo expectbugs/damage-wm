@@ -224,6 +224,8 @@ class LinesSimTest {
             Case("d 4, right to left, bd −16, a moving start, per lens", bolt(d = 4, br = 1, fl = 3, halo = 1, amp = 90, bd = -16), seg(1, n = 8, xL = 90, xR = 80, y = 30, dxL = -20, dxR = 9, dy = -14, a0 = 4, a1 = 12, w0 = 1300, w1 = 3999), pl),
             Case("|dx| = |dy|: the axis is x", bolt(d = 3, br = 1, fl = 1, halo = 8, amp = 100), seg(1, n = 3, xL = 5, y = 4, a0 = 45, a1 = 44)),
             Case("fading, the tag in σ", bolt(d = 4, br = 2, fl = 1, halo = 4, amp = 64), seg(1, n = 10, xL = 0, y = 24, a0 = 95, a1 = 20, lvl0 = 15, lvl1 = 0, opt = 0x80, h0 = 0x4444)),
+            // 48 visits: two segments with their halos (7 rows a line), then a third's core alone, part-way
+            Case("cut by vb inside a segment: the core before its halo", bolt(d = 3, br = 1, fl = 1, halo = 8, amp = 100, vb = 3), seg(1, n = 3, xL = 48, y = 0, a0 = 48, a1 = 47)),
             Case("the largest amp, ends off the panel", bolt(d = 5, br = 3, fl = 1, halo = 15, amp = 16_383, vb = 600), seg(1, n = 3, xL = 32_767, y = -32_768, dxL = 32_767, dy = -32_768, a0 = -32_768, a1 = 32_767)))
         for (c in cases) assertTrue(run(c.what, c.rec, c.seg, c.seg[1].toInt(), c.rects).drawn > 20 || c.what.startsWith("the largest"), "${c.what} drew")
         // one step at each progress: nothing at 0, a part of the first segment, a boundary, the whole
