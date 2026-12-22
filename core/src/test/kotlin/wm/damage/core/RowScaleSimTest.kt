@@ -67,7 +67,8 @@ class RowScaleSimTest {
     }
 
     /** §8.5's values, 12: a pitch below 1, and a height outside 0..P at t = 0, at t = n or between them, decided from the table's
-     *  header whether or not the row names a record. The ends themselves are taken. */
+     *  header whether or not the row names a record; and §7.2's level outside 0..15 at a middle step alone, the heights still. The ends
+     *  themselves are taken. */
     @Test
     fun thePitchAndEveryStepsHeightAre12_8_5() {
         val m = Mem()
@@ -80,6 +81,9 @@ class RowScaleSimTest {
         assertEquals(0, why(16, 0, 16, 0, 0, 2000, 4223, 4096), "16 at E 4,223"); assertEquals(12, why(16, 0, 16, 0, 0, 2000, 4224, 4096), "17 between the ends, both inside")
         assertEquals(0, why(16, 0, 16, 0, 0, -128, 2000, 4096), "0 at E −128"); assertEquals(12, why(16, 0, 16, 0, 0, -129, 2000, 4096), "−1 between them")
         assertEquals(12, why(16, 0xFFFF, 0, 0, 0, -32_768, 4096), "the widest product, 65,535·32,768"); assertEquals(12, why(16, 0, 0xFFFF, 0, 0, -32_768, 4096))
+        fun level(vararg e: Int) = m.reason(prog(track(AREA, 1, scaled(e.size, m.table(16, m.row), 16, 16, lvl0 = 0, lvl1 = 15, ease = 2, table = m.ease(*e)))))
+        assertEquals(0, level(2000, 4232, 4096), "level 15 at E 4,232"); assertEquals(12, level(2000, 4233, 4096), "16 at a middle step, the ends at 0 and 15")
+        assertEquals(0, level(-136, 2000, 4096), "level 0 at E −136"); assertEquals(12, level(-137, 2000, 4096), "−1 at a middle step")
         for (first in listOf(-1, 1, 500)) { assertEquals(0, why(16, 0, 16, first = first), "a row that names nothing"); assertEquals(12, why(16, 0, 17, first = first)); assertEquals(12, why(0, 0, 1, first = first)) }
     }
 
