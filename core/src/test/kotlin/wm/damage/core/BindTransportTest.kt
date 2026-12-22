@@ -858,7 +858,12 @@ class BindTransportTest {
         assertTrue(t.restartSession("test: the next day")); clock += 86_400_000L
         t.start(full)
         assertEquals(0xfc, t.state.value.flagsInForce, "a later day's first start arms stage 7: ${said()}")
-        leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+        clock += 10_000L
+        sim.rebootForTest(Arm.LEFT, clock)
+        t.endLink(leftTimeout)
+        assertTrue("stage 3 armed" in t.state.value.localInput, "a new hold-back begins at stage 3: ${t.state.value.localInput}")
+        clock += 20_000L
+        t.start(full)
         assertEquals(0x2c, t.state.value.flagsInForce, "a new hold-back begins at stage 3: ${said()}")
         t.stop()
     }
@@ -976,6 +981,30 @@ class BindTransportTest {
             assertEquals(stage, t.ladder.armed, "the stage armed: ${said()}")
         }
         t.stop()
+    }
+
+    /** A stored 3 on a bit-10 build is stages 1–3's to judge: LEFT's restart 10 s after its arming stores 2 — with a hold-back
+     *  of an earlier stored 7 still in the record (`c1=3` by hand lifts none) as without one. */
+    @Test
+    fun aStored3KeepsStages1To3sRuleOnABuildWithLocalInput_5_8(): Unit = runBlocking {
+        for (held in listOf(false, true)) {
+            notes.clear(); Files.deleteIfExists(recordFile)
+            var clock = day0
+            val sim = c4()
+            val t = rig(sim) { clock }
+            t.devProbe("c1", if (held) "7" else "3")
+            t.start(full)
+            if (held) {
+                leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+                t.devProbe("c1", "3")
+                assertNotNull(stored().holdBackAt, "the record keeps the hold-back: ${said()}")
+            }
+            assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 armed: ${said()}")
+            leftRestartsAndTheStartFollows(sim, t) { clock += it; clock }
+            assertEquals(2, stored().stage, "a hold-back in the record: $held — the stored stage drops: ${said()}")
+            assertEquals(0x24, t.state.value.flagsInForce, "stage 2 armed: ${said()}")
+            t.stop()
+        }
     }
 
     /** A stage 3 set by hand after a stage-7 arming, LEFT's link ending 10 s after that arming and before the next start:

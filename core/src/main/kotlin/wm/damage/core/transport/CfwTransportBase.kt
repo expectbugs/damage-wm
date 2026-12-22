@@ -1275,6 +1275,10 @@ abstract class CfwTransportBase(
     /** LEFT's link end this start weighs, taken so that no later start weighs it again. */
     private fun takeLeftEnd(): LeftEnd? = synchronized(leaseLog) { leftEnd.also { leftEnd = null } }
 
+    /** Whether the stored stage is stage 4's hold-back's to judge: 4–7 on a build with bit 10 (`FIRMWARE.md` §6.8). No end of
+     *  LEFT lowers such a stage, and with the hold-back in force nothing but the hand does. */
+    private fun bindJudges(): Boolean = record.stage >= BIND_STAGE && hasBind(damageCaps)
+
     /** Whether LEFT's link end [end], [awayMs] before this start, drops a stage by C1's rule. While stages 1–3 are what the
      *  last arming left, LEFT's link ending as a restart would within [HOLD_BACK_MS] after it counts as a reset of that
      *  lens — RIGHT's uptime cannot show a restart of LEFT alone — unless LEFT was away [LEFT_ABSENCE_MS] or longer: that
@@ -1284,12 +1288,12 @@ abstract class CfwTransportBase(
      *  hold-back a start has decided on, it drops the stage armed ([heldBackTo]). */
     private fun leftEndDue(end: LeftEnd, awayMs: Long): Boolean {
         val armedAt = lastArmedAtMs ?: return false
-        if (ladderArmedStage !in 1..C1_TOP_STAGE || (record.stage >= BIND_STAGE && hasBind(damageCaps) &&
-            record.holdBackAt.let { it == null || it != heldBackTo?.first })) return false
+        if (ladderArmedStage !in 1..C1_TOP_STAGE ||
+            (bindJudges() && record.holdBackAt.let { it == null || it != heldBackTo?.first })) return false
         if (end.atMs < armedAt || end.atMs - armedAt >= HOLD_BACK_MS) return false
         if (awayMs < LEFT_ABSENCE_MS) return true
         // under a hold-back [bindStageAtStart] says it, with the stage armed
-        if (record.stage >= BIND_STAGE && hasBind(damageCaps)) return false
+        if (bindJudges()) return false
         emitNote("keeper", "LEFT's link ended as a restart of that lens would (${end.reason}) ${(end.atMs - armedAt) / 1000} s after " +
             "the C1 ladder armed stage $ladderArmedStage; ${absenceSays(awayMs)} — nothing is held back")
         return false
@@ -1310,8 +1314,9 @@ abstract class CfwTransportBase(
     private fun ladderHoldBack(resetAt: Long?, leftEnd: LeftEnd?, awayMs: Long): Int {
         val armedAt = lastArmedAtMs!!
         val was = ladderArmedStage
-        val held = record.let { r -> r.holdBackAt.takeIf { r.stage >= BIND_STAGE && hasBind(damageCaps) } }
-        val to = if (held == null) setC1Stage { minOf(it, was - 1) } else minOf(heldStage(held), was - 1).also { heldBackTo = held to it }
+        val held = if (bindJudges()) record.holdBackAt else null
+        // what was armed under the hold-back was never more than its level, so one less is a step down
+        val to = if (held == null) setC1Stage { minOf(it, was - 1) } else (was - 1).also { heldBackTo = held to it }
         val why = if (resetAt != null) {
             heldBackForResetAt = resetAt
             "the glasses reset ${(resetAt - armedAt) / 1000} s after the C1 ladder armed stage $was"
