@@ -1174,7 +1174,7 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–17 and §13's bits 18 (TILES with its specks) and 19 (LINES) are modeled, and no program names §13's two; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
+C3, 12–13 C4); §12's bits 14–17 and §13's bits 18 (TILES with its specks) and 19 (LINES) and §8.5's bit 25 (ROWS' `scale`) are modeled, and no program names §13's two or the `scale`; Melt, Wobble, Fire, Squeeze-pop and Shatter send their programs only
 where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 and 17; the image flashed 2026-12-20 reports them all, `0x13fdff`). C2's guards are under
 "Review hardening".
 
@@ -1440,6 +1440,14 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   `TileRecord`), its renderer with both bits, the budget's terms equal in the model, the DSL and `make_vectors.py`. No program
   names it. Its inputs are `v7-lines-*`, `v7-tiles-overlay` and `v7-tl-order-c5t`; the fuzz draws it under `--c5l`.
   `LinesSimTest`, `LinesDslTest`, `TilesLinesTest` (against `LinesOracle`, a second reading of the text).
+- **ROWS' `scale`, modeled** (DamageCaps bit 25 with bit 12, `FIRMWARE.md` §8.5, §8.7): one plain text row drawn at a height
+  from 0 to its table's pitch and held at the box's top, centre or bottom. The model: `EffectsSim.rowScaled`, whose writer
+  takes its row map as a parameter, `scaleFieldsWhy` (5) and `scaleRangeWhy` (12), which the DSL's refusals use too,
+  `scaleCost`; `DamageMsg.FEATURE_ROWS_SCALE`. The DSL: `rows(scale = Motion.RowScale(from, to, anchor))`; a height takes no
+  parameter there. The term is equal in the model, the DSL and `make_vectors.py`. No program names it: Crush on text rows
+  (§8.9) is not built, and `ListStaging.paintRows`, the phone's own END painter, draws the unscaled row. Its inputs are
+  `v7-rows-scale*`; the fuzz draws it under `--c5r`. `RowScaleSimTest`, `RowScaleDslTest` (against `RowScaleOracle`, a second
+  reading of the text).
 - **`Trails`** (DamageCaps bit 20, `FIRMWARE.md` §14.2, §14.9, §14.11; the Scroll tier's row, off by default): with
   the row on and the bit reported, a version-2 pan's level-0 tracks take the decay backdrop 0x22, so what a step
   leaves fades over the next steps; Matrix's whole-list track takes it and its rows and band none, and at depth 8 the
