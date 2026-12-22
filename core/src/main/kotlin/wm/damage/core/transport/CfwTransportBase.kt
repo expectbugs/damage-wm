@@ -1276,7 +1276,7 @@ abstract class CfwTransportBase(
     private fun takeLeftEnd(): LeftEnd? = synchronized(leaseLog) { leftEnd.also { leftEnd = null } }
 
     /** Whether the stored stage is stage 4's hold-back's to judge: 4–7 on a build with bit 10 (`FIRMWARE.md` §6.8). No end of
-     *  LEFT lowers such a stage, and with the hold-back in force nothing but the hand does. */
+     *  LEFT lowers such a stage, and with the hold-back in force no reset of RIGHT does. */
     private fun bindJudges(): Boolean = record.stage >= BIND_STAGE && hasBind(damageCaps)
 
     /** Whether LEFT's link end [end], [awayMs] before this start, drops a stage by C1's rule. While stages 1–3 are what the
