@@ -96,6 +96,8 @@ private object Fw {
     const val FEATURE_FALL = 1 shl 17
     /** `FIRMWARE.md` §13.10: bit 18, TILES (verb 9), on EFFECTS alone (ruled: no other bit). */
     const val FEATURE_TILES = 1 shl 18
+    /** `FIRMWARE.md` §13.10: bit 19, LINES (verb 10), on EFFECTS alone; with bit 18 TILES' streak, overlay and bolt column. */
+    const val FEATURE_LINES = 1 shl 19
     /** `FIRMWARE.md` §14.9: bit 20, the backdrop decay (0x22) and its byte (§14.2), on EFFECTS alone. */
     const val FEATURE_DECAY = 1 shl 20
     /** §6.8 (build C2): DamageCaps bit 10 and flag bit 4 BIND. */
@@ -175,7 +177,8 @@ class GlassFirmwareSim() : LensPanels {
 
     class LensCtx(scaled: () -> Boolean = { false }, effects: () -> Boolean = { false }, rows: () -> Boolean = { false },
                   flow: () -> Boolean = { false }, squeeze: () -> Boolean = { false }, burn: () -> Boolean = { false },
-                  decay: () -> Boolean = { false }, fall: () -> Boolean = { false }, tiles: () -> Boolean = { false }) {
+                  decay: () -> Boolean = { false }, fall: () -> Boolean = { false }, tiles: () -> Boolean = { false },
+                  lines: () -> Boolean = { false }) {
         val stride = (Geometry.PANEL_W + 1) / 2
         /** Build C2 (§6.2 step 1): the context exists — made by this lens's first Damage message (an image message or a
          *  control op); the input hook's peek finds none before it. A reboot makes a fresh one (false). READING: which
@@ -281,7 +284,7 @@ class GlassFirmwareSim() : LensPanels {
         var directActive = false
         /** §5: this lens's motion engine — slots, counters, notify bodies; [scaled] says the build reads DRAW's h0, h1
          *  and anchor (§6.6). */
-        val motion = MotionSim(scaled, effects, rows, flow, squeeze, burn, decay, fall, tiles)
+        val motion = MotionSim(scaled, effects, rows, flow, squeeze, burn, decay, fall, tiles, lines)
         /** §6 (build C2): this lens's binding table, S and input hook; build C3 (§7.8) the ring list and kind 3. */
         val bind = BindSim(motion, effects)
     }
@@ -303,9 +306,9 @@ class GlassFirmwareSim() : LensPanels {
      *  know the heap either): JBD4010 by default, so a mode-24 hint takes the partial path. */
     @Volatile var panelRecord: Long = PANEL_JBD4010
 
-    var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild)
+    var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild)
         private set
-    var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild)
+    var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild)
         private set
     private fun ctx(arm: Arm) = if (arm == Arm.LEFT) left else right
 
@@ -314,8 +317,8 @@ class GlassFirmwareSim() : LensPanels {
      *  shadow, the lease, the texture cache, the flags — and RIGHT's uptime restarts. */
     @Synchronized
     fun rebootForTest(arm: Arm, now: Long) {
-        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild)
-        else { right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild); uptimeOffsetMs = now; wearCached = 0 }
+        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild)
+        else { right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild, ::tilesBuild, ::linesBuild); uptimeOffsetMs = now; wearCached = 0 }
         diag.event("reboot", "$arm rebooted: RAM cleared")
     }
 
@@ -464,6 +467,8 @@ class GlassFirmwareSim() : LensPanels {
     private fun decayBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_DECAY != 0
     /** §13.10: bit 18 (TILES), ruled to need no bit beside what EFFECTS asks. */
     private fun tilesBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_TILES != 0
+    /** §13.10: bit 19 (LINES), likewise. */
+    private fun linesBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_LINES != 0
 
     /** `FIRMWARE.md` §5.10: in the vectors the `tick` op's value IS the OS tick the engine reads (the C's `FW_MS_TICK`,
      *  a `uint32_t`); live, the clock is milliseconds and the tick runs 1.024 per ms. Only the engine reads it. */

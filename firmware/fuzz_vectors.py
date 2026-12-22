@@ -100,6 +100,15 @@ with a panel edge, WAITs around the TILES segment, and one file in two the first
 "features": [0x17fdff]. Its sets
 are written under the stage's scratch.
 
+`--c5l` (with `--c3 --c5a --c5f --c5t`) adds bit 19's LINES (`FIRMWARE.md` §13.8), every draw behind the switch and after
+`--c5t`'s, so that every older switch writes the vectors it wrote before: 3–5 programs a file with one or two LINES
+segments in a track — MESH over contours and edges, flat and with depth, BOLT with branches, a leader and a halo, the
+visit budget small or large, WAITs around them, per-lens tracks — in OWN programs (over `new`, a level, or with no backdrop
+inside an earlier track) and without OWN, these also among the SETs' and COMMITs' programs; and 2–4 TILES programs whose
+record takes the streak, an overlay or the bolt column, one file in two with a TAKE/USE twin that names the same overlay.
+One record or segment in about ten has one byte changed. "features": [0x1ffdff]. Its sets are written under the stage's
+scratch.
+
 `--dw` (with `--c3`; stage DW-3h, `C3-decisions.md` EB) adds the app switcher's shapes `--c3` never made, every draw
 behind the switch so that `--c3` seeds write the vectors they wrote before: version-2 records bound on a list (§7.2: a
 SET, a fire and a COMMIT may name one that is not OWN) — the wheel's down and up programs, `make_vectors.wheel_prog`'s
@@ -159,6 +168,7 @@ from make_vectors import (  # noqa: E402
     FEATURES_C5D, V7_DECAY_SETS, BD_DECAY, wait,
     tile_rec, tl, T_TAKE, T_USE, T_LAND, T_OLD, T_NEW, T_GLOW, T_GLOWALL, SC_SWEEP, SC_RADIAL, PA_DRIFT, PA_RADIAL, PA_TWINKLE,
     DR_DOT, DR_FRAG, V7_TILES_SETS,
+    s16, SC_BOLT, DR_STREAK, L_MESH, L_BOLT, mesh_rec, bolt_rec, ln, V7_LINES_SETS,
 )
 
 DRAW2, PROBE = 0x0004, 0x8000
@@ -173,6 +183,7 @@ C4 = False
 C5A = False
 C5F = False
 C5T = False
+C5L = False
 def rnd_rect(r, wild=False):
     if wild and r.random() < 0.35:
         l = r.choice([0, 1, 639, 640, 641, 65535])
@@ -812,6 +823,17 @@ def build_c5a(r, c, cc):
         for i in range(r.randrange(2, 5)):
             for rec in rnd_prog_tiles(r, c, twin=twin and i == 0):
                 cc["v2c5"].append((c.add(rec), rec))
+    if C5L:                                           # --c5l: 3–5 programs with LINES (§13.8, bit 19) and 2–4 with TILES' bit-19 pieces
+        cc["lines"] = True
+        for _ in range(r.randrange(3, 6)):
+            rec, own = rnd_prog_lines(r, c)
+            o4 = c.add(rec)
+            cc["v2c5"].append((o4, rec))
+            if not own: cc["lprogs"] += [o4] * 2      # one without OWN also among the SETs' and COMMITs' programs
+        twin = r.random() < 0.5
+        for i in range(r.randrange(2, 5)):
+            for rec in rnd_prog_tiles(r, c, twin=twin and i == 0, more=True):
+                cc["v2c5"].append((c.add(rec), rec))
     cc["v2"] += cc["v2c5"]
     cc["rec_bytes"] = {o4: d for o4, d in c.entries}
 
@@ -935,7 +957,63 @@ def rnd_prog_fall(r, flat):
         rec[seg0 + r.choice([3, 10, 11, 12, 13, 16, 17, 26, 27, 33, 35, 36, 37, 38, 39])] = r.randrange(256)
     return bytes(rec)
 
-def rnd_prog_tiles(r, c, twin=False):
+def rnd_lines_rec(r, kind):
+    """A MESH or BOLT record (§13.8), each field drawn over its range or at its edges: CONTOURS of 1–3 loops (2–12 points; flat
+    or with depth, cstep 0–4) or EDGES of 3–10 vertices, `near` before or inside the object, scales that may pass an end over
+    the clamp; `vb` 0, a few visits (a step stopped part-way) or up to 1,500. One in ten has one byte changed."""
+    vb = r.choice([0, r.randrange(1, 60), r.randrange(1500), r.randrange(1500), 1500])
+    if kind == L_BOLT:
+        rec = bolt_rec(d=r.randrange(1, 6), br=r.randrange(4), fl=r.choice([1, 2, 3, 255]), halo=r.randrange(16), amp=r.choice([0, 64, 200, 600, 16383]),
+                       bd=r.choice([0, 0, r.randrange(-16, 17)]), vb=vb)
+    else:
+        size, d3 = r.choice([10, 60, 200, 4000]), r.randrange(-60, 61)
+        pt = lambda: r.randrange(-size, size + 1)
+        kw = dict(f=r.choice([1, 60, 300, 1000, 4096]), near=r.choice([1, 30, 200]), dist=r.choice([200, 300, 1000, r.randrange(-50, 400), 32767]),
+                  eye=r.choice([0, 0, 3, r.randrange(20)]), tilt=r.choice([0, 40, r.randrange(1024)]), vb=vb)
+        if r.random() < 0.5:
+            rec = mesh_rec(loops=[[(pt(), pt()) for _ in range(r.randrange(2, 13))] for _ in range(r.randrange(1, 4))], depth=r.choice([0, 0, 24, r.randrange(200)]),
+                           cstep=r.randrange(5), **kw)
+        else:
+            n = r.randrange(3, 11)
+            rec = mesh_rec(verts=[(pt(), pt(), r.choice([d3, pt()])) for _ in range(n)], edges=[(r.randrange(n), r.randrange(n)) for _ in range(r.randrange(1, 16))], **kw)
+    if r.random() < 0.1:
+        rec = bytearray(rec); rec[r.randrange(min(len(rec), 24))] = r.randrange(256)
+    return bytes(rec)
+
+def rnd_lines_fields(r, kind, area):
+    """A LINES segment's fields but src and n (§13.8): the anchor in or near `area` (screen px), its move, the scale or the
+    progress, the angles or the bolt's end, a level ramp; now and then a coordinate at its range's edge."""
+    l, t, w, h = area
+    at = lambda a, n: r.randrange(a - 20, a + n + 21)
+    kw = dict(x=at(0, w), y=at(0, h), dx=r.choice([0, 0, r.randrange(-60, 61)]), dy=r.choice([0, 0, r.randrange(-60, 61)]), xR=at(0, w), dxR=r.choice([0, r.randrange(-60, 61)]),
+              lvl=(r.randrange(16), r.randrange(16)), seed=r.randrange(65536), opt=r.choice([0, 0, 0x80]))
+    if kind == L_BOLT: kw.update(w=r.choice([(4096, 4096), (0, 4096), (r.randrange(4097), r.randrange(4097))]), a=(at(0, w), at(0, h)))
+    else: kw.update(w=r.choice([(256, 256), (51, 256), (0, 400), (r.randrange(8193), r.randrange(8193))]), a=(r.randrange(-1100, 1100), r.choice([0, 1024, r.randrange(-1100, 1100)])))
+    if r.random() < 0.08: kw[r.choice(["x", "y", "dx", "dy"])] = r.choice([32767, -32768])
+    return kw
+
+def rnd_prog_lines(r, c):
+    """A program with 1–2 LINES segments (§13.8) in one track, WAITs before, between or after them, over a level, or in an OWN
+    program over `new`, or with no backdrop inside an earlier track's area (a FILL's, as Arc's over its pan); one in four per
+    lens; now and then a level or a scale past its range, or a byte of the segment changed. Returns it and whether it owns."""
+    area = rnd_area2(r); l, t, w, h = area
+    per = r.random() < 0.25
+    d = max(0, min(2 * r.randrange(0, 5), 640 - (l + w)))
+    own = r.random() < 0.6
+    segs = []
+    for _ in range(r.randrange(1, 3)):
+        if r.random() < 0.3: segs.append(w2(r.randrange(1, 4)))
+        kind = r.choice([L_MESH, L_BOLT])
+        sg = bytearray(ln(r.randrange(1, 13), kind, c.add(rnd_lines_rec(r, kind)), ease=r.choice([0, 1]), **rnd_lines_fields(r, kind, area)))
+        if r.random() < 0.08: sg[r.choice([1, 2, 3, 6, 10, 18, 19, 20, 24, 28, 29, 30, 31, 32, 34, 36, 38])] = r.randrange(256)
+        segs.append(bytes(sg))
+    if r.random() < 0.3: segs.append(w2(r.randrange(1, 4)))
+    bd = r.choice(([0x21] if own else []) + [r.randrange(16), r.randrange(16), 0xFF])
+    rects = (rect(l, t, w, h), rect(l + d, t, w, h)) if per else rect(l, t, w, h)
+    first = [track(rects, r.randrange(16), f2(sum(s_[1] for s_ in segs), r.randrange(16)))] if bd == 0xFF and r.random() < 0.9 else []
+    return prog2(*first, track(rects, bd, *segs), fl=(OWN | (LAND if r.random() < 0.3 else 0)) if own else 0, reg=False), own
+
+def rnd_prog_tiles(r, c, twin=False, more=False):
     """An OWN program (a third with LAND) whose first track is TILES (§13.3) in place, backdrop none, over an area with an
     even left edge (one in four per lens), its tile record added to the cache first: each side, flags drawn from the taken
     forms (TAKE, USE or neither; LAND; GLOW with G 1..15, GLOW ALL; OLD, or NEW with LAND); the three schedules (a sweep's
@@ -946,7 +1024,9 @@ def rnd_prog_tiles(r, c, twin=False):
     later tracks apart from it. One in five has one byte of its record or segment changed (a refusal at the walk or the
     values, or a form still taken). Returns the program in a list; with [twin] the record takes TAKE, and its twin follows —
     the same program and record with TAKE changed to USE, on the same grid (area, tw, th) and σ — so that a later PLAY or
-    PLAY-AFTER of the twin reads the first one's mask (§13.4)."""
+    PLAY-AFTER of the twin reads the first one's mask (§13.4). With [more] (--c5l) the record takes one or more of bit 19's
+    pieces: the streak (slag 1–8, or 255; vb a few visits or many), an overlay, the bolt column with its overlay's BOLT (cx, cy
+    from 0); the twin's record names the same overlay."""
     l, t, w, h = rnd_area2(r); l &= ~1
     if r.random() < 0.25:                             # flush with an edge: left, right (its left edge kept even), top, bottom
         e = r.randrange(4)
@@ -974,6 +1054,20 @@ def rnd_prog_tiles(r, c, twin=False):
                              nlife=r.randrange(1, 256), flight=r.randrange(1, 256), lv=r.randrange(256), sw=r.randrange(1, 5), sh=r.randrange(1, 5),
                              m=r.randrange(1, 5) if path == PA_TWINKLE else 1, dep=r.choice([0, 0x05, 0x10, 0x1F, 0x20, 0x27, 0x2F]),
                              G=r.randrange(1, 16) if fl & T_GLOW else 0, sb=r.randrange(8) if r.random() < 0.25 else r.randrange(2000), P=P))
+    if more:                                          # bytes of the drawn record rewritten: no draw of the lines above moves
+        what = r.choice(["streak", "overlay", "bolt", "bolt", "both", "all"])
+        if what in ("streak", "both", "all") and path != PA_TWINKLE:
+            rec[3] = rec[3] & 0x0F | DR_STREAK << 4
+            rec[23], rec[30:32] = r.choice([1, 2, 3, 8, 255]), u16(r.choice([0, 5, 60, r.randrange(1500)]))
+            if draw == DR_FRAG: draw = DR_STREAK
+        if what != "streak":
+            kind = L_BOLT if what in ("bolt", "all") else r.choice([L_MESH, L_BOLT])
+            kw = rnd_lines_fields(r, kind, (l, t, w, h))
+            if what in ("bolt", "all"):
+                kw.update(dx=0, dy=0, dxR=0)
+                rec[3] = rec[3] & 0xFC | SC_BOLT
+                rec[12:16] = s16(r.randrange(0, 60)) + s16(r.randrange(0, 200))
+            rec[26:28] = u16(c.add(ln(0, kind, c.add(rnd_lines_rec(r, kind)), **kw)))
     n = r.randrange(1, 13)
     sg = bytearray(tl(n, 0, seed=r.randrange(65536), lvl=(r.randrange(16), r.randrange(16)), tau0=r.choice([0, 0, r.randrange(30)]),
                       ease=r.choice([0, 1]), opt=r.choice([0, 0, 0x80]), dens=r.choice([0, 1, 64, 200, 256, 256]),
@@ -1918,12 +2012,12 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
         if s4: s4.ran(ops, now)
     if s4: return {"name": f"fuzzc4-{seed:04d}", "contract": 2, "panel": True,
                    "features": [FEATURES_C4] if one_build(steps) else [FEATURES_C4, FEATURES_C5D], "steps": steps}
-    return {"name": f"fuzz{'dw' if c3 and DW else 'c5t' if c3 and C5T else 'c5f' if c3 and C5F else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
-            "panel": True, "features": list(V7_TILES_SETS if cc.get("tiles") else V7_FALL_SETS if cc.get("fall") else V7_DECAY_SETS if cc.get("decay") else V7_BURN_SETS if cc.get("burn") else V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
+    return {"name": f"fuzz{'dw' if c3 and DW else 'c5l' if c3 and C5L else 'c5t' if c3 and C5T else 'c5f' if c3 and C5F else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
+            "panel": True, "features": list(V7_LINES_SETS if cc.get("lines") else V7_TILES_SETS if cc.get("tiles") else V7_FALL_SETS if cc.get("fall") else V7_DECAY_SETS if cc.get("decay") else V7_BURN_SETS if cc.get("burn") else V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
             "steps": steps}
 
 def main():
-    global CORRUPT, C1, C2, C3, C3X, DW, C4, C5A, C5F, C5T
+    global CORRUPT, C1, C2, C3, C3X, DW, C4, C5A, C5F, C5T, C5L
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out", help="directory to write the vectors into")
     ap.add_argument("count", type=int, help="how many vectors")
@@ -1951,6 +2045,8 @@ def main():
                     "§12.7), on both layers")
     ap.add_argument("--c5t", action="store_true", help="with --c3 --c5a --c5f: bit 18's TILES (FIRMWARE.md §13.3–§13.7), "
                     "the frame and the specks")
+    ap.add_argument("--c5l", action="store_true", help="with --c3 --c5a --c5f --c5t: bit 19's LINES (FIRMWARE.md §13.8), MESH and "
+                    "BOLT, with and without OWN, and TILES with the streak, an overlay and the bolt column")
     a = ap.parse_args()
     CORRUPT = a.corrupt
     C4 = a.c4
@@ -1962,6 +2058,8 @@ def main():
     if C5F and not C5A: ap.error("--c5f extends --c5a; give --c3 --c5a --c5f")
     C5T = a.c5t
     if C5T and not C5F: ap.error("--c5t extends --c5f; give --c3 --c5a --c5f --c5t")
+    C5L = a.c5l
+    if C5L and not C5T: ap.error("--c5l extends --c5t; give --c3 --c5a --c5f --c5t --c5l")
     C1, C2, C3, C3X, DW = a.c1, a.c2, a.c3, a.c3x, a.dw
     if C1 + C2 + C3 > 1: ap.error("--c1, --c2 and --c3 are three sets; give one")
     if C3X and not C3: ap.error("--c3x extends --c3; give both")

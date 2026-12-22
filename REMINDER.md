@@ -27,10 +27,12 @@ work: `REPLAN.md`.
 
 - TILES (verb 9, bit 18: the specks behind Swarm, Dust and Hologram) in the offline model, the DSL and the encoders
   (nothing the phone sends names it). Its 30 vectors are filled by the fork's bit-18 host build (`anim3`, `544cfaf`,
-  local, twice reviewed); the model equals the C on each (simulator and host harness, measured). LINES (bit 19) is
-  built on the fork alone (`anim3x`, local): two reviews, no defect found in the C, one gap in its instruments.
-- Vectors: 426 files; 391 run on the installed build's host harness and none differs (29 need bit 18, six keep
-  older lists by design, `FIRMWARE.md` §12.13).
+  local, twice reviewed); the model equals the C on each (simulator and host harness, measured).
+- LINES (verb 10, bit 19: the lines behind Vector 3D, Lightning and Arc) with TILES' streak, overlay and bolt column, in
+  the offline model, the DSL and the encoders, twice reviewed. Its 23 vectors are filled by the fork's host build
+  with both bits (`anim3x`, `2fa8f60`, local, twice reviewed). No effect uses it yet.
+- Vectors: 449 files, LINES' 23 among them; of the 426 before those, 391 run on the installed build's host harness and
+  none differs (29 need bit 18, six keep older lists by design, `FIRMWARE.md` §12.13).
 - The fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` are on his fork repository; `anim2` (the installed
   image's), `anim3` and `anim3x` are local. The seven fuzz files where the simulator and the C
   disagreed (no case the shell sends) and the readings of Crush, Flip, Matrix, Scramble, the wheel and OM are closed:
@@ -50,8 +52,8 @@ work: `REPLAN.md`.
    the song, and it and Music's visualizers come after the beat; (b) after the Scroll effect is changed in
    Settings, a notch plays the new effect over the rows as the earlier effect staged them (Crush after Depth or
    Scramble; others too); (c) Crush slides and does not crush. His phone's journal of that evening is kept.
-2. `REPLAN.md` step 5, built ahead: the fork's LINES fix round, LINES in the offline model, the effects on TILES
-   and LINES with his clips, §14's row effects. Then the rest of `REPLAN.md`.
+2. `REPLAN.md` step 5, built ahead: the effects on TILES and LINES with his clips, §14's row effects. Then the rest
+   of `REPLAN.md`.
 3. `tools/ladder.py`: built. Raised from stage 0 to 5 or more it rests 105 s, so that the first session may have the
    256 KiB cache its bound lists need; where the phone's log does not tell the stage it says what that session lacks.
    Proven with its socket replaced; its first run on his phone is his.

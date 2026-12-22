@@ -5,17 +5,19 @@ import wm.damage.core.geom.Rect
 /**
  * `FIRMWARE.md` §13.3–§13.7 (DamageCaps bit 18): TILES, verb 9, on ONE lens as the simulator models it — the tile record's
  * walk, the grid, the mask's TAKE and its old-lit bit, the schedule (random, sweep, radial), the tile pass (standing,
- * landed with LAND and GLOW, cleared) and the specks (§13.7: the four paths, the dot and the fragment, old, new and star
- * specks, depth, `sb`), with §13.2's sine table, sin, cos and sm. Written from §13's text alone, never from the fork's C.
+ * landed with LAND and GLOW, cleared) and the specks (§13.7: the four paths, the dot, the streak and the fragment, old, new
+ * and star specks, depth, `sb` and `vb`), with §13.2's sine table, sin, cos and sm; on a build that takes LINES (bit 19) also
+ * the bolt-column schedule (§13.5) and the overlay (§13.8, drawn by [LinesSim]). Written from §13's text alone, never from the fork's C.
  * Stateless but for [Mask], which [MotionSim] keeps one of a lens. Arithmetic is §13.2's: products, sums and keys in Long,
  * `>>` the floor, `/` truncating, a hash §7.6's, "mod" of a hash its unsigned remainder.
  *
- * This model has no bit 19 (LINES): the streak, the bolt-column schedule and the overlay are refused (5) as a TILES build
- * without bit 19 refuses them (§13.10).
+ * Without bit 19 the streak, the bolt-column schedule and the overlay are refused (5, §13.10).
  */
 object TilesSim {
 
     const val RECORD_BYTES = 48
+    /** §13.8: the overlay segment, a version-2 segment's 40 B. */
+    const val OVERLAY_BYTES = 40
     /** §13.3: flags bit 0 TAKE · 1 USE · 2 LAND · 3 OLD · 4 NEW · 5 GLOW · 6 GLOW ALL · 7 zero. */
     const val TAKE = 0x01; const val USE = 0x02; const val LAND = 0x04; const val OLD = 0x08; const val NEW = 0x10
     const val GLOW = 0x20; const val GLOW_ALL = 0x40
@@ -30,11 +32,11 @@ object TilesSim {
     /** §13.3: T_n ≤ 19,200 (tw·th ≥ 16 inside 640 × 480). */
     const val MAX_TILES = 19_200
 
-    /** The tile record (§13.3's table), as walked. */
+    /** The tile record (§13.3's table), as walked; [overlay] the LINES segment `ov` names, its record walked (§13.8). */
     class Record(val tw: Int, val th: Int, val flags: Int, val form: Int, val lift0: Int, val land0: Int, val span: Int, val jit: Int,
                  val lag: Int, val lspan: Int, val cx: Int, val cy: Int, val life: Int, val nlife: Int, val flight: Int, val lv: Int,
                  val sw: Int, val sh: Int, val m: Int, val slag: Int, val dep: Int, val g: Int, val ov: Int, val sb: Int, val vb: Int,
-                 val p: IntArray) {
+                 val p: IntArray, val overlay: MotionSim.Seg? = null) {
         val schedule: Int get() = form and 3
         val path: Int get() = (form shr 2) and 3
         val draw: Int get() = (form shr 4) and 3
@@ -42,14 +44,14 @@ object TilesSim {
     }
 
     /** §13.3's walk of the 48 B at [off] (every rule 5): null for a record outside the cache or breaking a rule, in the
-     *  table's order. Without bit 19 (this model) the streak, the bolt column and an overlay are 5; `vb` is 0 without
-     *  streak (§13.3's table). */
-    fun walk(cache: ByteArray, off: Int): Record? = read(cache, off).first
+     *  table's order, the overlay segment and its record (§13.8) last. The streak, the bolt column and an overlay need bit 19
+     *  ([lines]); [perLens]: the track carries an area a lens, so the overlay's xR and dxR are read. */
+    fun walk(cache: ByteArray, off: Int, lines: Boolean, perLens: Boolean): Record? = read(cache, off, lines, perLens).first
 
     /** The rule [walk] refuses the record at [off] by, in words (null: taken) — the DSL's message. */
-    fun refusal(cache: ByteArray, off: Int): String? = read(cache, off).second
+    fun refusal(cache: ByteArray, off: Int, lines: Boolean, perLens: Boolean): String? = read(cache, off, lines, perLens).second
 
-    private fun read(cache: ByteArray, off: Int): Pair<Record?, String?> {
+    private fun read(cache: ByteArray, off: Int, lines: Boolean, perLens: Boolean): Pair<Record?, String?> {
         fun no(why: String) = null to why
         if (off < 0 || off + RECORD_BYTES > cache.size) return no("its 48 B leave the cache")
         fun u8(i: Int) = cache[off + i].toInt() and 0xFF
@@ -65,34 +67,59 @@ object TilesSim {
         val form = u8(3)
         val sched = form and 3; val path = (form shr 2) and 3; val draw = (form shr 4) and 3
         if (form and 0xC0 != 0) return no("form bits 6–7 set")
-        if (sched == BOLT_COLUMN) return no("the bolt column needs bit 19")
+        if (sched == BOLT_COLUMN && !lines) return no("the bolt column needs bit 19")
         if (draw == 3) return no("draw 3")
-        if (draw == STREAK) return no("the streak needs bit 19")
+        if (draw == STREAK && !lines) return no("the streak needs bit 19")
         if (path == TWINKLE && draw != DOT) return no("twinkle takes only the dot")
         if (draw == FRAGMENT && (flags and NEW == 0 || flags and OLD != 0)) return no("the fragment needs NEW and no OLD")
         val cx = s16(12); val cy = s16(14)
         if (sched == SWEEP && (cx !in -128..127 || cy !in -128..127)) return no("a sweep's cx $cx / cy $cy outside −128..127")
+        if (sched == BOLT_COLUMN && (cx < 0 || cy < 0)) return no("a bolt column's weights cx $cx / cy $cy below 0")
         if (sched == RANDOM && (cx != 0 || cy != 0)) return no("random with cx $cx / cy $cy (0)")
         val life = u8(16); val nlife = u8(17); val flight = u8(18)
         if (life == 0 || nlife == 0 || flight == 0) return no("life $life / nlife $nlife / flight $flight: each 1..255")
         val sw = u8(20); val sh = u8(21); val m = u8(22); val slag = u8(23)
         if (sw !in 1..4 || sh !in 1..4) return no("sw $sw / sh $sh: each 1..4")
         if (if (path == TWINKLE) m !in 1..4 else m != 1) return no("m $m: 1..4 with twinkle, else 1")
-        if (slag != 0) return no("slag $slag without a streak (0)")
+        if (if (draw == STREAK) slag == 0 else slag != 0) return no("slag $slag: 1..255 with a streak, else 0")
         val dep = u8(24); val g = u8(25)
         if (dep and 0xC0 != 0 || (dep shr 4) and 3 == 3) return no("dep 0x${dep.toString(16)}: bits 6–7 zero, mode 3 refused")
         if (if (flags and GLOW != 0) g !in 1..15 else g != 0) return no("G $g: 1..15 with GLOW, else 0")
         val ov = u16(26)
-        if (ov != OV_NONE) return no("ov 0x${ov.toString(16)}: an overlay needs bit 19")
+        if (ov != OV_NONE && !lines) return no("ov 0x${ov.toString(16)}: an overlay needs bit 19")
         val vb = u16(30)
-        if (vb != 0) return no("vb $vb without a streak (0)")
+        if (draw != STREAK && vb != 0) return no("vb $vb without a streak (0)")
         val p = IntArray(8) { s16(32 + 2 * it) }
         // every P a path does not use is 0; radial's P3 0..4096 and its P5 0 or 1
         val unused = when (path) { FLOCK -> 8; DRIFT, RADIAL_PATH -> 6; else -> 0 }
         for (i in unused until 8) if (p[i] != 0) return no("P$i ${p[i]}, which path $path does not use (0)")
         if (path == RADIAL_PATH && (p[3] !in 0..4096 || p[5] !in 0..1)) return no("radial's P3 ${p[3]} (0..4096) / P5 ${p[5]} (0 or 1)")
+        val (overlay, why) = if (ov == OV_NONE) null to null else readOverlay(cache, ov * 4, perLens)
+        if (why != null) return no(why)
+        // §13.5: the bolt column takes its channel from an overlay that is a BOLT whose start does not move
+        if (sched == BOLT_COLUMN) {
+            if (overlay == null || overlay.kind != LinesSim.BOLT) return no("a bolt column without a BOLT overlay")
+            if (overlay.dxL != 0 || overlay.dxR != 0 || overlay.dy != 0) return no("a bolt column whose overlay's start moves")
+        }
         return Record(tw, th, flags, form, u16(4), u16(6), u8(8), u8(9), u8(10), u8(11), cx, cy, life, nlife, flight, u8(19),
-            sw, sh, m, slag, dep, g, ov, u16(28), vb, p) to null
+            sw, sh, m, slag, dep, g, ov, u16(28), vb, p, overlay) to null
+    }
+
+    /** §13.8 the overlay segment at byte [off] (every rule 5): 40 B inside the cache, verb 10, a LINES segment's fields (kind 0
+     *  or 1, opt bit 7 alone, h1 and the anchor 0), its steps, ease, table, prefs and reserved bytes 0, and its record. Its eased
+     *  ranges are the caller's (they run over TILES' steps). On a track of one rect set xR and dxR are not read (§5.4). */
+    private fun readOverlay(cache: ByteArray, off: Int, perLens: Boolean): Pair<MotionSim.Seg?, String?> {
+        fun no(why: String) = null to why
+        if (off + OVERLAY_BYTES > cache.size) return no("the overlay segment's 40 B leave the cache")
+        val s = MotionSim.Seg(cache.copyOfRange(off, off + OVERLAY_BYTES))
+        if (s.verb != MotionSim.LINES || (s.kind != LinesSim.MESH && s.kind != LinesSim.BOLT)) return no("the overlay's verb ${s.verb} / kind ${s.kind}: LINES, 0 or 1")
+        if (s.steps != 0 || s.ease != 0 || s.table != 0 || s.raw[30].toInt() != 0 || s.raw[31].toInt() != 0) return no("the overlay's steps, ease, table and prefs are 0")
+        if (s.opt and 0x7F != 0 || s.h1 != 0 || s.anchor != 0 || s.raw[21].toInt() != 0 || s.raw[29].toInt() != 0) return no("the overlay's opt bits, h1, anchor and reserved bytes")
+        if (!perLens) { s.xR = s.xL; s.dxR = s.dxL }
+        val (r, why) = LinesSim.read(cache, s.src * 4, s.kind)
+        if (why != null) return no("the overlay's record: $why")
+        s.lines = r
+        return s to null
     }
 
     /** §13.3: S's three legal sides. */
@@ -138,8 +165,27 @@ object TilesSim {
     fun oldLit(mask: Mask, rec: Record, g: Grid, p: Int): Boolean =
         (rec.has(TAKE) || rec.has(USE)) && mask.taken && mask.grid == g && mask.bits[p]
 
-    /** §13.5 the schedule of tile p — its key ζ_p, lift_p and land_p, functions of σ, p, the grid and the record. */
-    class Schedule(private val rec: Record, private val g: Grid, private val sigma: Int) {
+    /** §13.5 the bolt column's channel on a lens: for each tile row the least and greatest x (px) of the endpoints of every
+     *  segment whose y range meets the row's, null where none does. The channel is the overlay's main one at phase 0 and
+     *  whole, seeded by [sigma] (the overlay's), its x on the right lens taken after the bd shift. */
+    fun column(rec: Record, g: Grid, sigma: Int, left: Boolean): Array<LongRange?> {
+        val o = rec.overlay!!; val bolt = o.lines as LinesSim.Bolt
+        val n = LinesSim.channel(bolt, if (left) o.xL else o.xR, o.y, LinesSim.s16(o.aux0), LinesSim.s16(o.aux1), sigma, 0)
+        val bd = if (left) 0L else 16L * bolt.bd
+        val xs = LongArray(n.x.size) { (n.x[it] + bd) shr 4 }; val ys = LongArray(n.y.size) { n.y[it] shr 4 }
+        return Array(g.rows) { r ->
+            val top = r.toLong() * g.th; val end = top + g.th
+            var lo = Long.MAX_VALUE; var hi = Long.MIN_VALUE
+            for (k in 0 until xs.size - 1) if (minOf(ys[k], ys[k + 1]) < end && maxOf(ys[k], ys[k + 1]) >= top) {
+                lo = minOf(lo, xs[k], xs[k + 1]); hi = maxOf(hi, xs[k], xs[k + 1])
+            }
+            if (lo > hi) null else lo..hi
+        }
+    }
+
+    /** §13.5 the schedule of tile p — its key ζ_p, lift_p and land_p, functions of σ, p, the grid, the record and, for the
+     *  bolt column, its [channel] on this lens. */
+    class Schedule(private val rec: Record, private val g: Grid, private val sigma: Int, private val channel: Array<LongRange?>? = null) {
         private fun cxp(c: Int) = c.toLong() * g.tw + g.tw / 2
         private fun cyp(r: Int) = r.toLong() * g.th + g.th / 2
         private val corners = listOf(0 to 0, g.cols - 1 to 0, 0 to g.rows - 1, g.cols - 1 to g.rows - 1)
@@ -158,7 +204,12 @@ object TilesSim {
                 RANDOM -> (EffectsSim.h3(sigma, p, 0) and 4095).toLong()
                 SWEEP -> if (piMax == piMin) 0L else ((pi(c, r) - piMin) * 4095) / (piMax - piMin)
                 RADIAL -> if (rhoMax == 0L) 0L else (rho(c, r) * 4095) / rhoMax
-                else -> error("§13.5's bolt column needs bit 19, which the walk refused")
+                else -> {
+                    val on = channel!![r] ?: return 4095
+                    val x = cxp(c)
+                    val delta = if (x < on.first) on.first - x else if (x > on.last) x - on.last else 0L
+                    minOf(4095L, rec.cx * (r.toLong() * g.th) + rec.cy * delta)
+                }
             }
         }
         private fun jit(p: Int) = EffectsSim.umod(EffectsSim.h3(sigma, p, 1), rec.jit + 1).toLong()
@@ -219,8 +270,8 @@ object TilesSim {
     /**
      * §13.7, the specks of one step at τ on this lens, drawn after the tile pass ([standing] its bitmap): stars q = 0..S − 1
      * first, then tiles in index order, a tile's old speck before its new one. A speck whose level ℓ is 0 draws nothing; each
-     * that draws counts one, and once the record's `sb` have drawn no further speck draws this step. Every pixel written lies
-     * inside the area and on no standing tile, as max(its value, the ink). [density] is w0, [stars] w1 (S), [lvl] the eased
+     * that draws counts one, and once the record's `sb` have drawn no further speck draws this step; the streaks' visits stop at
+     * 16·`vb` a step, part-way through one. Every pixel written lies inside the area and on no standing tile, as max(its value, the ink). [density] is w0, [stars] w1 (S), [lvl] the eased
      * level lvl(j) (the stars'), [right] the right lens (the one depth shifts), [oldLit] tile p's old-lit bit; [shadow] the
      * live shadow, read only under LAND (a new speck's new-lit test and the fragment's source: NEW needs LAND).
      */
@@ -230,12 +281,8 @@ object TilesSim {
         val hi = (rec.lv and 15).toLong(); val lo = (rec.lv shr 4).toLong()
         val life = rec.life.toLong(); val nlife = rec.nlife.toLong()
         var room = rec.sb
-        fun put(x: Long, y: Long, v: Int) {
-            if (v == 0 || x < area.x || x >= area.right || y < area.y || y >= area.bottom) return
-            val xi = x.toInt(); val yi = y.toInt()
-            if (standing[((yi - area.y) / g.th) * g.cols + (xi - area.x) / g.tw]) return
-            if (EffectsSim.nib(buf, stride, xi, yi) < v) EffectsSim.setNib(buf, stride, xi, yi, v)
-        }
+        val put = ink(buf, stride, area, g, standing)
+        val streaks = LinesSim.Pen(area, rec.vb, put)
         // one speck of key [key] (tile p, or a star's p*) at age [a] and level [l]: false once sb have drawn (the step stops)
         fun speck(key: Int, p: Int, a: Long, l: Long, isNew: Boolean): Boolean {
             if (l == 0L) return true
@@ -243,7 +290,11 @@ object TilesSim {
             room--
             val dx = if (right) 16 * depth(rec, sigma, key, a, isNew) else 0L
             val qs = paths.at(key, p, a, isNew)
-            if (rec.draw == FRAGMENT) {
+            if (rec.draw == STREAK) {
+                // the line from Q(a_t) to Q(a) at ℓ, a_t = a − slag and never past the speck's birth: the tail behind where it came from
+                val tail = paths.at(key, p, maxOf(a - rec.slag, if (isNew) -nlife else 0L), isNew)[0]
+                streaks.line(tail.first + dx, tail.second, qs[0].first + dx, qs[0].second, l.toInt())
+            } else if (rec.draw == FRAGMENT) {
                 // the shadow's tile p, its pixels inside the area, top-left at (l + (Qx >> 4) − tw/2, t + (Qy >> 4) − th/2),
                 // through make_lut(ℓ); a source 0 is not drawn
                 val src = g.tile(area, p); val lut = EffectsSim.lut(l.toInt())
@@ -277,6 +328,24 @@ object TilesSim {
                 if (a in -nlife until 0 && !speck(p, p, a, (hi * (nlife + a) - lo * a) / nlife, true)) return
             }
         }
+    }
+
+    /** §13.6 step 3's write, the specks' and the overlay's: inside the area, on no standing tile, max(the pixel's value, the ink);
+     *  an ink of 0 is not written. */
+    private fun ink(buf: ByteArray, stride: Int, area: Rect, g: Grid, standing: BooleanArray): (Long, Long, Int) -> Unit = put@{ x, y, v ->
+            if (v == 0 || x < area.x || x >= area.right || y < area.y || y >= area.bottom) return@put
+            val xi = x.toInt(); val yi = y.toInt()
+            if (standing[((yi - area.y) / g.th) * g.cols + (xi - area.x) / g.tw]) return@put
+            if (EffectsSim.nib(buf, stride, xi, yi) < v) EffectsSim.setNib(buf, stride, xi, yi, v)
+    }
+
+    /** §13.8 the overlay, drawn after the specks: [rec]'s LINES segment at TILES' step — [e] its E, [tau] the clock, [sigma] the
+     *  overlay's own seed — with its record's own visits, its pixels on no [standing] tile. */
+    fun overlay(buf: ByteArray, stride: Int, area: Rect, g: Grid, rec: Record, sigma: Int, tau: Long, e: Int, left: Boolean, standing: BooleanArray) {
+        val o = rec.overlay ?: return
+        val r = o.lines!!
+        LinesSim.draw(LinesSim.Pen(area, r.vb, ink(buf, stride, area, g, standing)), o, r, MotionSim.eased(if (left) o.xL else o.xR, if (left) o.dxL else o.dxR, e),
+            MotionSim.eased(o.y, o.dy, e), MotionSim.eased(o.lvl0, o.lvl1 - o.lvl0, e), e, tau, sigma, left)
     }
 
     /** §13.7's depth δ (px) of a speck on the right lens: mode 0 none (D unread); 1 (H3(σ, key, 5) mod (2D + 1)) − D; 2
@@ -359,15 +428,19 @@ object TilesSim {
     }
 
     /** §13.9's TILES term (unsigned 64-bit, besides §7.12's 1,024 a track): 4·A + 128·T_n, + 10·A with GLOW, plus the
-     *  specks' — dot sb·(192 + 12·m·sw·sh), fragment sb·(192 + 12·tw·th); A, Wa, Ha and T_n the larger lens's. The streak's,
-     *  the overlay's and the bolt column's need bit 19 (refused at the walk here). */
+     *  specks' — dot sb·(192 + 12·m·sw·sh), streak sb·512 + 24·16·vb, fragment sb·(192 + 12·tw·th) — plus the overlay's 1,024
+     *  and its record's points or nodes, lines and visits at 24 u, plus with the bolt column 256·(2^d + 1) + 16·2^d·rows; A, Wa,
+     *  Ha and T_n the larger lens's. */
     fun cost(rec: Record, a: Long, wa: Long, ha: Long): Long {
-        val tn = ((wa + rec.tw - 1) / rec.tw) * ((ha + rec.th - 1) / rec.th)
+        val rows = (ha + rec.th - 1) / rec.th
+        val tn = ((wa + rec.tw - 1) / rec.tw) * rows
         val specks = when (rec.draw) {
             DOT -> rec.sb.toLong() * (192 + 12L * rec.m * rec.sw * rec.sh)
             FRAGMENT -> rec.sb.toLong() * (192 + 12L * rec.tw * rec.th)
-            else -> error("§13.9: the streak's term needs bit 19, which the walk refused")
+            else -> rec.sb.toLong() * 512 + 24L * 16 * rec.vb
         }
-        return 4 * a + 128 * tn + (if (rec.has(GLOW)) 10 * a else 0L) + specks
+        val overlay = rec.overlay?.lines?.let { 1024 + it.cost(LinesSim.VISIT_IN_TILES) } ?: 0L
+        val column = if (rec.schedule == BOLT_COLUMN) (1L shl (rec.overlay!!.lines as LinesSim.Bolt).d).let { 256 * (it + 1) + 16 * it * rows } else 0L
+        return 4 * a + 128 * tn + (if (rec.has(GLOW)) 10 * a else 0L) + specks + overlay + column
     }
 }

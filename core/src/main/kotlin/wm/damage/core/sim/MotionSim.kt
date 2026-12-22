@@ -63,12 +63,15 @@ import wm.damage.core.wire.Pb
  * §13.3–§13.7 on a build whose [tiles] answers true (bit 18): TILES, verb 9, in place and OWN-only — the tile record's walk,
  * the grid, this lens's [mask] (TAKE, USE; cleared at every release point, [endAll], and at boot, a new simulator), the
  * schedule, the tile pass and the specks ([TilesSim]), §13.9's walk, values and budget term. Without bit 18 verb 9 is 5.
+ *
+ * §13.2, §13.8 on a build whose [lines] answers true (bit 19): LINES, verb 10, in any version-2 program — MESH and BOLT
+ * ([LinesSim]), their records' walk, values and budget terms. Absolute and not in place. Without bit 19 verb 10 is 5.
  */
 class MotionSim(private val scaled: () -> Boolean = { false }, private val effects: () -> Boolean = { false },
                 private val rows: () -> Boolean = { false }, private val flow: () -> Boolean = { false },
                 private val squeeze: () -> Boolean = { false }, private val burn: () -> Boolean = { false },
                 private val decay: () -> Boolean = { false }, private val fall: () -> Boolean = { false },
-                private val tiles: () -> Boolean = { false }) {
+                private val tiles: () -> Boolean = { false }, private val lines: () -> Boolean = { false }) {
 
     /** Who walks a program (§7.2 "where a program may run"): a PLAY, a PLAY-AFTER and a RETARGET; the bound ones a SET,
      *  a fire, a COMMIT (no `self`, no OWN, no `new`, no in-place track). */
@@ -136,6 +139,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         var profile: IntArray? = null
         /** §13.3 (bit 18): a TILES segment's tile record, as walked. */
         var tile: TilesSim.Record? = null
+        /** §13.8 (bit 19): a LINES segment's MESH or BOLT record, as walked. */
+        var lines: LinesSim.Record? = null
         /** §5.4's F for a REVEAL: the source's height (edges 0/1) or width (2/3). */
         var extentMax = 0
         val moves: Boolean get() = verb == DRAW || verb == REVEAL
@@ -448,10 +453,23 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 s.profile = p
                 lo = minOf(lo, prof * 4); hi = maxOf(hi, prof * 4 + 2 + 2 * p.size)
             }
-            // §13.3 (bit 18): the tile record at `src`, inside the cache and well formed (5), in the first read range
+            // §13.3 (bit 18): the tile record at `src`, with what it names, inside the cache and well formed (5), in the first read range
             if (s.verb == TILES) {
-                s.tile = TilesSim.walk(cache, s.src * 4) ?: return null
+                val r = TilesSim.walk(cache, s.src * 4, lines(), t.perLens) ?: return null
+                s.tile = r
                 lo = minOf(lo, s.src * 4); hi = maxOf(hi, s.src * 4 + TilesSim.RECORD_BYTES)
+                // §13.8 (bit 19): the overlay's eased values are decided here over TILES' own E[0..n] (5: it has no step of its
+                // own); its segment and its record are in the read range too
+                r.overlay?.let { o ->
+                    if (LinesSim.rangeWhy(o.kind, o.lvl0, o.lvl1, o.w0, o.w1, easeE(s.ease, s.steps, s.tableE)) != null) return null
+                    lo = minOf(lo, r.ov * 4, o.src * 4); hi = maxOf(hi, r.ov * 4 + TilesSim.OVERLAY_BYTES, o.src * 4 + o.lines!!.bytes)
+                }
+            }
+            // §13.8 (bit 19): the MESH or BOLT record at `src`, likewise
+            if (s.verb == LINES) {
+                val r = LinesSim.walk(cache, s.src * 4, s.kind) ?: return null
+                s.lines = r
+                lo = minOf(lo, s.src * 4); hi = maxOf(hi, s.src * 4 + r.bytes)
             }
         }
         // §7.2: an in-place track's backdrop is none and its ease never falls (5). Ruled: every non-WAIT segment of
@@ -479,9 +497,9 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             s.verb == DRAW && scaled() -> a <= ANCHOR_BOTTOM
             else -> a == 0
         }
-        // §12.9: verb 7 is 5 without bit 14, verb 8 without bit 16; §13.9: verb 9 without bit 18 (ruled: bit 18 alone), 10 (LINES,
-        // bit 19: not in this model) and above 10 always
-        val verbOk = s.verb <= (if (s.v2 && burn()) BURN else if (!s.v2) REVEAL else if (flow()) FLOW else GLYPHS) || (s.verb == TILES && s.v2 && tiles())
+        // §12.9: verb 7 is 5 without bit 14, verb 8 without bit 16; §13.9: verb 9 without bit 18, verb 10 without bit 19 (each
+        // its bit alone, §13.10), above 10 always
+        val verbOk = s.verb <= (if (s.v2 && burn()) BURN else if (!s.v2) REVEAL else if (flow()) FLOW else GLYPHS) || (s.verb == TILES && s.v2 && tiles()) || (s.verb == LINES && s.v2 && lines())
         if (!verbOk || u8(s.raw, 21) != 0 || u8(s.raw, 29) != 0 || !anchorOk) return false
         for (pr in intArrayOf(u8(s.raw, 30), u8(s.raw, 31))) if (pr and 0x80 != 0 && ((pr shr 2) and 0x1F) > (if (s.v2) PREF_AUX1 else PREF_STEPS)) return false
         // build C1's ruling: `ease` is checked on every segment (0..2, else 5), whatever the verb
@@ -502,6 +520,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             FLOW -> (s.kind == KIND_OLD || s.kind == KIND_NEW) && s.opt == 0
             // §12.6 (bit 16): kind 0, opt bit 7 only; §13.3 (bit 18): TILES likewise
             BURN, TILES -> s.kind == 0 && s.opt and 0x7F == 0
+            // §13.8 (bit 19): kinds 0 MESH and 1 BOLT, opt bit 7 only
+            LINES -> (s.kind == LinesSim.MESH || s.kind == LinesSim.BOLT) && s.opt and 0x7F == 0
             // §8.4 (C4): kind 2 ROWS on a bit-12 build only ("on a build without bit 12 kind 2 is 5, as on C3"); opt bit 7,
             // and on kind 2 bit 3 `box` (§8.5: "on kinds 0 and 1 it stays 5"; its role is decided after substitution)
             GLYPHS -> (s.kind == GLYPH_CELLS || s.kind == GLYPH_RAIN) && s.opt and 0x7F == 0 ||
@@ -532,6 +552,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         BURN -> s.xL == 0 && s.xR == 0 && s.dxL == 0 && s.dxR == 0 && s.lvl0 == 0 && s.lvl1 == 0 && s.w1 and 0xF000 == 0
         // §13.3: TILES uses src, h0, lvl0, lvl1, w0, w1 and aux0; every other field 0 (the anchor is the structure's)
         TILES -> s.xL == 0 && s.xR == 0 && s.y == 0 && s.dxL == 0 && s.dxR == 0 && s.dy == 0 && s.h1 == 0 && s.aux1 == 0
+        // §13.8: LINES uses every field but h1 (the anchor is the structure's)
+        LINES -> s.h1 == 0
         else -> if (s.kind == GLYPH_ROWS) rowsFieldsOk(s)
                 else s.h1 == 0 && s.w0 == 0 && s.w1 == 0 && s.aux1 == 0 && s.anchor == 0 && (s.kind == GLYPH_CELLS || s.aux0 == 0)
     }
@@ -578,6 +600,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             if (moving.size != 1) return false
             val s = moving[0]
             if (s.verb == GLYPHS && (s.dxL != 0 || s.dxR != 0 || s.dy != 0)) return false
+            // §13.8: a LINES track that meets the in-place track is refused, that track still or moving, waited out or not
+            if ((1 until prog.tracks.size).any { i -> prog.tracks[i].let { l -> l.segs.any { it.verb == LINES } && l.bbox.overlaps(t.bbox) } }) return false
             // §12.8 (bit 14): a later track that waits out the move is taken
             if (movesPixels(s) && (1 until prog.tracks.size).any { prog.tracks[it].bbox.overlaps(t.bbox) && waitSe(prog, it) == 0 }) return false
         }
@@ -666,6 +690,11 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                         if (t.rectL.x and 1 != 0 || t.rectR.x and 1 != 0) return false
                         s.e = easeE(s.ease, s.steps, s.tableE)
                         if (s.e.any { eased(s.lvl0, s.lvl1 - s.lvl0, it) !in 0..15 }) return false
+                    }
+                    // §13.9's LINES values (12): an eased level past 0..15, MESH's scale past 0..8,192, BOLT's progress past 0..4,096
+                    LINES -> {
+                        s.e = easeE(s.ease, s.steps, s.tableE)
+                        if (LinesSim.rangeWhy(s.kind, s.lvl0, s.lvl1, s.w0, s.w1, s.e) != null) return false
                     }
                     GLYPHS -> {
                         s.e = easeE(s.ease, s.steps, s.tableE)
@@ -888,6 +917,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         }
         // §13.9 (ruled: the track's 1,024 is §7.12's, counted once)
         TILES -> TilesSim.cost(s.tile!!, a, wa, ha)
+        LINES -> s.lines!!.cost(LinesSim.VISIT)
         else -> if (s.kind == GLYPH_ROWS) EffectsSim.rowsCost(s.rows!!, wa, ha, s.opt and EffectsSim.ROWS_BOX != 0) else s.cells?.let { l ->
             // CELLS: per cell its box (clipped by Wa, Ha) + 16·Lg + 10·g + 64 over the glyphs its old, new and the
             // alphabet's codes name in its font — codes 0 and 32 name no glyph for this sum
@@ -1266,13 +1296,18 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                     val g = TilesSim.grid(area, rec.tw, rec.th)
                     if (b == 0 && rec.has(TilesSim.TAKE)) TilesSim.take(mask, buf, stride, area, g)
                     val sigma = seed(o, s); val tau = s.aux0.toLong() + j
-                    val sched = TilesSim.Schedule(rec, g, sigma)
+                    val sched = TilesSim.Schedule(rec, g, sigma, if (rec.schedule == TilesSim.BOLT_COLUMN) TilesSim.column(rec, g, seed(o, rec.overlay!!), left) else null)
                     val old = { p: Int -> TilesSim.oldLit(mask, rec, g, p) }
                     val standing = TilesSim.pass(buf, stride, shadow, area, g, rec, sched, tau, old)
                     // the stars' level lvl(j), eased as DRAW's (§13.3; the values keep it in 0..15, 12)
                     TilesSim.specks(buf, stride, shadow, area, g, rec, sched, sigma, tau, s.w0, s.w1, eased(s.lvl0, s.lvl1 - s.lvl0, s.e[j]),
                         !left, standing, old)
+                    // §13.8 (bit 19): then the overlay, at this step's E and τ
+                    rec.overlay?.let { TilesSim.overlay(buf, stride, area, g, rec, seed(o, it), tau, s.e[j], left, standing) }
                 }
+                // §13.8 (bit 19): over what the step's earlier tracks left, clipped to the area; the clock is j (§5.4 through the WAITs)
+                LINES -> LinesSim.draw(LinesSim.Pen(area, s.lines!!.vb, LinesSim.ink(buf, stride, area)), s, s.lines!!, v.x, v.y, v.lvl, v.e, j.toLong(),
+                    seed(o, s), left)
                 GLYPHS -> when (s.kind) {
                     GLYPH_CELLS -> EffectsSim.cells(buf, stride, area, s.cells!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl)
                     GLYPH_RAIN -> EffectsSim.rain(buf, stride, shadow, area, s.rain!!, seed(o, s), j, v.e, v.x, v.y, v.lvl)
@@ -1302,7 +1337,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         return if (c % 2 == 1) s.dxL else 0
     }
 
-    /** §7.2: a PIECES, GLYPHS, BURN or TILES seed — h0 after substitution, exclusive-or the instance's tag with opt bit 7. */
+    /** §7.2: a PIECES, GLYPHS, BURN, TILES or LINES seed — h0 after substitution, exclusive-or the instance's tag with opt bit 7. */
     private fun seed(o: Instance, s: Seg): Int = s.h0 xor (if (s.opt and 0x80 != 0) o.tag else 0)
 
     private fun piecesArgs(o: Instance, t: Track, s: Seg, left: Boolean): EffectsSim.PiecesArgs {
@@ -1427,7 +1462,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                     else Vals(eased(f.x, x0 + dx - f.x, e), eased(f.y, s.y + s.dy - f.y, e), eased(f.lvl, s.lvl1 - f.lvl, e).coerceIn(0, 15), 0, h, w, src!!.first, src.second)
             REVEAL -> Vals(x0, s.y, 15, (if (f == null) eased(0, s.extentMax, e) else eased(f.e, s.extentMax - f.e, e)).coerceIn(0, s.extentMax))
             // §7.4–§7.6: PIECES' and GLYPHS' offsets and levels eased as DRAW's (never restarted: RETARGET refuses them)
-            PIECES, SHRINK, GLYPHS, FLOW -> Vals(eased(x0, dx, e), eased(s.y, s.dy, e), eased(s.lvl0, s.lvl1 - s.lvl0, e), e)
+            PIECES, SHRINK, GLYPHS, FLOW, LINES -> Vals(eased(x0, dx, e), eased(s.y, s.dy, e), eased(s.lvl0, s.lvl1 - s.lvl0, e), e)
             else -> Vals(0, 0, if (s.verb == FILL) s.kind else 0, 0)
         }
     }
@@ -1604,6 +1639,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         const val BURN = 8
         /** §13.3 (DamageCaps bit 18): verb 9 TILES. */
         const val TILES = 9
+        /** §13.8 (bit 19): verb 10 LINES. */
+        const val LINES = 10
         /** §12.5 (bit 15): SHRINK's opt bit 0 the carry, bit 1 the row profile. */
         const val SHRINK_CARRY = 0x01; const val SHRINK_PROFILE = 0x02
         /** §12.2 (bit 14): the vacate's v — 0x10 `new` at rest, 0x11 `new` attached. */

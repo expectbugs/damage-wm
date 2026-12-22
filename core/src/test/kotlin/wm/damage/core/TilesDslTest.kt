@@ -25,9 +25,9 @@ class TilesDslTest {
     private fun own(land: Boolean = false, build: Motion.ProgramBuilder.() -> Unit) = Motion.program2(3000, fx, own = true, land = land, build = build)
     private fun rec(off4: Int = 2000, tw: Int = 4, th: Int = 4, flags: Int = TilesSim.TAKE or TilesSim.LAND, schedule: Int = TilesSim.RANDOM,
                     path: Int = TilesSim.FLOCK, draw: Int = TilesSim.DOT, cx: Int = 0, cy: Int = 0, sw: Int = 1, sh: Int = 1, m: Int = 1, g: Int = 0,
-                    sb: Int = 0, slag: Int = 0, ov: Int = TilesSim.OV_NONE, vb: Int = 0, p: IntArray = IntArray(8), life: Int = 1, dep: Int = 0) =
+                    sb: Int = 0, slag: Int = 0, ov: Motion.Overlay? = null, vb: Int = 0, p: IntArray = IntArray(8), life: Int = 1, dep: Int = 0) =
         TileRecord(off4, tw, th, flags, schedule, path, draw, lift0 = 1, land0 = 3, span = 200, jit = 2, lag = 1, lspan = 100, cx = cx, cy = cy,
-            life = life, sw = sw, sh = sh, m = m, dep = dep, g = g, sb = sb, p = p, slag = slag, ov = ov, vb = vb)
+            life = life, sw = sw, sh = sh, m = m, dep = dep, g = g, sb = sb, p = p, slag = slag, overlay = ov, vb = vb)
 
     /** §13.3's 48 B and the segment's fields: verb 9, kind 0, src the record, h0 σ, lvl0 lvl1, w0 the density, w1 S, aux0 τ0;
      *  the record is one of the program's tables, inside the first read range. */
@@ -69,10 +69,10 @@ class TilesDslTest {
         fun refused(what: String, block: () -> Unit) { assertFailsWith<LintError>(what) { block() } }
         for ((what, b) in listOf<Pair<String, () -> TileRecord>>("tw 3" to { rec(tw = 3) }, "tw·th 8" to { rec(tw = 2, th = 4) },
                 "TAKE and USE" to { rec(flags = TilesSim.TAKE or TilesSim.USE) }, "NEW without LAND" to { rec(flags = TilesSim.NEW) },
-                "the bolt column" to { rec(schedule = TilesSim.BOLT_COLUMN) }, "the streak" to { rec(draw = TilesSim.STREAK, slag = 1) },
+                "the bolt column without an overlay" to { rec(schedule = TilesSim.BOLT_COLUMN) }, "a streak without slag" to { rec(draw = TilesSim.STREAK) },
                 "the fragment without NEW" to { rec(draw = TilesSim.FRAGMENT) }, "random cx 1" to { rec(cx = 1) }, "sweep cx 128" to { rec(schedule = TilesSim.SWEEP, cx = 128) },
                 "life 0" to { rec(life = 0) }, "m 2" to { rec(m = 2) }, "slag 1" to { rec(slag = 1) }, "dep mode 3" to { rec(dep = 0x30) },
-                "GLOW with G 0" to { rec(flags = TilesSim.TAKE or TilesSim.GLOW) }, "an overlay" to { rec(ov = 0) }, "vb 1" to { rec(vb = 1) },
+                "GLOW with G 0" to { rec(flags = TilesSim.TAKE or TilesSim.GLOW) }, "vb 1" to { rec(vb = 1) },
                 "drift P6" to { rec(path = TilesSim.DRIFT, p = intArrayOf(0, 0, 0, 0, 0, 0, 1, 0)) }))
             refused(what) { b() }
         val r = rec()
