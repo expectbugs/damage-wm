@@ -12,7 +12,7 @@ import wm.damage.core.wire.CfwModes
 
 /**
  * The real Reader ([ReaderFront]) laid out again in another style while its page is away, with the line count and the line box as they
- * were: the lines staged on the glasses are the old style's, and none of them is offered once the new layout stands (`FIRMWARE.md`
+ * were: the lines staged on the glasses are the old style's, and none of them is offered from the style's change on (`FIRMWARE.md`
  * §8.9 "A return"). Context for the reader: Adam's own glasses on his own firmware fork; the glasses here are the firmware model.
  */
 class ReaderRelayoutShellTest {
@@ -34,9 +34,9 @@ class ReaderRelayoutShellTest {
         override fun decode(bytes: ByteArray): ImageDecoder.Decoded = throw java.io.IOException("a made-up file with no pixels")
     }
 
-    /** The book at [atFigure] its picture (its frame in view) or at a page of text, left by [leave], its style set to bold, and returned to:
+    /** The book at [atFigure] its picture (its frame in view) or at a page of text, left by [leave], its style set to bold, and returned to, with [late] before the new layout has landed:
      *  no compose compares a return at the figure, so what is on offer after it is a staging of the new layout. Prints what the return writes into the glasses' cache. */
-    private suspend fun relaidWhileAway(atFigure: Boolean, what: String, leave: suspend (WindowListShellTest.Rig) -> Unit) {
+    private suspend fun relaidWhileAway(atFigure: Boolean, what: String, late: Boolean = false, leave: suspend (WindowListShellTest.Rig) -> Unit) {
         val list = Rows()
         val t = ReaderFront(100, pictureAfter = 50, decoder = { NoPixels() }, picture = { _, _ -> byteArrayOf(1) }, face = EvenBold(), others = listOf(list))
         val r = t.r
@@ -52,6 +52,7 @@ class ReaderRelayoutShellTest {
             leave(r)
             RowPaceShellTest.slowAcks(r, 400)
             val at = r.right.size
+            t.holdWraps(late)
             r.shell.updateSettings { it.withAppStyle("reader") { s -> s.copy(style = "bold") } }
             delay(6_000); r.settle("bold asked")
             val away = written(r, at)
@@ -63,6 +64,13 @@ class ReaderRelayoutShellTest {
                 if (on && atFigure) assertTrue(r.shell.windowListBinding.staging !== old, "$what: on offer with the lines of the old style") } } }
             r.windowBound("in the new style"); r.settle("in the new style")
             lists.notch(r, CfwModes.EV_DOWNROLL, "$what: a notch over the new lines")
+            if (late) {
+                val before = t.staging()
+                t.holdWraps(false)
+                r.until("the new layout on offer") { r.onLoop { r.shell.windowBoundForTest().first != null && r.shell.windowListBinding.staging !== before } }
+                r.windowBound("the new layout"); r.settle("the new layout")
+                lists.notch(r, CfwModes.EV_DOWNROLL, "$what: a notch over the new layout")
+            }
             delay(10_000); r.settle("quiet")
             println("$what (simulator, measured): ${written(r, at)} B of cache writes from the style's change to idle after the return ($away B of them before it); " +
                 "the staging ${assertNotNull(r.onLoop { r.shell.windowListBinding.staging }).bytes} B, the one before ${old.bytes} B")
@@ -86,7 +94,9 @@ class ReaderRelayoutShellTest {
     }
 
     @Test
-    fun aBookRelaidWhileParkedAtAFigureIsNeverOfferedInTheOldStyle(): Unit = virtualTest { relaidWhileAway(true, "parked at a figure", ::toTheList) }
+    fun aBookRelaidWhileParkedAtAFigureIsNeverOfferedInTheOldStyle(): Unit = virtualTest { relaidWhileAway(true, "parked at a figure", leave = ::toTheList) }
     @Test
-    fun aBookRelaidWhileParkedOnTextIsOfferedInTheNewStyle(): Unit = virtualTest { relaidWhileAway(false, "parked on a page of text", ::toTheList) }
+    fun aBookReturnedToAtAFigureBeforeItsNewLayoutLandsIsNotOfferedInTheOldStyle(): Unit = virtualTest { relaidWhileAway(true, "the layout still to come", late = true, ::toTheList) }
+    @Test
+    fun aBookRelaidWhileParkedOnTextIsOfferedInTheNewStyle(): Unit = virtualTest { relaidWhileAway(false, "parked on a page of text", leave = ::toTheList) }
 }

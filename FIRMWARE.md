@@ -2641,8 +2641,8 @@ one-period wait; with this it is drawn a few ms late.
   Once the answer stands the history is a document of its own (a fresh model, its level), with the end hook above. A
   site opens a fresh `DocModel` for each document it shows (another file, character, hand, release, track, history or
   pane content): the staging is keyed on the model,
-  so another document with the same line count is a new staging, never the last one's rows offered again. Reader keeps one model for every book: another book is a
-  relayout, which changes the line count or the line height, so the poll drops the staging.
+  so another document with the same line count is a new staging, never the last one's rows offered again. Reader opens one
+  for each book and for each layout of it, from the moment the layout is asked for.
   **A figure's coarse picture** (decisions D108; the sizing read's form, 4×4 blocks of 16 levels): where the phone
   draws a notch or composes the body and a line it paints as a picture enters that the glasses do not already show and
   no staged record holds — a strip of 12,000 px or more, as the split of `Slide fill` — the first flush carries that
@@ -3592,8 +3592,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   and a new staging takes it in. A landing never changes a staged line, so it is never written into a read interval.
   Reader keeps the pixels of every line a window can stage (its kept reach is at least 64 lines + the visible ones).
   *Its key* is its window, level and `DocModel` (§7.11): another document is another model, so a new staging (Reader
-  keeps one model for every book: another book is a relayout, which changes the line count or the line height, and the
-  poll drops the staging); a document whose line count changes is not offered from that turn on, and is a new staging
+  makes a model for each layout of a book, one when the layout is asked for and one when it lands); a document whose line count changes is not offered from that turn on, and is a new staging
   of its new length.
   Below ladder stage 6 a document is never a list in front.
   *The 80 % check* (§7.12) runs on each pan at every cursor of the window, at the staging, at each rebase and at each

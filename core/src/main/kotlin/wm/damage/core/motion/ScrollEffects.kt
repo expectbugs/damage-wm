@@ -855,7 +855,7 @@ object ScrollEffects {
         if (pL != null && pR != null) track(pL, pR, g.backdrop, band)
     }
 
-    /** What the `Trails` row adds for Main (as the `Scroll effect` row's [Plays.words]): "not on Main's <what plays> here"
+    /** What the `Trails` row adds for Main (as the `Scroll effect` row's [Plays.words]): "not on Main"
      *  while [m] asks Trails (the row on, DamageCaps bit 20) and Main's pans [p] are version 1, which take none (§14.2:
      *  a version-1 record refuses the decay; §14.9: Main's picture pans at stage 5 play as they are); "" otherwise. */
     fun mainTrailsWords(m: ListStaging.ScrollMotion, p: Plays): String = if (m.trails && !p.v2) "not on Main" else ""

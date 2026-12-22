@@ -25,7 +25,9 @@ import wm.damage.core.windows.reader.ReaderGlasses
 
 /** The rig's cached text, which exists only once the rig does: the window is built before it, and draws through it. */
 internal class LateText(@Volatile var t: TextRasterizer) : TextRasterizer {
-    override fun measure(text: String, font: FontSpec) = t.measure(text, font)
+    /** Run before each measure. */
+    @Volatile var before: () -> Unit = {}
+    override fun measure(text: String, font: FontSpec): Int { before(); return t.measure(text, font) }
     override fun metrics(font: FontSpec) = t.metrics(font)
     override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) = t.draw(surface, x, y, text, font, level)
     override fun covers(text: String, font: FontSpec) = t.covers(text, font)
@@ -60,6 +62,9 @@ internal open class ReaderFront(paras: Int, pictureAfter: Int?, decoder: (tick: 
     private val testThread = Thread.currentThread()
     private val gate = Object()
     private var holding = false
+    private var wrapsHeld = false
+    /** While [on], a layout Reader asks for does not land: its work waits at its first measure, and the clock goes on without it. */
+    fun holdWraps(on: Boolean) = synchronized(gate) { wrapsHeld = on; (gate as Object).notifyAll() }
     /** Called by Reader's work off the clock at its first read of the shelf, a book or a picture: it waits for the rig's
      *  next hold, so it never ends inside the instant that began it (where it would race the loop's other tasks). */
     private fun tick() { if (Thread.currentThread() !== testThread) synchronized(gate) { while (!holding) (gate as Object).wait() } }
@@ -75,6 +80,7 @@ internal open class ReaderFront(paras: Int, pictureAfter: Int?, decoder: (tick: 
     val reader = ReaderGlasses(text, core, LocalWindowSource(core, MemoryRecord(ReaderCore.ACTIONS, executor = vt.recordExecutor)), readerScope, decoder(::tick))
     val r = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = face, extra = listOf<DamageWindow>(reader) + others, vt = vt,
         through = { SteadyLink(it) }).also { text.t = it.ct }
+    init { text.before = { if (Thread.currentThread() !== testThread) synchronized(gate) { while (wrapsHeld) (gate as Object).wait() } } }
     init {
         // each tick of the stepped clock lets Reader's waiting work go and waits here, on the wall, until none of it is
         // running: each lands at the first tick after it began, whatever it took, so two dumps are alike
@@ -82,7 +88,7 @@ internal open class ReaderFront(paras: Int, pictureAfter: Int?, decoder: (tick: 
     }
     private fun holdForIo() {
         val end = System.nanoTime() + 60_000_000_000L
-        synchronized(gate) { holding = true; (gate as Object).notifyAll() }
+        synchronized(gate) { if (wrapsHeld) return; holding = true; (gate as Object).notifyAll() }
         try {
             while (readerJob.children.any { it.isActive }) {
                 check(System.nanoTime() < end) { "Reader's work on Dispatchers.IO still running after 60 s on the wall" }
@@ -113,5 +119,5 @@ internal open class ReaderFront(paras: Int, pictureAfter: Int?, decoder: (tick: 
         r.windowBound("the book at line $top")
         quiet("the session")
     }
-    fun close() { base.cancel(); r.close(); dir.toFile().deleteRecursively() }
+    fun close() { holdWraps(false); base.cancel(); r.close(); dir.toFile().deleteRecursively() }
 }
