@@ -1773,8 +1773,8 @@ FEATURES_C5 = 0x3FDFF                      # §12.10: a build with all four §12
 FEATURES_C5F = 0x13FDFF                     # §12.10: 0x11fdff with bit 17 (the fall) — the set a build with bit 17 reports;
                                            # every file of vectors/ but six answers on it as stored (the fork's host build, its
                                            # filter off), so every list names it but those six (NO_BIT14, three v7, -c5d)
-FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay, §14) — the image planned for
-                                           # his glasses: every file of vectors/ but five and the fall's answers on it as stored (the
+FEATURES_C5D = 0x11FDFF                    # §12.13: 0x1fdff with bit 20 (decay, §14):
+                                           # every file of vectors/ but five and the fall's answers on it as stored (the
                                            # fork's host build, its filter off), so every list names it but those five (NO_BIT14,
                                            # three v7) and the fall's (V7_FALL_SETS: model 3 is refused without bit 17, §12.10)
 V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATURES_C5]   # §12.13: the sets every v7 input carries, added to every v3–v6 list
@@ -1790,7 +1790,7 @@ V7_NOLINES_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5F, FEATU
 FEATURES_ROWSCALE = 0x61FFDFF              # §8.10: 0x1ffdff with bits 25 (ROWS' scale) and 26 (BEATS) — the first build that reports them
 V7_SCALE_SETS = [FEATURES_ROWSCALE]        # a v7 input that holds ROWS' scale (§8.5): the build with bit 25
 V7_NOSCALE_SETS = V7_NOLINES_SETS + [FEATURES_C5L]   # `v7-rows-scale-c5f`: opt bit 0 on the builds without bit 25 (5)
-FEATURES_NX = 0x61FFDFF                    # §8.7, §8.10: 0x1ffdff with bit 25 (`scale`) and bit 26 (BEATS) — the next image's word
+FEATURES_NX = 0x61FFDFF                    # §8.7, §8.10: 0x1ffdff with bit 25 (`scale`) and bit 26 (BEATS) — the first word with both
 V8_SETS = [FEATURES_NX]                    # §8.10: a v8 input (BEATS, §8.6) lists the word of the first build that holds it alone
 V8_NONE_SETS = [FEATURES_C4] + V7_SETS + [FEATURES_C5T, FEATURES_C5L]   # `v8-beats-none`: the builds with bit 13 (it arms flag bit 7) and without bit 26
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
@@ -5208,7 +5208,7 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False, nx=False):
                     else V7_SETS if vec["name"] == "v7-decay-order" else V7_DECAY_SETS if vec["name"].startswith("v7-decay")
                     else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget", "v7-table-close")) else V7_SETS)
             assert vec["features"] == want and vec["panel"] is True, f"{vec['name']}: features or panel"
-        elif nx:                                        # §8.10: the next image's word alone; `-none` the builds without bit 26
+        elif nx:                                        # §8.10: the first word with bits 25 and 26 alone; `-none` the builds without bit 26
             assert vec["features"] == (V8_NONE_SETS if vec["name"].endswith("-none") else V8_SETS) and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c4:
             assert vec["features"] == [FEATURES_C4] + V7_SETS and vec["panel"] is True, f"{vec['name']}: features or panel"
@@ -7643,7 +7643,7 @@ def vectors_v7(kf, v5):
 
 def vectors_v8(kf):
     """The v8 inputs (`FIRMWARE.md` §8.10): `v8-beats-*` — §8.6 BEATS (mode 26 sub 10, DamageCaps bit 26, flag bit 7), a Pulse
-    schedule with a start and a depth for each beat. Four list the next image's word alone (V8_SETS); `v8-beats-none`, the
+    schedule with a start and a depth for each beat. Four list the first word with bits 25 and 26 alone (V8_SETS); `v8-beats-none`, the
     refusals of the builds without bit 26, lists those (V8_NONE_SETS). Each step's `B` is the levels each lens posted; the stock
     byte is the `brightness` op's (50 at reset); every engine message and wake follows a tick op in its step. Every vector
     carries an "intent" key as the v7 set's: one entry a message — its step and op, the code it is meant to get and, for a
@@ -7848,7 +7848,7 @@ def main():
     v5x += vectors_v5_fzs(kf)                        # C4 stage FZS: one new file (`v5-fzs-held-lapse`), the held copy with the lease lapsed
     v6 = vectors_v6_rows(kf)                         # C4 stage K1: the `v6-rows-*` inputs (§8.10)
     v7 = vectors_v7(kf, v5)                          # C5 stage AK1a: the `v7-*` inputs of bits 14 and 15 (§12.13)
-    v8 = vectors_v8(kf)                              # the next image: the `v8-beats-*` inputs (§8.10)
+    v8 = vectors_v8(kf)                              # the `v8-beats-*` inputs (§8.10)
     n_msgs, n_progs, found3, _ = check_v3(v3)
     m4, p4, found4, _ = check_v3(v4, c2=True)
     m5, p5, found5, g5 = check_v3(v5 + v5x, c3=True)

@@ -139,8 +139,8 @@ object DamageMsg {
     /** Bit 6 (build C3, §7.9): EFFECTS — version-2 programs, PLAY-AFTER, LIST-RING and kind 3 answer; read once per
      *  message or fire; cleared at every release point; refused without the lease; a disarm closes nothing. */
     const val FLAG_EFFECTS = 1 shl 6
-    /** Bit 7 (build C4, §8.6, §8.7): PULSE — mode 26 sub 9 answers; cleared at every release point, refused without the
-     *  lease; a disarm ends nothing (the phone sends count 0 first). */
+    /** Bit 7 (§8.6, §8.7): PULSE — mode 26 sub 9 answers, and sub 10 (BEATS) on a build with DamageCaps bit 26; cleared at
+     *  every release point, refused without the lease; a disarm ends nothing (the phone sends count 0 first). */
     const val FLAG_PULSE = 1 shl 7
     /** Bit 15: no behaviour — it proves arming, the echo and the clear-on-lapse. */
     const val FLAG_PROBE = 1 shl 15

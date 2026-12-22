@@ -33,9 +33,10 @@ import wm.damage.core.wire.DamageMsg
 import wm.damage.core.wire.Pb
 
 /**
- * `FIRMWARE.md` §8.6 "BEATS" (DamageCaps bit 26) through the simulator, on `PulseSimTest`'s rig: that class's tests of
- * PULSE, each with its twin for sub 10, the two forms replacing each other, and [Second] — the section read a second time,
- * apart from the model, and compared with it at every wake of random schedules in both forms.
+ * `FIRMWARE.md` §8.6 "BEATS" (DamageCaps bit 26) through the simulator, on `PulseSimTest`'s rig: twins for
+ * sub 10 of that class's tests of PULSE (but the gate, the torn read and telemetry, which it holds for the one wake both
+ * forms run through), the two forms replacing each other, and [Second] — the section read a second time, apart from the
+ * model, and compared with it at every wake of random schedules in both forms.
  */
 class BeatsSimTest {
 
@@ -182,27 +183,6 @@ class BeatsSimTest {
         assertTrue(d.msg(beats(0, 64, 128, 0 to 10)))
         d.wake(1000); assertEquals(32L, d.w(), "Pulse's 32 before the slot's 100")
         d.wake(1100); assertEquals(28L, d.w(), "Pulse's 28 before the slot's 100")
-    }
-
-    /** The gate, the torn read and telemetry 42 and 43, as PULSE's. */
-    @Test
-    fun theGateTheTornReadAndTelemetry_8_6() {
-        val r = Rig(NX)
-        assertTrue(r.msg(beats(0, 64, 128, 0 to 10, 1000 to -10)))
-        r.sim.displayGateForTest(r.arm, 2)
-        r.wake(1064); assertEquals(emptyList(), r.posts(), "the gate does not hold")
-        assertEquals(0, r.sim.pulseForTest(r.arm).lastPosted)
-        r.sim.displayGateForTest(r.arm, 1)
-        r.wake(1065); assertEquals(listOf(55), r.posts(), "the gate holds again")
-        r.sim.displayGateForTest(r.arm, 0)
-        r.wake(1300); assertEquals(emptyList(), r.posts(), "the restore held back"); assertTrue(r.sim.pulseForTest(r.arm).mark)
-        r.sim.displayGateForTest(r.arm, 1)
-        r.wake(1400); assertEquals(listOf(50), r.posts(), "the next wake that evaluates posts b"); assertFalse(r.sim.pulseForTest(r.arm).mark)
-        r.sim.pulseForTest(r.arm).tornReads = 1
-        r.wake(2064); assertEquals(emptyList(), r.posts(), "a torn copy posts nothing"); assertEquals(32L, r.w(), "due 32 ticks later")
-        r.wake(2096); assertEquals(listOf(46), r.posts(), "u 1,088, v 88: env 3,328, depth −10 → 50 − 4")
-        val t = r.telemetry()
-        assertEquals(46L, t[42]); assertEquals(3L, t[43])
     }
 
     /** The stale mark, the present, the batch — at an odd byte of it — and the thread, as PULSE's. */

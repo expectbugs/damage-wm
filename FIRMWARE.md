@@ -3011,7 +3011,8 @@ beat, by the stock's own brightness call). §8.1 and §8.2 are drafts and are no
 Two additions for the next image are written here beside what they extend: **`scale`**, a ROWS option that draws one row
 squeezed in height (§8.5; DamageCaps bit 25; **modeled on the phone**, its vectors filled by the fork's build; not on the
 glasses), through which Crush plays on text rows (§8.9), and **BEATS**, a Pulse schedule with a time and a depth for
-each beat (§8.6; bit 26; **contract, not built**). §8.7–§8.12 hold their lines.
+each beat (§8.6; bit 26; **modeled on the phone**, its vectors filled by the fork's build; not on the glasses, and nothing
+the phone sends is one yet). §8.7–§8.12 hold their lines.
 
 ### 8.1 v2 firmware-owned chrome — *drafted, not in C4*
 
@@ -3271,7 +3272,7 @@ A RING list's tables carry RING, so the virtual cursor (§7.8) and the table's o
 list's row past an end names nothing. LIST, LIST-RING, SET, COMMIT, DISCARD and SETTLE are unchanged; a COMMIT of a
 program with ROWS judges its C with the fire's parameters, as every version-2 COMMIT.
 
-### 8.6 PULSE (mode 26 sub 9), and BEATS (sub 10; contract, not built)
+### 8.6 PULSE (mode 26 sub 9), and BEATS (sub 10)
 
 **The message** (bit-13 build): `[26][9] t0 s32 · period u32 · count u16 · depth s8 · attack u8 · decay u16` (14 B
 after the two header bytes), sent to both arms as PLAY is; allowed alone and in a batch; refused 8 in a self-test
@@ -3404,7 +3405,7 @@ T0 ahead or not); a PULSE that replaces a schedule, a count 0 and a release poin
 the wake they give, which computes it again.
 §7.10's late step reads slots only.
 
-**BEATS (mode 26 sub 10; DamageCaps bit 26; contract, not built): a schedule whose beats each have a time and a depth.**
+**BEATS (mode 26 sub 10; DamageCaps bit 26): a schedule whose beats each have a time and a depth.**
 `[26][10] t0 s32 · count u16 · attack u8 · 0 u8 · decay u16 · count × beat u32`, little-endian: t0 at byte 2, count at
 byte 6, attack at byte 8, a zero byte at byte 9, decay at byte 10, and beat word k (k = 0..count − 1) at byte 12 + 4k.
 **A beat word** holds **start_k** in bits 0–23 (unsigned, ticks after T0) and **depth_k** in bits 24–31 (an s8): in the
@@ -3472,7 +3473,7 @@ table (start_k = ⌊k·period / 256⌋, one depth), so that a wake has one evalu
   wrapping). Both always sent on a bit-13 build, computed at the read without the word (a torn read costs one stale
   value); the record's compile-time bound grows by two two-byte-tag fields (`cfw_context.h` 229–231: 16..43).
 - **DamageCaps bit 25 (`scale`; modeled on the phone):** ROWS opt bit 0 with w0, w1 and anchor (§8.5); it needs bit 12
-  and no other bit. **Bit 26 (BEATS; contract, not built):** mode 26 sub 10 (§8.6); it needs bit 13 and no other bit.
+  and no other bit. **Bit 26 (BEATS; modeled on the phone):** mode 26 sub 10 (§8.6); it needs bit 13 and no other bit.
   Neither has a flag bit, a telemetry field, a reason or a ladder stage of its own: `scale` is gated by EFFECTS and
   staged from stage 6, as ROWS; BEATS by flag bit 7 at stage 7, as PULSE, and below 7 the phone sends neither form. A
   build with TILES and LINES (`0x1ffdff`, §13.10) and these two reports **features `0x61ffdff`**; with §14's bits 21–24
@@ -3835,8 +3836,8 @@ key holds telemetry). A PULSE as a boot's first engine message makes the flags a
 makes what is missing — a host pin, as a PLAY's (`host/test_damage_ext.py` 246–253); no vector key sees the thread.
 
 **The next image's files.** `scale`'s five, `v7-rows-scale*`, are filled by the fork's build with features `0x61ffdff`, and
-its later build answers alike (measured on the PC's host harness, not on the glasses); BEATS' are contract, not written;
-the ship acts are not recorded. Each carries `[0x61ffdff]` alone, the word of the first build that
+its later build answers alike (measured on the PC's host harness, not on the glasses); BEATS' five, `v8-beats-*`, are
+filled by the fork's build too; the ship acts are not recorded. Each carries `[0x61ffdff]` alone, the word of the first build that
 holds its piece, but for the two refusal-only files, which list the words of the builds without the bit and are not run
 on a build with it. Later words join these lists, and the new word joins the earlier files', in a pass of its own, every
 expectation coming back byte-identical. They need no new harness op or key (`brightness` and `B` serve).
@@ -3879,7 +3880,7 @@ thread).
 | **phone:** a cache write over an open ROWS instance | as the map | held while it meets an open ROWS instance's read range (the whole interval); lost: re-sent by the stage check | (list, row, slot generation) | loop only | one read of what may still draw | Main's restage, the window list's re-stage |
 | **phone:** Pulse's stretch chain and the row | session start: nothing sent until the player plays with the row on, stage 7 in force and Brightness not `auto`; a process restart leaves the glasses' schedule to run its count (≤ 90 s, §8.6) | the next stretch re-sends | (track, stretch index); the last swell's start by the phone's clock alone (a whole swell's: no stretch begins inside one), kept across them (a stop pulls it back to its count 0's handling; a session start and a stretch not sent, to then) | the shell loop only | — | the bar's and Scope's chains and their end events (`MUSIC.md` §14.2) |
 | `scale`'s draw (modeled on the phone) | no state: a function of the segment, the table, the record and t; a close, a lapse or a keyframe leaves nothing of it | no wait | — | the display task under the engine word, as every ROWS step; each lens computes H and ρ alike | H once a step | §6.6's map (DRAW's height), Drum's row map (§14.7), the unscaled ROWS writer |
-| BEATS' words and the schedule's form (contract, not built) | as Pulse's schedule above: sub 9's count 0, every release point, a reset, a replacing schedule of either form; kept over a renewal, a page rebuild and a disarm | no firmware wait; a lost message is replaced whole by the next stretch's; a torn read is due again 32 ticks later | T0, signed differences; the end bound keeps the schedule inside one lease period; the form is written with the fields, so no read pairs one form's count with the other's words | writers: the handling (the ui_task, holding the word) and a release point's clear; one reader, the engine thread, which never takes the word; LEFT plays its own copy and cannot report | the fields and the words used, between the two reads of the generation; the stock byte and the gate once a wake | sub 9's handling, clear, wake and plan; the no-present and stale-mark exemptions; MotionSim's twin; the vector and fuzz generators; the hold-back |
+| BEATS' words and the schedule's form (modeled on the phone) | as Pulse's schedule above: sub 9's count 0, every release point, a reset, a replacing schedule of either form; kept over a renewal, a page rebuild and a disarm | no firmware wait; a lost message is replaced whole by the next stretch's; a torn read is due again 32 ticks later | T0, signed differences; the end bound keeps the schedule inside one lease period; the form is written with the fields, so no read pairs one form's count with the other's words | writers: the handling (the ui_task, holding the word) and a release point's clear; one reader, the engine thread, which never takes the word; LEFT plays its own copy and cannot report | the fields and the words used, between the two reads of the generation; the stock byte and the gate once a wake | sub 9's handling, clear, wake and plan; the no-present and stale-mark exemptions; MotionSim's twin; the vector and fuzz generators; the hold-back |
 | **phone:** Crush in the pan slots, and its two ease tables (contract, not built) | the staging's own life; a session start stages again | a pan not acknowledged: the list's rule keeps the phone drawing, as for every pan | the staging's key, which gains what bit 25 changes: the slot's size | LEFT walks the same bytes | the bit once a staging, from the link's capabilities | every effect that plays on text rows, §14's four among them |
 | **phone:** what plays for Crush (contract, not built) | computed, not kept | — | the asked effect, the list's form, the bit in force | the shell loop only | once a build of the rows or the note | the journal's note, the Global row's words, the app row's default, the PC's page, Main's answer |
 | **phone:** a change between Crush and another effect on a bound text-row list (contract, not built) | the re-make's own rule: the pans, then their proof | the re-make is asked again on the poll | the staging in force | the shell loop only | once a poll | the records' rule and the re-make of every other effect |
@@ -3908,7 +3909,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 `0x7fffdff`), backdrop 0x22 with the track
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage.
-**`scale` (§8.5; modeled on the phone) and BEATS (§8.6; contract, not built) take:** DamageCaps bits 25 and 26, ROWS opt bit 0 with the
+**`scale` (§8.5) and BEATS (§8.6), both modeled on the phone, take:** DamageCaps bits 25 and 26, ROWS opt bit 0 with the
 segment's w0, w1 and anchor, mode-26 sub 10; no flag bit, telemetry field, reason or ladder stage. **Free after all of
 these:** DamageCaps bits 27 and up (bit 9 still out); ROWS opt bit 1; mode-26 subs 11 and up (6 and 7 as above).
 
@@ -5429,7 +5430,7 @@ telemetry field, reason or ladder stage for §14.
 - **v3 set (C1, 2026-11-15 → 17):** §5.10, with the counts at the build's end and the two fuzz sets.
 - **v4 set (C2):** §6.10. **v5 set (C3, contract 2026-11-19):** §7.13. **v6 set (C4, contract 2026-11-30):** §8.10.
   **v7 set:** §12.13, §13.13, §14.11, and §8.10 for `scale` (filled by the fork's build with features
-  `0x61ffdff`; its later build answers alike). **v8 set (BEATS; contract, not built):** §8.10. Both harnesses have
+  `0x61ffdff`; its later build answers alike). **v8 set (BEATS; filled by the fork's build):** §8.10. Both harnesses have
   modelled **the framebuffer
   beside the panel** since C1 (the host's `HOST_FB`, the simulator's `fb`); from C3 the in-place verbs read it, so its
   rules are the contract's: it starts at 153,600 zero bytes as the panel does, the copy hook writes it (the shadow,

@@ -439,8 +439,8 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), out.problems, "the simulator disagrees with the firmware C:\n" + out.problems.joinToString("\n"))
     }
 
-    /** Every file of the project's sets (`v1-` to `v8-`) whose `features` is a list names 0x11fdff, the image
-     *  planned for his glasses, so the fork's runner and this class play it on that build — or is one of
+    /** Every file of the project's sets (`v1-` to `v8-`) whose `features` is a list names 0x11fdff,
+     *  so the fork's runner and this class play it on that build — or is one of
      *  [KEEP_WITHOUT_C5D], those that answer otherwise on it by design (and so do not name it). A new file whose list
      *  misses the word fails here. Any folder: the fuzz's files (`fuzz*`) are not the project's sets. */
     @Test
@@ -1261,7 +1261,7 @@ class ConformanceVectorTest {
         const val C1_FEATURES = 0x1FF
         /** `FIRMWARE.md` §12.10: a build with the four §12 bits (14–17). */
         const val C5_FEATURES = 0x3FDFF
-        /** §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay) — the image planned for his glasses. */
+        /** §12.13: 0x1fdff with bit 20 (decay). */
         const val C5D_FEATURES = 0x11FDFF
         /** §12.13 (AK1aF; the lead, D60 (3)): the sets every v7 input lists — bits 14 and 15, with 16, with 16 and 20 (decay),
          *  with 16, 17 and 20 (the fall too), all four §12 bits. */
@@ -1324,7 +1324,7 @@ class ConformanceVectorTest {
         /** Stage X3D's model-follows-§7.3 file (`make_vectors.py`): a hinted present with an owner open (the R1.21 row's
          *  names). */
         const val X3_HINT = "v5-x3-hint"
-        /** §8.7, §8.10: 0x1ffdff with bit 25 (`scale`) and bit 26 (BEATS) — the next image's word, which a v8 input lists. */
+        /** §8.7, §8.10: 0x1ffdff with bit 25 (`scale`) and bit 26 (BEATS) — the first word with both, which a v8 input lists. */
         const val NX_FEATURES = 0x61FFDFF
         const val BEATS_FEATURE = 1 shl 26
         /** §7.13's four fold pairs (`make_vectors.py`'s `"pair"` keys). */
