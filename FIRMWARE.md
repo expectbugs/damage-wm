@@ -1689,8 +1689,8 @@ that `tools/journal_report.py` counts by cause):
   `holdback` fault ("local input held back until tomorrow's first start: a lens restarted at HH:MM while it was on;
   Settings · Local input re-arms it") — when, since the last session in which stage 4 was armed, it has seen **RIGHT's
   reset** (the `the glasses reset` note; the reset placed at now − uptime on the phone's clock) or **LEFT's
-  reboot-like link end** (not one the phone made) **less than 60 s before that start, and no `case` note with `in case 1` came between that arming and
-  the reset.** It is lifted at the first start after a `case` note with `in case 1` received after the hold-back was
+  reboot-like link end** (not one the phone made) **less than 60 s before that start, and no `case` note with `in case 1` came between the last arming
+  of ANY rung and the reset: a case-in excuses nothing once an arming followed it.** It is lifted at the first start after a `case` note with `in case 1` received after the hold-back was
   set (the evening case-in), or failing that at the first start on a later calendar day (04:00 local), or by the
   Settings row `Local input · re-arm` on the glasses or `probe c1=4` by hand (the same act at a stored stage 4; at a stored 5 the row keeps the stage, §7.9). A reset that follows a case-in holds nothing back; a flash
   restarts the glasses outside the case and holds stage 4 back for that day (or until the row). It arms
@@ -1706,8 +1706,8 @@ that `tools/journal_report.py` counts by cause):
   lower stage, the next start lifts. A further end of LEFT that lowers nothing (an absence, or later than the 120 s) is
   one `keeper` note at its start: the seconds, which of the two it was, the stage armed now, the stage stored.
 - **What still lowers a STORED 4–7** on a build with bit 10: RIGHT's reset within 120 s of an arming that left stage 1–3
-  while NO hold-back is in force — a start that ended between its first rung and BIND, the reset excused by a case-in or
-  no BIND arming on record yet — by §5.8's rule (a stored 7 becomes 2 after ENGINE's rung); an uncaught error of the app (to 0); `probe c1=N`. An end of
+  while NO hold-back is in force — a start that ended between its first rung and BIND, the reset excused by a case-in that
+  came after that rung, or no BIND arming on record yet — by §5.8's rule (a stored 7 becomes 2 after ENGINE's rung); an uncaught error of the app (to 0); `probe c1=N`. An end of
   LEFT's link never does. On a build without bit 10, §5.8's rule as it stands.
 - **An absence is not a restart.** LEFT cannot report its uptime, so its link's end says only that the lens MAY have
   restarted: the note at the end says so (the hold-back is written then, so a restart of the phone's process does not
@@ -1717,10 +1717,11 @@ that `tools/journal_report.py` counts by cause):
   link ends: 8.2–15.3 s; two at 35–38 s, where the first try failed), and four absences out of the phone's reach on 2026-12-20 and 12-21 took
   180 s to 19 min from the end to the start. They are counted on a clock that no wall-clock step moves and that runs on
   while the phone sleeps, from the FIRST end since a start last weighed one. RIGHT's reset is certain: it holds back
-  however long the absence was. Three limits: a drop of LEFT under 60 s still reads as a restart; a real restart of LEFT
-  alone whose start comes 60 s later or more is armed again, and is held back only when it comes again within reach; and a
-  fault that restarts LEFT alone at every start BEFORE BIND goes out, with a case-in after the last BIND arming, is never
-  held back, since the case-in excuses each end (none on record; the way back is `probe c1=0`, `tools/ladder.py 0`).
+  however long the absence was. Two limits: a drop of LEFT under 60 s still reads as a restart; and a real restart of LEFT
+  alone whose start comes 60 s later or more is armed again, and is held back only when it comes again within reach. A
+  fault that restarts LEFT alone at every start BEFORE BIND goes out is held back at the second start and stepped down
+  after it, whatever case-in came before the first: every start's rungs follow that case-in. (Not while the record holds
+  no BIND arming at all: nothing is held back then, and the way back is `probe c1=0`, `tools/ladder.py 0`.)
   Where the phone's process ended during the absence, the hold-back stands until one of its lifts.
 
 ### 6.9 What waits on C1's measured numbers
@@ -5527,4 +5528,5 @@ phone's keeper applies the hold-back rule before re-arming.
 - 2026-12-21 — §6.8 and §5.8 (phone rules): an absence is not a restart — an end of LEFT's link 60 s old or more at the
   start, with no reset of RIGHT, holds nothing back; the note at the end says "may have restarted" and the start gives the
   verdict; an end of LEFT never lowers a stored 4–7 on a build with bit 10; under a hold-back a further restart, RIGHT's
-  reset included, lowers the stage armed and not the stored one (KPR-2).
+  reset included, lowers the stage armed and not the stored one; a case-in excuses no reset once any rung was armed after
+  it (KPR-2).

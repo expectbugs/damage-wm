@@ -1185,8 +1185,9 @@ where the session reports their bits (`FIRMWARE.md` §12.11; Shatter's are 14 an
   stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops a stored 1–3 one stage;
   a reset at any time after the arming arms a stored 4..7 as 3 and leaves it stored, and a further one within
   `HOLD_BACK_MS` of an arming under that hold-back lowers what is ARMED by one (`heldBackTo`, in memory, keyed by the
-  hold-back's set time). A stored 4..7 falls only by RIGHT's reset in that window with no hold-back in force (a start that
-  ended before BIND, excused by a case-in), by an uncaught error of the app (to 0) and by `c1=N`; without bit 10 it falls as
+  hold-back's set time). A case-in excuses a reset only while no rung was armed after it (`lastArmedAtMs`). A stored 4..7
+  falls only by RIGHT's reset in that window with no hold-back in force (a start that ended before BIND, the case-in after
+  its last rung), by an uncaught error of the app (to 0) and by `c1=N`; without bit 10 it falls as
   1–3 do. LEFT's end is only a sign
   (`bindEvidence` writes "may have restarted"; `leftEnd`, in memory, waits for the start): `ladderAtStart` takes it once and
   reads an absence where the start comes `LEFT_ABSENCE_MS` (60 s) or more after it on `elapsedMs()` — the phone's
