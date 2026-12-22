@@ -757,7 +757,8 @@ Crush · Scramble · Matrix, default Depth; below stage 5 Crush plays Slide, Fli
 Matrix Depth, the row saying so), Length (225 · 300 · 450 · 600 · 800 ms, default 300), Frames (auto default), Trails
 (off default; drawn on a build with DamageCaps bit 20 where the pans are version 2, `FIRMWARE.md` §14.9), and at
 stage 5 each app's own `Scroll effect` row in its category (default · None · Depth · Slide · Fall; "default" follows
-this row and says what it plays on a window's list); Select and Close / Back — Length (450), Frames (10), one on/off
+this row and says what it plays on a window's list, and so does this row where Main plays another: "Crush (apps:
+Slide)"); Select and Close / Back — Length (450), Frames (10), one on/off
 row per effect (Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT, Depth on); Lock
 Screen — the same with Fade · Build · Matrix · Encode · Glitch · Explode · The Batman · CRT, Fade on; in every tier then
 Melt · Wobble where the glasses report DamageCaps bit 14, Fire where they report bits 14 and 16, Squeeze-pop where

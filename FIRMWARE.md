@@ -1453,9 +1453,12 @@ is stated there.
   the phone holds them, never past its writing over them; a staged row merely older than the window's truth is not a
   reason to discard: the phone's END for the fire is taken from its own copy of the staged records (P10), the answer is
   a COMMIT, and the ordinary repaint brings the changed cell; a report naming a staging the phone no longer holds is the
-  only discard keeping rows current causes (`snapback cause=restaged`). The re-staging is paced: one row per 5 s in
-  all, the row owed longest first, only while the list's window is in front, no burst is open and nothing is in
-  flight; **Main's base staging** — the atlas first, then its records, counted — **goes while BIND is in force and Main is
+  only discard keeping rows current causes (`snapback cause=restaged`). The re-staging is paced by the row: one is
+  written again no sooner than 5 s after its own last write, whatever the others do, the row owed longest first — so
+  a row that changes by itself takes its list off offer for one write in 5 s and no more, and a row changed once is
+  written at once — only while the list's window is in front, no burst is open and nothing is in flight (below ladder
+  stage 5, where only Main's list is bound, 5 s after the last write of any row); with another motion asked the pans
+  are re-made before a further row is written; **Main's base staging** — the atlas first, then its records, counted — **goes while BIND is in force and Main is
   in front, or behind the shell's own clock screen** (which always wakes to Main; never behind a window's exclusive
   screen, never asleep), painted for the layout the wake brings; **behind the clock the list stays unbound** — no
   SET, LIST or entry — and no row is re-staged there; the wake's first flush binds it by the return rule, so the
@@ -3445,8 +3448,8 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   The fit (§7.12) prices a step's pictures: the PIECE record bytes of the visible + s lines with the most, at the walk's
   rate. Page staging (contract 2) goes on beside it, for the notches the phone draws (the
   staged edge, a rebase's withdrawal, a figure in view not yet decoded).
-- **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, one row
-  per 5 s in all, with no entry live; a data window's rows in another order are a new list. After the staging a band
+- **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, each row at
+  its own pace (P9), with no entry live; a data window's rows in another order are a new list. After the staging a band
   form is painted again only for a row whose row form changed or for the row under the cursor. A record past its room stages
   the list whole, once while that list stays in front, said; a later one keeps its staged record, and the phone
   repaints that row after a notch.
@@ -3492,9 +3495,14 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   map and is staged again when it is next in front. *What is resident:* every window's list staged since the session's
   start that has not left the map, each in one piece with its own face block; a holder in the map is a key, a byte range
   and its last use, and is placed by its need in bytes, so a holder need not be a list. *A return* to a resident list
-  writes nothing into the cache: its staging is offered as it stands once every record of it is counted (field 17), LIST
-  names it under a new mark, the entries are SET and the cursor is named by the batch's answer; its rows are painted
-  again in idle and one that changed while it was away is written in place (below). A list is found by its window, level
+  — from another list, Main, the clock or an adjust level — is compared by the act's own compose before it is offered.
+  Every row on screen as its record has it, and its pans the ones asked: nothing is written into the cache and its
+  staging is offered as it stands once every record of it is counted (field 17), LIST names it under a new mark, the
+  entries are SET and the cursor is named by the batch's answer; its other rows are painted again in idle and one that
+  changed is written in place (below). A row on screen that draws otherwise holds the list off offer until it is
+  written (P9's pace is its own), and pans of another motion than the one asked until they are re-made and counted: the
+  notches until then are the phone's. The hold ends with the last such write, a park, a drop or a new staging; a write
+  that is lost or counted short ends the staging, which is staged whole. A list is found by its window, level
   and model, and several lists can share one (Settings' categories, Files' folders of one depth): the resident keeps the
   title its window had while it was in front, and at a return under another title it is offered only after a compose
   has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew. A
